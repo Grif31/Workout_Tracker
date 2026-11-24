@@ -1052,8 +1052,9 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
     });
   }, [repeatLastSet]);
 
-  // A swipe deletes without asking, so the set is kept for one Undo
-  const [deletedSet, setDeletedSet] = useState<{ exUid: string; index: number; set: WorkoutSet; message: string } | null>(null);
+  // Removing a set or an exercise happens without asking, and the last removal
+  // is kept for one Undo. One slot, so a second removal replaces the first's bar
+  const [pendingUndo, setPendingUndo] = useState<{ message: string; restore: () => void } | null>(null);
 
   const deleteSet = useCallback((exIndex: number, setIndex: number) => {
     const ex = exercisesRef.current[exIndex];
@@ -1063,25 +1064,22 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
     setExercises(prev => prev.map(e =>
       e.uid === ex.uid ? { ...e, sets: e.sets.filter(s => s.uid !== removed.uid) } : e
     ));
-    setDeletedSet({
-      exUid: ex.uid,
-      index: setIndex,
-      set: removed,
+    setPendingUndo({
       message: `${ex.exercise_type === 'cardio' ? 'Bout' : 'Set'} ${setIndex + 1} removed from ${ex.name}`,
+      restore: () => setExercises(prev => prev.map(e => {
+        if (e.uid !== ex.uid) return e;
+        const sets = [...e.sets];
+        sets.splice(Math.min(setIndex, sets.length), 0, removed);
+        return { ...e, sets };
+      })),
     });
   }, []);
 
-  const undoDeleteSet = () => {
-    if (!deletedSet) return;
-    const { exUid, index, set } = deletedSet;
+  const runUndo = () => {
+    if (!pendingUndo) return;
     animateNextRowChange();
-    setExercises(prev => prev.map(e => {
-      if (e.uid !== exUid) return e;
-      const sets = [...e.sets];
-      sets.splice(Math.min(index, sets.length), 0, set);
-      return { ...e, sets };
-    }));
-    setDeletedSet(null);
+    pendingUndo.restore();
+    setPendingUndo(null);
   };
 
   // Fills a set from the Prev column (last session's set in the same position)
@@ -1110,27 +1108,38 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
     Haptics.selectionAsync();
   }, []);
 
+  // Nothing is saved until Finish, so this is undoable like a set: no confirm, an Undo instead
   const deleteEx = (exIndex: number) => {
     const ex = exercises[exIndex];
-    const hasLoggedData = !!ex && ex.sets.some(s => s.done || s.reps || s.weight || s.cardio_duration || s.distance);
-    // Same present-during-dismiss hazard as the picker: an Alert raised while
-    // the menu Modal is still going away gets torn down with it.
-    queueAfterMenuDismiss(() => Alert.alert(
-      'Remove Exercise',
-      `Remove ${ex?.name ?? 'this exercise'} and all its sets from this workout?${hasLoggedData ? ' Any sets you\'ve logged for it will be lost.' : ''}`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () => {
-            // Same row fade and sibling slide as removing a set.
-            animateNextRowChange();
-            setExercises(prev => normalizeSupersets(prev.filter((_, i) => i !== exIndex)));
-          },
-        },
-      ]
-    ));
+    if (!ex) return;
+    // Its superset partners: removing one of a pair dissolves the superset, and Undo rebuilds it
+    const mates = ex.superset_group == null ? [] : exercises
+      .filter(e => e.uid !== ex.uid && e.superset_group === ex.superset_group)
+      .map(e => e.uid);
+    // After the menu Modal is gone, so the row's fade isn't hidden behind it
+    queueAfterMenuDismiss(() => {
+      animateNextRowChange();
+      setExercises(prev => normalizeSupersets(prev.filter(e => e.uid !== ex.uid)));
+      setPendingUndo({
+        message: `Removed ${ex.name}`,
+        restore: () => setExercises(prev => {
+          if (prev.some(e => e.uid === ex.uid)) return prev;
+          const next = [...prev];
+          let back = ex;
+          if (mates.length) {
+            const mateNow = next.find(e => mates.includes(e.uid));
+            const group = mateNow?.superset_group
+              ?? Math.max(0, ...next.map(e => e.superset_group ?? 0)) + 1;
+            back = { ...ex, superset_group: group };
+            for (let i = 0; i < next.length; i++) {
+              if (mates.includes(next[i].uid) && next[i].superset_group == null) next[i] = { ...next[i], superset_group: group };
+            }
+          }
+          next.splice(Math.min(exIndex, next.length), 0, back);
+          return normalizeSupersets(next);
+        }),
+      });
+    });
   };
 
   const moveExercise = (exIndex: number, direction: 'up' | 'down') => {
@@ -2370,10 +2379,10 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
       </Modal>
 
       <UndoBar
-        visible={deletedSet !== null}
-        message={deletedSet?.message ?? ''}
-        onUndo={undoDeleteSet}
-        onDismiss={() => setDeletedSet(null)}
+        visible={pendingUndo !== null}
+        message={pendingUndo?.message ?? ''}
+        onUndo={runUndo}
+        onDismiss={() => setPendingUndo(null)}
         bottomOffset={insets.bottom}
       />
 

@@ -176,37 +176,65 @@ describe('WorkoutLog — Remove Exercise', () => {
     jest.restoreAllMocks();
   });
 
-  it('animates the exercise out, the same way removing a set does', () => {
+  // Nothing is saved until Finish, so a removal is undone like a set, not confirmed first
+  it('removes without asking, animated like a set, and offers Undo', () => {
     const alert = jest.spyOn(Alert, 'alert');
     const { getByTestId, getByText, queryByText } = render(
       <WorkoutLog prefill={prefill as any} onSubmit={jest.fn()} onCancel={jest.fn()} />,
     );
-    expect(getByText('Bench Press')).toBeTruthy();
-
     pressMenu(getByTestId);
     fireEvent.press(getByText('Remove'));
     settleMenuDismiss();
 
-    const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
-    act(() => { buttons.find(b => b.text === 'Remove')!.onPress!(); });
-
+    expect(alert).not.toHaveBeenCalled();
     expect(animateNextRowChange).toHaveBeenCalledTimes(1);
     expect(queryByText('Bench Press')).toBeNull();
+    expect(getByText('Removed Bench Press')).toBeTruthy();
+
+    fireEvent.press(getByText('Undo'));
+    expect(getByText('Bench Press')).toBeTruthy();
+    expect(queryByText('Removed Bench Press')).toBeNull();
   });
 
-  it('does not animate or remove anything when cancelled', () => {
-    const alert = jest.spyOn(Alert, 'alert');
-    const { getByTestId, getByText } = render(
+  it('puts a superset member back into its superset, even one its removal dissolved', () => {
+    const supersetPrefill = {
+      ...prefill,
+      exercises: [
+        { ...prefill.exercises[0], superset_group: 1 },
+        { ...prefill.exercises[0], name: 'Barbell Row', exercise_template_id: 12, muscle_group: 'Back', superset_group: 1 },
+        { ...prefill.exercises[0], name: 'Squat', exercise_template_id: 13, muscle_group: 'Quads' },
+      ],
+    };
+    const { getByTestId, getByText, getAllByText, queryByText } = render(
+      <WorkoutLog prefill={supersetPrefill as any} onSubmit={jest.fn()} onCancel={jest.fn()} />,
+    );
+    expect(getByText('A1')).toBeTruthy();
+
+    pressMenu(getByTestId);
+    fireEvent.press(getByText('Remove'));
+    settleMenuDismiss();
+    // A superset of one isn't one
+    expect(queryByText('A1')).toBeNull();
+    expect(queryByText('A2')).toBeNull();
+
+    fireEvent.press(getByText('Undo'));
+    expect(getByText('A1')).toBeTruthy();
+    expect(getByText('A2')).toBeTruthy();
+    // Back in its old place, ahead of its partner
+    const order = [...new Set(getAllByText(/^(Bench Press|Barbell Row|Squat)$/).map(n => n.props.children))];
+    expect(order).toEqual(['Bench Press', 'Barbell Row', 'Squat']);
+  });
+
+  it('lets the Undo lapse after a few seconds', () => {
+    const { getByTestId, getByText, queryByText } = render(
       <WorkoutLog prefill={prefill as any} onSubmit={jest.fn()} onCancel={jest.fn()} />,
     );
     pressMenu(getByTestId);
     fireEvent.press(getByText('Remove'));
     settleMenuDismiss();
-
-    const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
-    act(() => { buttons.find(b => b.text === 'Cancel')?.onPress?.(); });
-
-    expect(animateNextRowChange).not.toHaveBeenCalled();
-    expect(getByText('Bench Press')).toBeTruthy();
+    expect(getByText('Removed Bench Press')).toBeTruthy();
+    act(() => { jest.advanceTimersByTime(4000); });
+    expect(queryByText('Removed Bench Press')).toBeNull();
+    expect(queryByText('Undo')).toBeNull();
   });
 });

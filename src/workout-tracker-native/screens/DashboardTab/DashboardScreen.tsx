@@ -1016,7 +1016,7 @@ export default function DashboardScreen({ navigation }: Props) {
                           style={[styles.logDayBtn, done && styles.logDayBtnDone]}
                           onPress={() => logRoutineDay(day)}
                         >
-                          <Text style={[styles.logDayBtnText, done && { color: colors.textSecondary }]}>
+                          <Text style={[styles.logDayOutlineText, done && { color: colors.textSecondary }]}>
                             {done ? 'Again' : 'Log'}
                           </Text>
                         </TouchableOpacity>
@@ -1593,15 +1593,14 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   dayLabel: { fontSize: typography.fontSize.md, color: colors.textPrimary, flexShrink: 1 },
   dayLabelDone: { color: colors.textSecondary },
   dayExCount: { fontSize: typography.fontSize.xs, color: colors.textSecondary, marginTop: 1 },
+  // Outlined: Up Next's Log is the card's one filled button
   logDayBtn: {
-    backgroundColor: colors.save, borderRadius: spacing.xs,
+    borderWidth: 1, borderColor: colors.save, borderRadius: spacing.xs,
     paddingHorizontal: spacing.md, paddingVertical: spacing.xs,
   },
-  logDayBtnDone: {
-    backgroundColor: 'transparent',
-    borderWidth: 1, borderColor: colors.border,
-  },
+  logDayBtnDone: { borderColor: colors.border },
   logDayBtnText: { color: colors.accentText, fontWeight: '600', fontSize: typography.fontSize.sm },
+  logDayOutlineText: { color: colors.save, fontWeight: '600', fontSize: typography.fontSize.sm },
 
   // Workout cards
   workoutCard: {
