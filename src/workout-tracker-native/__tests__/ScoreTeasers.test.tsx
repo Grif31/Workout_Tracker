@@ -56,6 +56,8 @@ async function renderScreen({ Screen, route, body }: (typeof SCREENS)[number]) {
   const AnyScreen = Screen as React.ComponentType<any>;
   const utils = render(<AnyScreen navigation={createMockNavigation()} route={createMockRoute(route)} />);
   await act(async () => {});
+  // The breakdown waits for a push transition the mock navigator never runs (useAfterPush)
+  await act(async () => { jest.advanceTimersByTime(600); });
   return utils;
 }
 

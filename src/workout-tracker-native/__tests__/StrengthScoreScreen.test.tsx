@@ -123,7 +123,12 @@ describe('StrengthScoreScreen', () => {
     it('shows the cached score at once when there is one', async () => {
       appCache.set('strength_score', scorePayload());
       (global.fetch as jest.Mock) = jest.fn(() => new Promise(() => {}));
-      const { getByText } = await renderScreen();
+      const { getByText, getAllByText, queryByText } = await renderScreen();
+      expect(getAllByText(/Stronger than/).length).toBeGreaterThan(0);
+      // The breakdown holds off until the push has finished (useAfterPush), so mounting
+      // it can't freeze the entrance; the mock navigator never pushes, so the fallback runs
+      expect(queryByText('Bench Press')).toBeNull();
+      await act(async () => { jest.advanceTimersByTime(600); });
       expect(getByText('Bench Press')).toBeTruthy();
     });
 

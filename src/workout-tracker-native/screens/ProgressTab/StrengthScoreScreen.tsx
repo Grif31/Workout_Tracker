@@ -36,6 +36,7 @@ import { usePurchase } from '../../context/PurchaseContext';
 const RANGE_SEGMENTS = (['1M', '3M', '6M', 'All'] as const).map(r => ({ key: r, label: r }));
 import { writeWidgetScore } from '../../utils/widgetData';
 import { motionTiming, motionSpring, reduceMotion } from '../../utils/motion';
+import { useAfterPush } from '../../hooks/useAfterPush';
 
 type Props = NativeStackScreenProps<ProgressStackParamsList, 'StrengthScore'>;
 
@@ -181,6 +182,13 @@ export default function StrengthScoreScreen({ navigation }: Props) {
       // Before the no-lifts branch below: a null score is news to the widget too
       writeWidgetScore(user?.id, 'strength', data);
       setError(false);
+      // The focus refetch usually returns what the cache already showed; applying it
+      // anyway re-rendered the whole screen while the ring was still sweeping
+      const cached = appCache.get<ScoreData>('strength_score');
+      if (cached && JSON.stringify(cached) === JSON.stringify(data)) {
+        checkRankUp(data);
+        return;
+      }
       if (applyScore(data)) {
         appCache.set('strength_score', data);
         checkRankUp(data);
@@ -247,21 +255,29 @@ export default function StrengthScoreScreen({ navigation }: Props) {
   const rankColor = scoreData ? (SCORE_RANK_COLORS[scoreData.overall_rank.label] ?? colors.accent) : colors.accent;
   const rankText = scoreRankTextColor(scoreData?.overall_rank.label, mode, colors.accent);
 
+  // Stable props, so MuscleDiagram's memo holds and the two bodies don't redraw on
+  // every unrelated state change (Show more, a modal opening)
+  const diagramMuscles = useMemo(() => (scoreData?.muscle_groups ?? []).map(mg => mg.name), [scoreData]);
+  const diagramColors = useMemo(() => Object.fromEntries(
+    (scoreData?.muscle_groups ?? []).map(mg => [mg.name, SCORE_RANK_COLORS[mg.rank.label] ?? colors.accent]),
+  ), [scoreData, colors.accent]);
+
   // Sweep the hero ring to the actual score whenever it changes. The count-up
   // number is driven by its own leaf component (AnimatedPercentText) rather
   // than state here — a listener that calls setState on this component would
   // re-render the entire screen (muscle diagram, all lift rows, chart) on
   // every animation tick, which is what made the sweep look janky.
+  // The breakdown (two SVG bodies, a bar per row, the chart) waits for the push to
+  // finish, and the sweep waits for the breakdown: mounting it froze the sweep mid-count.
+  const detailReady = useAfterPush();
   useEffect(() => {
-    if (!scoreData) return;
+    if (!scoreData || !detailReady) return;
     motionTiming(ringAnim, {
       toValue: scoreData.overall / 100,
       duration: 1000,
-      // Wait for the hero card's FadeInDown entrance (400ms) to finish before
-      // starting the sweep — running both at once had the JS-thread-driven
-      // ring (useNativeDriver:false is required for SVG stroke props) compete
-      // with the UI-thread entrance transition, which was part of the jank.
-      delay: 450,
+      // Lets the breakdown's native mount land before the JS-driven sweep starts
+      // (useNativeDriver:false is required for SVG stroke props)
+      delay: 150,
       // Linear instead of an ease-out curve: cubic-out's per-frame delta
       // shrinks to near-nothing near the end, and at this animation's frame
       // rate (JS-thread driven, not native) that tail reads as a stutter
@@ -269,7 +285,7 @@ export default function StrengthScoreScreen({ navigation }: Props) {
       easing: Easing.linear,
       useNativeDriver: false, // SVG stroke props can't use the native driver
     }).start();
-  }, [scoreData?.overall]);
+  }, [scoreData?.overall, detailReady]);
 
   // Snapshots only save once per 24h, so "today" may not have one yet — append
   // the live score as today's point so the chart always ends on the current day.
@@ -513,6 +529,7 @@ export default function StrengthScoreScreen({ navigation }: Props) {
             </TouchableOpacity>
           </Reanimated.View>
 
+          {detailReady && (
           <PremiumTeaser
             locked={!isPremium}
             source="strength_score"
@@ -524,10 +541,8 @@ export default function StrengthScoreScreen({ navigation }: Props) {
             <Reanimated.View entering={FadeInDown.delay(100).duration(400)}>
               <SectionRule label="Muscle Group Ranks" style={{ marginBottom: spacing.sm }} fontSize={typography.fontSize.sm} />
               <MuscleDiagram
-                muscles={scoreData.muscle_groups.map(mg => mg.name)}
-                muscleColors={Object.fromEntries(
-                  scoreData.muscle_groups.map(mg => [mg.name, SCORE_RANK_COLORS[mg.rank.label] ?? colors.accent])
-                )}
+                muscles={diagramMuscles}
+                muscleColors={diagramColors}
               />
               <View style={styles.legendRow}>
                 {Object.entries(SCORE_RANK_COLORS).map(([label, color]) => (
@@ -756,6 +771,7 @@ export default function StrengthScoreScreen({ navigation }: Props) {
             );
           })()}
           </PremiumTeaser>
+          )}
 
           <View style={{ height: spacing.xl * 2 }} />
         </ScrollView>

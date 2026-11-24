@@ -37,6 +37,7 @@ import { usePurchase } from '../../context/PurchaseContext';
 const RANGE_SEGMENTS = (['1M', '3M', '6M', 'All'] as const).map(r => ({ key: r, label: r }));
 import { writeWidgetScore } from '../../utils/widgetData';
 import { motionTiming, motionSpring, reduceMotion } from '../../utils/motion';
+import { useAfterPush } from '../../hooks/useAfterPush';
 
 type Props = NativeStackScreenProps<ProgressStackParamsList, 'EnduranceScore'>;
 
@@ -146,6 +147,14 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
         return;
       }
       const next: EnduranceData = await res.json();
+      // An unchanged refetch would re-render the whole screen mid-sweep for nothing
+      const cached = appCache.get<EnduranceData>('endurance_score');
+      if (cached && JSON.stringify(cached) === JSON.stringify(next)) {
+        setMissingGender(false);
+        setError(false);
+        checkRankUp(next);
+        return;
+      }
       setData(next);
       setMissingGender(false);
       setError(false);
@@ -186,15 +195,18 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
   // Sweep the ring to the score. useNativeDriver is off because SVG stroke
   // props can't use it; the count-up text drives its own state instead of
   // this component's, so the sweep doesn't re-render the whole screen.
+  // The breakdown waits for the push, and the sweep for the breakdown: mounting
+  // it mid-push froze the entrance and the count-up (see useAfterPush).
+  const detailReady = useAfterPush();
   useEffect(() => {
-    if (overall == null) return;
+    if (overall == null || !detailReady) return;
     motionTiming(ringAnim, {
       toValue: overall / 100,
       duration: 1000,
-      delay: 450,
+      delay: 150,
       useNativeDriver: false,
     }).start();
-  }, [overall]);
+  }, [overall, detailReady]);
 
   const handleShare = async () => {
     setSharing(true);
@@ -470,6 +482,7 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
             </TouchableOpacity>
           </Reanimated.View>
 
+          {detailReady && (
           <PremiumTeaser
             locked={!isPremium}
             source="endurance_score"
@@ -601,6 +614,7 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
             );
           })()}
           </PremiumTeaser>
+          )}
 
           <View style={{ height: spacing.xl * 2 }} />
         </ScrollView>

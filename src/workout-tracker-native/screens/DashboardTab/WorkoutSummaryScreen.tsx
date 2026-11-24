@@ -780,7 +780,8 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   prRowValues: { fontSize: typography.fontSize.sm, color: colors.textSecondary, marginTop: 2 },
   morePrsBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs,
-    paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border,
+    // Same vertical padding as a PR row, so the rank link below sits as far from it as from a row
+    paddingVertical: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border,
   },
   morePrsText: { fontSize: typography.fontSize.sm, fontWeight: '700', color: colors.prGold },
   statsRow: { flexDirection: 'row', gap: spacing.sm },
