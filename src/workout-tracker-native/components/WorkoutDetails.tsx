@@ -28,6 +28,7 @@ import { fmtMinSec, PR_TYPE_LABELS } from '../utils/prFormat';
 import Collapsible, { useCollapseAnim } from './Collapsible';
 import { captureAndShare } from '../utils/shareCapture';
 import MuscleSetBreakdown from './MuscleSetBreakdown';
+import FieldError from './FieldError';
 import { muscleSetCounts } from '../utils/muscleSetCounts';
 import { fmtHold, fmtMinutes } from './workout/types';
 import WorkoutShareCard, { bestWorkingSet, type ShareExercise } from './share/WorkoutShareCard';
@@ -103,7 +104,7 @@ export default function WorkoutDetailsScreen({
   const [prExpanded, setPrExpanded] = useState(false);
   const prAnim = useCollapseAnim(prExpanded);
   const shareCardRef = useRef<View>(null);
-  const [templateModal, setTemplateModal] = useState<{ visible: boolean; name: string; excluded: number }>({
+  const [templateModal, setTemplateModal] = useState<{ visible: boolean; name: string; excluded: number; error?: string }>({
     visible: false, name: '', excluded: 0,
   });
   const [distanceUnit, setDistanceUnit] = useState<'km' | 'mi'>('mi');
@@ -194,7 +195,7 @@ export default function WorkoutDetailsScreen({
     const kept = workout!.exercises.filter(e => e.exercise_template_id != null);
     const ids = kept.map(e => e.exercise_template_id);
     const supersetGroups = kept.map(e => e.superset_group ?? null);
-    setTemplateModal(m => ({ ...m, visible: false }));
+    const close = () => setTemplateModal(m => ({ ...m, visible: false, error: undefined }));
     try {
       const res = await apiFetch('/api/workout-templates', {
         method: 'POST',
@@ -202,15 +203,19 @@ export default function WorkoutDetailsScreen({
         body: JSON.stringify({ name, exercise_template_ids: ids, superset_groups: supersetGroups }),
       });
       if (res.ok) {
+        close();
         Alert.alert('Template Saved', `"${name}" saved as a template.`);
         onSaveAsTemplate?.();
       } else if (res.status === 409) {
+        // The dialog stays open with the reason under the name, so a new one is a keystroke away
         const data = await res.json();
-        Alert.alert('Name Already Used', data.message);
+        setTemplateModal(m => ({ ...m, error: data.message || 'You already have a template with this name.' }));
       } else {
+        close();
         Alert.alert("Couldn't Save Template", 'Try again in a moment.');
       }
     } catch (err) {
+      close();
       if (!isNetworkError(err)) Alert.alert("Couldn't Save Template", 'Try again in a moment.');
     }
   };
@@ -818,7 +823,7 @@ export default function WorkoutDetailsScreen({
       visible={templateModal.visible}
       transparent
       animationType="fade"
-      onRequestClose={() => setTemplateModal(m => ({ ...m, visible: false }))}
+      onRequestClose={() => setTemplateModal(m => ({ ...m, visible: false, error: undefined }))}
     >
       <KeyboardAvoidingView
         style={styles.modalBackdrop}
@@ -827,14 +832,16 @@ export default function WorkoutDetailsScreen({
         <View style={styles.modalCard}>
           <Text style={styles.modalTitle}>Save as Template</Text>
           <TextInput
-            style={styles.modalInput}
+            style={[styles.modalInput, !!templateModal.error && { borderColor: colors.danger }]}
             value={templateModal.name}
-            onChangeText={v => setTemplateModal(m => ({ ...m, name: v }))}
+            onChangeText={v => setTemplateModal(m => ({ ...m, name: v, error: undefined }))}
             placeholder="Template name"
             placeholderTextColor={colors.placeholder}
             autoFocus
             returnKeyType="done"
+            accessibilityLabel="Template name"
           />
+          <FieldError message={templateModal.error} />
           {templateModal.excluded > 0 && (
             <Text style={styles.modalWarning}>
               {templateModal.excluded} exercise{templateModal.excluded > 1 ? 's' : ''} not from the library will be excluded.
@@ -843,7 +850,7 @@ export default function WorkoutDetailsScreen({
           <View style={styles.modalBtns}>
             <TouchableOpacity
               style={styles.modalCancelBtn}
-              onPress={() => setTemplateModal(m => ({ ...m, visible: false }))}
+              onPress={() => setTemplateModal(m => ({ ...m, visible: false, error: undefined }))}
             >
               <Text style={styles.modalCancelText}>Cancel</Text>
             </TouchableOpacity>

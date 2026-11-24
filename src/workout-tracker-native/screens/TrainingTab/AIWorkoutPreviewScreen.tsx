@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import FieldError from '../../components/FieldError';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView,
   StyleSheet, Alert, ActivityIndicator,
@@ -45,6 +46,8 @@ export default function AIWorkoutPreviewScreen({ route, navigation }: Props) {
   const { isPremium } = usePurchase();
 
   const [name, setName] = useState(route.params.name);
+  const [nameError, setNameError] = useState('');
+  const scrollRef = useRef<ScrollView>(null);
   const [description, setDescription] = useState(initDesc ?? '');
   const [exercises, setExercises] = useState<PreviewExercise[]>(route.params.exercises ?? []);
   const [days, setDays] = useState<PreviewDay[]>(route.params.days ?? []);
@@ -112,7 +115,12 @@ export default function AIWorkoutPreviewScreen({ route, navigation }: Props) {
   };
 
   const handleSave = async () => {
-    if (!name.trim()) { Alert.alert('Name Required', 'Add a name for this workout before saving.'); return; }
+    if (!name.trim()) {
+      // Save is in the bottom bar and the name is at the top, so bring it into view
+      setNameError(`Name this ${generateType === 'routine' ? 'routine' : 'workout'} to save it.`);
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      return;
+    }
     setSaving(true);
     try {
       const toProgramming = (exList: PreviewExercise[]) =>
@@ -300,15 +308,17 @@ export default function AIWorkoutPreviewScreen({ route, navigation }: Props) {
         <View style={{ width: 24 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll} scrollEnabled={!listDragging}>
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} scrollEnabled={!listDragging}>
         {/* Name */}
         <TextInput
-          style={styles.nameInput}
+          style={[styles.nameInput, !!nameError && { borderBottomColor: colors.danger }]}
           value={name}
-          onChangeText={setName}
+          onChangeText={v => { setName(v); if (nameError) setNameError(''); }}
           placeholder={generateType === 'routine' ? 'Routine name' : 'Workout name'}
           placeholderTextColor={colors.placeholder}
+          accessibilityLabel={generateType === 'routine' ? 'Routine name' : 'Workout name'}
         />
+        <FieldError message={nameError} />
 
         {/* Description (routine only) */}
         {generateType === 'routine' && (

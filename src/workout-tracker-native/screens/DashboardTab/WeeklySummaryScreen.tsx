@@ -23,6 +23,7 @@ import { fmtHold, fmtMinutes, RPE_KEY } from '../../components/workout/types';
 import { GPS_DISTANCE_UNIT_KEY, elevationLabel, toDisplayDistance, toDisplayElevation } from '../../utils/units';
 import { toLocalDateStr } from '../../utils/date';
 import { LaurelBranch } from '../../components/LaurelWreath';
+import { SkeletonPulse, Bone } from '../../components/Skeleton';
 import StreakFlame from '../../components/StreakFlame';
 import WeeklySummaryShareCard from '../../components/share/WeeklySummaryShareCard';
 import WeekPickerModal from '../../components/WeekPickerModal';
@@ -403,7 +404,36 @@ export default function WeeklySummaryScreen({ navigation, route }: Props) {
       )}
 
       {loading ? (
-        <View style={styles.center}><ActivityIndicator color={colors.accent} /></View>
+        <SkeletonPulse label="Loading your week" style={styles.scroll}>
+          <View style={styles.section}>
+            <View style={styles.statsRow}>
+              {[0, 1, 2].map(i => (
+                <View key={i} style={[styles.statBox, styles.skeletonStat]}>
+                  <Bone on="card" width="70%" height={22} />
+                  <Bone on="card" width="50%" height={10} />
+                </View>
+              ))}
+            </View>
+            <View style={styles.statsRow}>
+              {[0, 1].map(i => (
+                <View key={i} style={[styles.statBox, styles.skeletonStat]}>
+                  <Bone on="card" width="55%" height={22} />
+                  <Bone on="card" width="45%" height={10} />
+                </View>
+              ))}
+            </View>
+          </View>
+          <View style={styles.section}>
+            <Bone width={120} height={12} />
+            <View style={styles.statsRow}>
+              {Array.from({ length: 7 }, (_, i) => <Bone key={i} width={0} height={44} radius={8} style={styles.skeletonDay} />)}
+            </View>
+          </View>
+          <View style={styles.section}>
+            <Bone width={140} height={12} />
+            <Bone height={120} radius={12} />
+          </View>
+        </SkeletonPulse>
       ) : error && !data ? (
         <View style={styles.center}>
           <Ionicons name="cloud-offline-outline" size={48} color={colors.textSecondary} />
@@ -717,6 +747,8 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   statsRowWrap: { flexWrap: 'wrap' },
   statBox: { flex: 1, backgroundColor: colors.surface, borderRadius: radius.md, padding: 14, alignItems: 'center' },
   statBoxWrap: { flexBasis: '30%', flexGrow: 1 },
+  skeletonStat: { gap: spacing.sm, paddingVertical: spacing.md },
+  skeletonDay: { flex: 1 },
   statValue: { fontSize: typography.fontSize.xl, fontWeight: '700', color: colors.textPrimary, textAlign: 'center' },
   statLabel: { fontSize: 12, color: colors.textSecondary, marginTop: 2, textAlign: 'center' },
   deltaRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: spacing.xs },

@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import { mockFetch, createMockNavigation, createMockRoute } from './testUtils';
 import ForgotPasswordScreen from '../screens/Auth/ForgotPasswordScreen';
@@ -28,20 +28,20 @@ describe('ForgotPasswordScreen', () => {
 
   it('navigates to ResetPassword after successful API call', async () => {
     mockFetch({ message: 'Email sent' }, true);
-    const { getByText, getByPlaceholderText } = render(
+    const { getByText, getByPlaceholderText, getByLabelText } = render(
       <ForgotPasswordScreen navigation={nav as any} route={route as any} />
     );
-    fireEvent.changeText(getByPlaceholderText('e.g. john@example.com'), 'test@example.com');
+    fireEvent.changeText(getByLabelText('Email'), 'test@example.com');
     fireEvent.press(getByText('Send Code'));
     await waitFor(() => expect(nav.navigate).toHaveBeenCalledWith('ResetPassword', { email: 'test@example.com' }));
   });
 
   it('shows error on failed API call', async () => {
     mockFetch({ message: 'Email not found.' }, false, 404);
-    const { getByText, getByPlaceholderText } = render(
+    const { getByText, getByPlaceholderText, getByLabelText } = render(
       <ForgotPasswordScreen navigation={nav as any} route={route as any} />
     );
-    fireEvent.changeText(getByPlaceholderText('e.g. john@example.com'), 'bad@example.com');
+    fireEvent.changeText(getByLabelText('Email'), 'bad@example.com');
     fireEvent.press(getByText('Send Code'));
     await waitFor(() => expect(getByText('Email not found.')).toBeTruthy());
   });

@@ -33,7 +33,7 @@ describe('ResetPasswordScreen', () => {
   describe('step 1 — verify code', () => {
     it('rejects a code that is not 6 digits without calling the API', () => {
       mockFetch({ message: 'should not be called' }, true);
-      const { getByText, getByPlaceholderText } = render(
+      const { getByText, getByPlaceholderText, getByLabelText } = render(
         <ResetPasswordScreen navigation={nav as any} route={route as any} />
       );
       fireEvent.changeText(getByPlaceholderText('6-digit code'), '123');
@@ -44,7 +44,7 @@ describe('ResetPasswordScreen', () => {
 
     it('calls verify-otp with the trimmed code and email on submit', async () => {
       mockFetch({ message: 'Code verified.' }, true);
-      const { getByText, getByPlaceholderText } = render(
+      const { getByText, getByPlaceholderText, getByLabelText } = render(
         <ResetPasswordScreen navigation={nav as any} route={route as any} />
       );
       fireEvent.changeText(getByPlaceholderText('6-digit code'), '123456');
@@ -58,7 +58,7 @@ describe('ResetPasswordScreen', () => {
 
     it('shows the server-provided error on an invalid code', async () => {
       mockFetch({ message: 'Invalid or expired code.' }, false, 400);
-      const { getByText, getByPlaceholderText } = render(
+      const { getByText, getByPlaceholderText, getByLabelText } = render(
         <ResetPasswordScreen navigation={nav as any} route={route as any} />
       );
       fireEvent.changeText(getByPlaceholderText('6-digit code'), '000000');
@@ -68,7 +68,7 @@ describe('ResetPasswordScreen', () => {
 
     it('shows a connection error when the request throws', async () => {
       (global.fetch as jest.Mock) = jest.fn(() => Promise.reject(new Error('network down')));
-      const { getByText, getByPlaceholderText } = render(
+      const { getByText, getByPlaceholderText, getByLabelText } = render(
         <ResetPasswordScreen navigation={nav as any} route={route as any} />
       );
       fireEvent.changeText(getByPlaceholderText('6-digit code'), '123456');
@@ -77,7 +77,7 @@ describe('ResetPasswordScreen', () => {
     });
 
     it('advances to the new-password step after a successful verify', async () => {
-      const { getByText, getByPlaceholderText } = render(
+      const { getByText, getByPlaceholderText, getByLabelText } = render(
         <ResetPasswordScreen navigation={nav as any} route={route as any} />
       );
       await getToStep2(getByText, getByPlaceholderText);
@@ -110,14 +110,14 @@ describe('ResetPasswordScreen', () => {
 
   describe('step 2 — new password', () => {
     it('rejects a password shorter than 6 characters without calling the API', async () => {
-      const { getByText, getByPlaceholderText } = render(
+      const { getByText, getByPlaceholderText, getByLabelText } = render(
         <ResetPasswordScreen navigation={nav as any} route={route as any} />
       );
       await getToStep2(getByText, getByPlaceholderText);
       jest.clearAllMocks();
 
-      fireEvent.changeText(getByPlaceholderText('New password (min 6 chars)'), 'short');
-      fireEvent.changeText(getByPlaceholderText('Confirm new password'), 'short');
+      fireEvent.changeText(getByLabelText('New password'), 'short');
+      fireEvent.changeText(getByLabelText('Confirm new password'), 'short');
       fireEvent.press(getByText('Reset Password'));
 
       expect(getByText('Password must be at least 6 characters.')).toBeTruthy();
@@ -125,14 +125,14 @@ describe('ResetPasswordScreen', () => {
     });
 
     it('rejects mismatched passwords without calling the API', async () => {
-      const { getByText, getByPlaceholderText } = render(
+      const { getByText, getByPlaceholderText, getByLabelText } = render(
         <ResetPasswordScreen navigation={nav as any} route={route as any} />
       );
       await getToStep2(getByText, getByPlaceholderText);
       jest.clearAllMocks();
 
-      fireEvent.changeText(getByPlaceholderText('New password (min 6 chars)'), 'password123');
-      fireEvent.changeText(getByPlaceholderText('Confirm new password'), 'differentpw');
+      fireEvent.changeText(getByLabelText('New password'), 'password123');
+      fireEvent.changeText(getByLabelText('Confirm new password'), 'differentpw');
       fireEvent.press(getByText('Reset Password'));
 
       expect(getByText('Passwords do not match.')).toBeTruthy();
@@ -140,15 +140,15 @@ describe('ResetPasswordScreen', () => {
     });
 
     it('submits the otp and new password, then shows the success screen', async () => {
-      const { getByText, getByPlaceholderText } = render(
+      const { getByText, getByPlaceholderText, getByLabelText } = render(
         <ResetPasswordScreen navigation={nav as any} route={route as any} />
       );
       await getToStep2(getByText, getByPlaceholderText);
       jest.clearAllMocks();
       mockFetch({ message: 'Password reset successfully.' }, true);
 
-      fireEvent.changeText(getByPlaceholderText('New password (min 6 chars)'), 'newpassword456');
-      fireEvent.changeText(getByPlaceholderText('Confirm new password'), 'newpassword456');
+      fireEvent.changeText(getByLabelText('New password'), 'newpassword456');
+      fireEvent.changeText(getByLabelText('Confirm new password'), 'newpassword456');
       fireEvent.press(getByText('Reset Password'));
 
       await waitFor(() => expect(getByText('Password Reset')).toBeTruthy());
@@ -160,13 +160,13 @@ describe('ResetPasswordScreen', () => {
     });
 
     it('pressing "Back to Log In" on the success screen navigates to Login', async () => {
-      const { getByText, getByPlaceholderText } = render(
+      const { getByText, getByPlaceholderText, getByLabelText } = render(
         <ResetPasswordScreen navigation={nav as any} route={route as any} />
       );
       await getToStep2(getByText, getByPlaceholderText);
       mockFetch({ message: 'Password reset successfully.' }, true);
-      fireEvent.changeText(getByPlaceholderText('New password (min 6 chars)'), 'newpassword456');
-      fireEvent.changeText(getByPlaceholderText('Confirm new password'), 'newpassword456');
+      fireEvent.changeText(getByLabelText('New password'), 'newpassword456');
+      fireEvent.changeText(getByLabelText('Confirm new password'), 'newpassword456');
       fireEvent.press(getByText('Reset Password'));
       await waitFor(() => expect(getByText('Password Reset')).toBeTruthy());
 
@@ -175,21 +175,21 @@ describe('ResetPasswordScreen', () => {
     });
 
     it('shows the server-provided error on a failed reset', async () => {
-      const { getByText, getByPlaceholderText } = render(
+      const { getByText, getByPlaceholderText, getByLabelText } = render(
         <ResetPasswordScreen navigation={nav as any} route={route as any} />
       );
       await getToStep2(getByText, getByPlaceholderText);
       mockFetch({ message: 'Invalid or expired code.' }, false, 400);
 
-      fireEvent.changeText(getByPlaceholderText('New password (min 6 chars)'), 'newpassword456');
-      fireEvent.changeText(getByPlaceholderText('Confirm new password'), 'newpassword456');
+      fireEvent.changeText(getByLabelText('New password'), 'newpassword456');
+      fireEvent.changeText(getByLabelText('Confirm new password'), 'newpassword456');
       fireEvent.press(getByText('Reset Password'));
 
       await waitFor(() => expect(getByText('Invalid or expired code.')).toBeTruthy());
     });
 
     it('going back from step 2 returns to the code-entry step', async () => {
-      const { getByText, getByPlaceholderText, UNSAFE_getAllByType } = render(
+      const { getByText, getByPlaceholderText, getByLabelText, UNSAFE_getAllByType } = render(
         <ResetPasswordScreen navigation={nav as any} route={route as any} />
       );
       await getToStep2(getByText, getByPlaceholderText);

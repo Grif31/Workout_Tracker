@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
+  type TextInput,
   TouchableOpacity,
   StyleSheet,
   StatusBar,
@@ -18,7 +18,8 @@ import { useAuth } from '../../context/AuthContext';
 import SocialAuthButtons from '../../components/SocialAuthButtons';
 import { useSocialAuth } from '../../hooks/useSocialAuth';
 import { AUTH } from '../../theme/authColors';
-import { spacing, radius } from '../../theme/spacing';
+import AuthField from '../../components/AuthField';
+import { spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 import { apiFetch } from '../../utils/api';
 
@@ -30,17 +31,20 @@ export default function LoginScreen({ navigation }: Props) {
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword]     = useState('');
-  const [showPw, setShowPw]         = useState(false);
+  const [idError, setIdError]       = useState('');
+  const [pwError, setPwError]       = useState('');
+  // A wrong password or a network failure belongs to neither field
   const [error, setError]           = useState('');
   const [loading, setLoading]       = useState(false);
   const passwordRef = useRef<TextInput>(null);
 
   const handleLogin = async () => {
     setError('');
-    if (!identifier.trim() || !password) {
-      setError('Please fill in all fields.');
-      return;
-    }
+    const missingId = !identifier.trim();
+    const missingPw = !password;
+    setIdError(missingId ? 'Enter your email or username.' : '');
+    setPwError(missingPw ? 'Enter your password.' : '');
+    if (missingId || missingPw) return;
     setLoading(true);
     try {
       const res = await apiFetch('/api/login', {
@@ -83,54 +87,34 @@ export default function LoginScreen({ navigation }: Props) {
           <Text style={styles.title}>Welcome Back</Text>
           <Text style={styles.subtitle}>Sign in to continue</Text>
 
-          {/* Inline error */}
-          {!!error && <Text style={styles.errorText}>{error}</Text>}
+          <AuthField
+            label="Email or username"
+            icon="person-outline"
+            error={idError}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="username"
+            textContentType="username"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => passwordRef.current?.focus()}
+            value={identifier}
+            onChangeText={v => { setIdentifier(v); if (idError) setIdError(''); }}
+          />
 
-          {/* Identifier */}
-          <View style={styles.inputWrapper}>
-            <Ionicons name="person-outline" size={18} color={AUTH.subtext} style={styles.inputIcon} />
-            <TextInput
-              style={styles.input}
-              placeholder="Email or username"
-              placeholderTextColor={AUTH.placeholder}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="username"
-              textContentType="username"
-              keyboardAppearance="dark"
-              returnKeyType="next"
-              submitBehavior="submit"
-              onSubmitEditing={() => passwordRef.current?.focus()}
-              value={identifier}
-              onChangeText={setIdentifier}
-            />
-          </View>
-
-          {/* Password */}
-          <View style={styles.inputWrapper}>
-            <Ionicons name="lock-closed-outline" size={18} color={AUTH.subtext} style={styles.inputIcon} />
-            <TextInput
-              ref={passwordRef}
-              style={[styles.input, { flex: 1 }]}
-              placeholder="Password"
-              placeholderTextColor={AUTH.placeholder}
-              secureTextEntry={!showPw}
-              autoComplete="current-password"
-              textContentType="password"
-              keyboardAppearance="dark"
-              returnKeyType="go"
-              onSubmitEditing={handleLogin}
-              value={password}
-              onChangeText={setPassword}
-            />
-            <TouchableOpacity
-              onPress={() => setShowPw(p => !p)}
-              style={styles.eyeBtn}
-              accessibilityLabel={showPw ? 'Hide password' : 'Show password'}
-            >
-              <Ionicons name={showPw ? 'eye-off-outline' : 'eye-outline'} size={20} color={AUTH.subtext} />
-            </TouchableOpacity>
-          </View>
+          <AuthField
+            ref={passwordRef}
+            label="Password"
+            icon="lock-closed-outline"
+            secret
+            error={pwError}
+            autoComplete="current-password"
+            textContentType="password"
+            returnKeyType="go"
+            onSubmitEditing={handleLogin}
+            value={password}
+            onChangeText={v => { setPassword(v); if (pwError) setPwError(''); }}
+          />
 
           {/* Forgot password */}
           <TouchableOpacity
@@ -139,6 +123,8 @@ export default function LoginScreen({ navigation }: Props) {
           >
             <Text style={styles.forgotText}>Forgot Password?</Text>
           </TouchableOpacity>
+
+          {!!error && <Text style={styles.errorText} accessibilityLiveRegion="polite">{error}</Text>}
 
           {/* Log In button */}
           <TouchableOpacity
@@ -178,35 +164,16 @@ const styles = StyleSheet.create({
   backBtn: { marginBottom: 28, alignSelf: 'flex-start', padding: spacing.xs },
 
   title:    { fontSize: 30, fontWeight: '700', color: AUTH.text, marginBottom: 6 },
-  subtitle: { fontSize: 15, color: AUTH.subtext, marginBottom: spacing.xl },
+  subtitle: { fontSize: 15, color: AUTH.subtext, marginBottom: spacing.lg },
 
   errorText: {
     color: AUTH.danger,
     fontSize: typography.fontSize.sm,
-    marginBottom: spacing.md,
+    marginBottom: spacing.sm,
     textAlign: 'center',
   },
 
-  inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: AUTH.inputBg,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: AUTH.border,
-    marginBottom: 14,
-    paddingHorizontal: 14,
-    height: 54,
-  },
-  inputIcon: { marginRight: 10 },
-  input: {
-    flex: 1,
-    color: AUTH.text,
-    fontSize: 15,
-  },
-  eyeBtn: { padding: spacing.xs },
-
-  forgotRow: { alignItems: 'flex-end', marginBottom: spacing.lg },
+  forgotRow: { alignItems: 'flex-end', marginTop: -spacing.xs, marginBottom: spacing.lg },
   forgotText: { color: AUTH.accent, fontSize: typography.fontSize.sm, fontWeight: '500' },
 
   primaryBtn: {

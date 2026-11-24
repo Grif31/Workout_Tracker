@@ -132,6 +132,13 @@ describe('StrengthScoreScreen', () => {
       expect(getByText('Bench Press')).toBeTruthy();
     });
 
+    it('lays out a skeleton of the score, not a lone spinner, on a first open with nothing cached', async () => {
+      (global.fetch as jest.Mock) = jest.fn(() => new Promise(() => {}));
+      const { getByTestId, getByLabelText } = await renderScreen();
+      expect(getByTestId('skeleton')).toBeTruthy();
+      expect(getByLabelText('Loading your Strength Score')).toBeTruthy();
+    });
+
     it('shows the profile gate, not the empty state, when the strength leg was skipped', async () => {
       // 200 with no lifts used because bodyweight is missing: the user has
       // data, so "log some workouts" would be wrong advice.

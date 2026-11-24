@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
+  type TextInput,
   TouchableOpacity,
   StyleSheet,
   StatusBar,
@@ -17,7 +17,8 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthStackParamsList } from '../../navigation/types';
 import { AUTH } from '../../theme/authColors';
 import { apiFetch } from '../../utils/api';
-import { spacing, radius } from '../../theme/spacing';
+import AuthField from '../../components/AuthField';
+import { spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 import { motionSpring } from '../../utils/motion';
 
@@ -30,9 +31,11 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
   const [otp,         setOtp]         = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPw,   setConfirmPw]   = useState('');
-  const [showPw,      setShowPw]      = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
   const [loading,     setLoading]     = useState(false);
+  // Under the field it's about; `error` is left for what belongs to none (network, resend)
+  const [codeError,    setCodeError]    = useState('');
+  const [pwError,      setPwError]      = useState('');
+  const [confirmError, setConfirmError] = useState('');
   const [error,       setError]       = useState('');
   const [success,     setSuccess]     = useState(false);
   const [resending,   setResending]   = useState(false);
@@ -43,8 +46,9 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
 
   const handleVerify = async () => {
     setError('');
+    setCodeError('');
     if (otp.trim().length !== 6) {
-      setError('Enter the 6-digit code from your email.');
+      setCodeError('Enter the 6-digit code from your email.');
       return;
     }
     setLoading(true);
@@ -66,9 +70,9 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
       } else {
         try {
           const data = await res.json();
-          setError(data.message || 'Invalid or expired code.');
+          setCodeError(data.message || 'Invalid or expired code.');
         } catch {
-          setError('Invalid or expired code.');
+          setCodeError('Invalid or expired code.');
         }
       }
     } catch {
@@ -104,14 +108,12 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
 
   const handleReset = async () => {
     setError('');
-    if (newPassword.length < 6) {
-      setError('Password must be at least 6 characters.');
-      return;
-    }
-    if (newPassword !== confirmPw) {
-      setError('Passwords do not match.');
-      return;
-    }
+    const pw = newPassword.length < 6 ? 'Password must be at least 6 characters.' : '';
+    const confirm = !confirmPw ? 'Enter your new password again.'
+      : !pw && newPassword !== confirmPw ? 'Passwords do not match.' : '';
+    setPwError(pw);
+    setConfirmError(confirm);
+    if (pw || confirm) return;
     setLoading(true);
     try {
       const res = await apiFetch('/api/reset-password', {
@@ -175,6 +177,8 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
               if (step === 2) {
                 setStep(1);
                 setError('');
+                setPwError('');
+                setConfirmError('');
                 setOtpVerified(false);
                 checkAnim.setValue(0);
               } else {
@@ -207,26 +211,23 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
                 <Text style={{ color: AUTH.text, fontWeight: '600' }}>{email}</Text>.
               </Text>
 
-              {!!error && <Text style={styles.errorText}>{error}</Text>}
+              <AuthField
+                label="Code"
+                icon="keypad-outline"
+                placeholder="6-digit code"
+                error={codeError}
+                keyboardType="number-pad"
+                autoComplete="one-time-code"
+                textContentType="oneTimeCode"
+                maxLength={6}
+                returnKeyType="done"
+                onSubmitEditing={handleVerify}
+                value={otp}
+                onChangeText={v => { setOtp(v); if (codeError) setCodeError(''); }}
+                autoFocus
+              />
 
-              <View style={styles.inputWrapper}>
-                <Ionicons name="keypad-outline" size={18} color={AUTH.subtext} style={styles.inputIcon} />
-                <TextInput
-                  style={styles.input}
-                  placeholder="6-digit code"
-                  placeholderTextColor={AUTH.placeholder}
-                  keyboardType="number-pad"
-                  autoComplete="one-time-code"
-                  textContentType="oneTimeCode"
-                  keyboardAppearance="dark"
-                  maxLength={6}
-                  returnKeyType="done"
-                  onSubmitEditing={handleVerify}
-                  value={otp}
-                  onChangeText={setOtp}
-                  autoFocus
-                />
-              </View>
+              {!!error && <Text style={styles.errorText} accessibilityLiveRegion="polite">{error}</Text>}
 
               <TouchableOpacity
                 style={[styles.primaryBtn, loading && styles.primaryBtnDisabled]}
@@ -251,50 +252,37 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
               <Text style={styles.title}>New Password</Text>
               <Text style={styles.subtitle}>Choose a new password for your account.</Text>
 
-              {!!error && <Text style={styles.errorText}>{error}</Text>}
+              <AuthField
+                label="New password"
+                icon="lock-closed-outline"
+                secret
+                help="At least 6 characters"
+                error={pwError}
+                autoComplete="new-password"
+                textContentType="newPassword"
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => confirmRef.current?.focus()}
+                value={newPassword}
+                onChangeText={v => { setNewPassword(v); if (pwError) setPwError(''); }}
+                autoFocus
+              />
 
-              <View style={styles.inputWrapper}>
-                <Ionicons name="lock-closed-outline" size={18} color={AUTH.subtext} style={styles.inputIcon} />
-                <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  placeholder="New password (min 6 chars)"
-                  placeholderTextColor={AUTH.placeholder}
-                  secureTextEntry={!showPw}
-                  autoComplete="new-password"
-                  textContentType="newPassword"
-                  keyboardAppearance="dark"
-                  returnKeyType="next"
-                  submitBehavior="submit"
-                  onSubmitEditing={() => confirmRef.current?.focus()}
-                  value={newPassword}
-                  onChangeText={setNewPassword}
-                  autoFocus
-                />
-                <TouchableOpacity onPress={() => setShowPw(p => !p)} style={styles.eyeBtn}>
-                  <Ionicons name={showPw ? 'eye-off-outline' : 'eye-outline'} size={20} color={AUTH.subtext} />
-                </TouchableOpacity>
-              </View>
+              <AuthField
+                ref={confirmRef}
+                label="Confirm new password"
+                icon="lock-closed-outline"
+                secret
+                error={confirmError}
+                autoComplete="new-password"
+                textContentType="newPassword"
+                returnKeyType="go"
+                onSubmitEditing={handleReset}
+                value={confirmPw}
+                onChangeText={v => { setConfirmPw(v); if (confirmError) setConfirmError(''); }}
+              />
 
-              <View style={styles.inputWrapper}>
-                <Ionicons name="lock-closed-outline" size={18} color={AUTH.subtext} style={styles.inputIcon} />
-                <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  ref={confirmRef}
-                  placeholder="Confirm new password"
-                  placeholderTextColor={AUTH.placeholder}
-                  secureTextEntry={!showConfirm}
-                  autoComplete="new-password"
-                  textContentType="newPassword"
-                  keyboardAppearance="dark"
-                  returnKeyType="go"
-                  onSubmitEditing={handleReset}
-                  value={confirmPw}
-                  onChangeText={setConfirmPw}
-                />
-                <TouchableOpacity onPress={() => setShowConfirm(p => !p)} style={styles.eyeBtn}>
-                  <Ionicons name={showConfirm ? 'eye-off-outline' : 'eye-outline'} size={20} color={AUTH.subtext} />
-                </TouchableOpacity>
-              </View>
+              {!!error && <Text style={styles.errorText} accessibilityLiveRegion="polite">{error}</Text>}
 
               <TouchableOpacity
                 style={[styles.primaryBtn, loading && styles.primaryBtnDisabled]}
@@ -330,16 +318,7 @@ const styles = StyleSheet.create({
 
   title:     { fontSize: typography.fontSize.xxl, fontWeight: '700', color: AUTH.text, marginBottom: spacing.sm, textAlign: 'center' },
   subtitle:  { fontSize: 15, color: AUTH.subtext, textAlign: 'center', lineHeight: 22, marginBottom: 36 },
-  errorText: { color: AUTH.danger, fontSize: typography.fontSize.sm, marginBottom: spacing.md, textAlign: 'center' },
-
-  inputWrapper: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: AUTH.inputBg, borderRadius: radius.md, borderWidth: 1, borderColor: AUTH.border,
-    marginBottom: 14, paddingHorizontal: 14, height: 54,
-  },
-  inputIcon: { marginRight: 10 },
-  input:     { flex: 1, color: AUTH.text, fontSize: 15 },
-  eyeBtn:    { padding: spacing.xs },
+  errorText: { color: AUTH.danger, fontSize: typography.fontSize.sm, marginBottom: spacing.sm, textAlign: 'center' },
 
   primaryBtn:         { backgroundColor: AUTH.accent, borderRadius: 14, paddingVertical: spacing.md, alignItems: 'center', marginTop: spacing.sm },
   successBtn:         { alignSelf: 'stretch', marginTop: spacing.lg },

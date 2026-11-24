@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import { mockFetch, createMockNavigation, createMockRoute } from './testUtils';
 import { useAuth } from '../context/AuthContext';
@@ -24,45 +24,52 @@ describe('SignupScreen', () => {
     expect(getAllByText('Create Account').length).toBeGreaterThan(0);
   });
 
-  it('shows error when fields are empty', () => {
-    const { getAllByText, getByText } = render(<SignupScreen navigation={nav as any} route={route as any} />);
+  it('names what every empty field needs at once, each under its own field', () => {
+    const { getAllByText, getByText, queryByText } = render(<SignupScreen navigation={nav as any} route={route as any} />);
+    // The password rule is on screen before anything goes wrong
+    expect(getByText('At least 6 characters')).toBeTruthy();
     fireEvent.press(getAllByText('Create Account')[getAllByText('Create Account').length - 1]);
-    expect(getByText('Please fill in all fields.')).toBeTruthy();
+    expect(getByText('Enter a username.')).toBeTruthy();
+    expect(getByText('Enter your email address.')).toBeTruthy();
+    expect(getByText('Enter a password.')).toBeTruthy();
+    expect(getByText('Enter your password again.')).toBeTruthy();
+    // The error takes the help line's place rather than stacking under it
+    expect(queryByText('At least 6 characters')).toBeNull();
   });
 
   it('shows error when passwords do not match', () => {
-    const { getAllByText, getByText, getByPlaceholderText } = render(
+    const { getAllByText, getByText, getByPlaceholderText, getByLabelText } = render(
       <SignupScreen navigation={nav as any} route={route as any} />
     );
-    fireEvent.changeText(getByPlaceholderText('Username'), 'user');
-    fireEvent.changeText(getByPlaceholderText('e.g. john@example.com'), 'a@b.com');
-    fireEvent.changeText(getByPlaceholderText('Min. 6 characters'), 'password1');
-    fireEvent.changeText(getByPlaceholderText('Confirm password'), 'password2');
+    fireEvent.changeText(getByLabelText('Username'), 'user');
+    fireEvent.changeText(getByLabelText('Email'), 'a@b.com');
+    fireEvent.changeText(getByLabelText('Password'), 'password1');
+    fireEvent.changeText(getByLabelText('Confirm password'), 'password2');
     fireEvent.press(getAllByText('Create Account')[getAllByText('Create Account').length - 1]);
     expect(getByText('Passwords do not match.')).toBeTruthy();
   });
 
   it('shows error when password is too short', () => {
-    const { getAllByText, getByText, getByPlaceholderText } = render(
+    const { getAllByText, getByText, getByPlaceholderText, getByLabelText } = render(
       <SignupScreen navigation={nav as any} route={route as any} />
     );
-    fireEvent.changeText(getByPlaceholderText('Username'), 'user');
-    fireEvent.changeText(getByPlaceholderText('e.g. john@example.com'), 'a@b.com');
-    fireEvent.changeText(getByPlaceholderText('Min. 6 characters'), 'abc');
-    fireEvent.changeText(getByPlaceholderText('Confirm password'), 'abc');
+    fireEvent.changeText(getByLabelText('Username'), 'user');
+    fireEvent.changeText(getByLabelText('Email'), 'a@b.com');
+    fireEvent.changeText(getByLabelText('Password'), 'abc');
+    fireEvent.changeText(getByLabelText('Confirm password'), 'abc');
     fireEvent.press(getAllByText('Create Account')[getAllByText('Create Account').length - 1]);
     expect(getByText('Password must be at least 6 characters.')).toBeTruthy();
   });
 
   it('calls login after successful signup', async () => {
     mockFetch({ access_token: 'tok', user: { id: 1, username: 'user' } });
-    const { getAllByText, getByPlaceholderText } = render(
+    const { getAllByText, getByPlaceholderText, getByLabelText } = render(
       <SignupScreen navigation={nav as any} route={route as any} />
     );
-    fireEvent.changeText(getByPlaceholderText('Username'), 'newuser');
-    fireEvent.changeText(getByPlaceholderText('e.g. john@example.com'), 'new@example.com');
-    fireEvent.changeText(getByPlaceholderText('Min. 6 characters'), 'password123');
-    fireEvent.changeText(getByPlaceholderText('Confirm password'), 'password123');
+    fireEvent.changeText(getByLabelText('Username'), 'newuser');
+    fireEvent.changeText(getByLabelText('Email'), 'new@example.com');
+    fireEvent.changeText(getByLabelText('Password'), 'password123');
+    fireEvent.changeText(getByLabelText('Confirm password'), 'password123');
     fireEvent.press(getAllByText('Create Account')[getAllByText('Create Account').length - 1]);
     await waitFor(() => expect((useAuth() as any).login).toHaveBeenCalled());
   });

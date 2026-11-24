@@ -160,6 +160,7 @@ describe('code guardrails', () => {
     'components/ProfileAvatarFrame.tsx': [1, 'a loop that does not start with Reduce Motion on'],
     'components/workout/WorkoutHeader.tsx': [2, 'an opacity-only loop'],
     'screens/DashboardTab/DashboardScreen.tsx': [2, 'an opacity-only loop'],
+    'components/Skeleton.tsx': [2, 'an opacity-only loop that does not start with Reduce Motion on'],
     'screens/Auth/OnboardingScreen.tsx': [4, 'opacity-only loops'],
     'components/GenerateAction.tsx': [2, 'a loop that does not start with Reduce Motion on'],
     'screens/TrainingTab/CoachCharacter.tsx': [2, 'unused, not rendered anywhere'],

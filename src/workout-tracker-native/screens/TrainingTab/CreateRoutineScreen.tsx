@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   Alert, ActivityIndicator, Modal, FlatList, ScrollView,
@@ -21,6 +21,7 @@ import { loadExerciseList } from '../../utils/exerciseCache';
 import { useAuth } from '../../context/AuthContext';
 import { useDiscardGuard } from '../../utils/useDiscardGuard';
 import SegmentedControl from '../../components/SegmentedControl';
+import FieldError from '../../components/FieldError';
 import ExerciseProgrammingModal, { type ProgrammingValue } from '../../components/ExerciseProgrammingModal';
 import type { ProgrammingEntry } from '../../utils/templatePrefill';
 
@@ -50,6 +51,27 @@ const DAY_MODES = [
 const fmtProgramming = (p: ProgrammingEntry) =>
   `${p.sets} × ${p.reps || '?'}${p.rpe != null ? `  @ RPE ${p.rpe}` : ''}`;
 
+type DayErrors = { label?: string; template?: string; exercises?: string };
+type RoutineErrors = { name?: string; noDays?: string; days: Record<string, DayErrors> };
+
+// Everything wrong at once, each keyed to the field it belongs under
+function validateRoutine(name: string, days: DayEntry[]): RoutineErrors {
+  const errors: RoutineErrors = { days: {} };
+  if (!name.trim()) errors.name = 'Name this routine to save it.';
+  if (days.length === 0) errors.noDays = 'A routine needs at least one day.';
+  for (const d of days) {
+    const e: DayErrors = {};
+    // Days are matched to logged workouts by name (the rotation on Home and the Coach), so each needs a real one
+    if (!d.label.trim()) e.label = 'Name this day, like Push or Legs.';
+    if (d.mode === 'existing' && !d.templateId) e.template = 'Pick a template, or switch this day to New.';
+    if (d.mode === 'new' && d.exercises.length === 0) e.exercises = 'Add at least one exercise, or use a template.';
+    if (e.label || e.template || e.exercises) errors.days[d.uid] = e;
+  }
+  return errors;
+}
+
+const hasRoutineErrors = (e: RoutineErrors) => !!(e.name || e.noDays || Object.keys(e.days).length);
+
 export default function CreateRoutineScreen({ route, navigation }: Props) {
   const routineId = route.params?.routineId;
   const isEditing = !!routineId;
@@ -58,6 +80,11 @@ export default function CreateRoutineScreen({ route, navigation }: Props) {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { user } = useAuth();
   const [routineName, setRoutineName] = useState('');
+  // Off until the first Save, so a half-built routine isn't covered in red while it's being made
+  const [showErrors, setShowErrors] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const dayY = useRef<Record<string, number>>({});
+  const addDayY = useRef(0);
   const [description, setDescription] = useState('');
   // Every routine needs at least one day, so a new one starts with Day 1.
   // Editing loads the routine's real days instead.
@@ -228,16 +255,13 @@ export default function CreateRoutineScreen({ route, navigation }: Props) {
   };
 
   const saveRoutine = async () => {
-    if (!routineName.trim()) { Alert.alert('Name Required', 'Add a name for this routine before saving.'); return; }
-    if (days.length === 0) { Alert.alert('Add a Day', 'A routine needs at least one day.'); return; }
-    const incomplete = days.find(d => d.mode === 'existing' && !d.templateId);
-    if (incomplete) { Alert.alert('Choose Templates', 'Pick a template for each day, or switch the day to New.'); return; }
-    // Days are matched to logged workouts by name (the rotation on Home and
-    // the Coach), so each needs a real one
-    if (days.some(d => !d.label.trim())) { Alert.alert('Name Each Day', 'Give every day a name, like Push or Legs.'); return; }
-    const empty = days.find(d => d.mode === 'new' && d.exercises.length === 0);
-    if (empty) {
-      Alert.alert('Add Exercises', `${empty.label.trim()} has no exercises yet. Add at least one, or use a template.`);
+    const found = validateRoutine(routineName, days);
+    if (hasRoutineErrors(found)) {
+      // From here on the errors follow the fields live, each clearing as it's fixed
+      setShowErrors(true);
+      const firstDay = days.find(d => found.days[d.uid]);
+      const y = found.name ? 0 : firstDay ? dayY.current[firstDay.uid] ?? 0 : addDayY.current;
+      scrollRef.current?.scrollTo({ y: Math.max(0, y - spacing.lg), animated: true });
       return;
     }
 
@@ -289,8 +313,10 @@ export default function CreateRoutineScreen({ route, navigation }: Props) {
     );
   }
 
+  const errors: RoutineErrors = showErrors ? validateRoutine(routineName, days) : { days: {} };
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView ref={scrollRef} style={styles.container} contentContainerStyle={styles.content}>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
@@ -302,12 +328,14 @@ export default function CreateRoutineScreen({ route, navigation }: Props) {
 
       <Text style={styles.label}>Routine Name</Text>
       <TextInput
-        style={styles.input}
+        style={[styles.input, !!errors.name && styles.inputError]}
         placeholder="e.g. PPL Split"
         placeholderTextColor={colors.placeholder}
         value={routineName}
         onChangeText={setRoutineName}
+        accessibilityLabel="Routine name"
       />
+      <FieldError message={errors.name} style={styles.fieldError} />
 
       <Text style={styles.label}>Description (optional)</Text>
       <TextInput
@@ -321,21 +349,30 @@ export default function CreateRoutineScreen({ route, navigation }: Props) {
 
       <Text style={styles.sectionHeader}>Days</Text>
 
-      {days.map((day, dayIdx) => (
-        <View key={day.uid} style={styles.dayCard}>
+      {days.map((day, dayIdx) => {
+        const dayErr = errors.days[day.uid] ?? {};
+        return (
+        <View
+          key={day.uid}
+          style={styles.dayCard}
+          onLayout={e => { dayY.current[day.uid] = e.nativeEvent.layout.y; }}
+        >
           <View style={styles.dayHeader}>
             <TextInput
-              style={styles.dayLabelInput}
+              style={[styles.dayLabelInput, !!dayErr.label && styles.dayLabelInputError]}
               value={day.label}
               onChangeText={text => updateLabel(dayIdx, text)}
               // RoutineDay.label is 100 characters; the server refuses longer
               maxLength={100}
+              placeholder="Day name"
               placeholderTextColor={colors.placeholder}
+              accessibilityLabel={`Day ${dayIdx + 1} name`}
             />
             <TouchableOpacity onPress={() => removeDay(dayIdx)}>
               <Text style={styles.removeText}>Remove</Text>
             </TouchableOpacity>
           </View>
+          <FieldError message={dayErr.label} style={styles.dayFieldError} />
 
           <SegmentedControl
             options={DAY_MODES}
@@ -346,12 +383,18 @@ export default function CreateRoutineScreen({ route, navigation }: Props) {
           />
 
           {day.mode === 'existing' ? (
-            <TouchableOpacity style={styles.templatePicker} onPress={() => setTmplPickerDay(dayIdx)}>
-              <Text style={day.templateId ? styles.templatePickerSelected : styles.templatePickerPlaceholder}>
-                {day.templateId ? day.templateName : 'Select a template…'}
-              </Text>
-              <Ionicons name="chevron-down" size={16} color={colors.textSecondary} />
-            </TouchableOpacity>
+            <>
+              <TouchableOpacity
+                style={[styles.templatePicker, !!dayErr.template && styles.inputError]}
+                onPress={() => setTmplPickerDay(dayIdx)}
+              >
+                <Text style={day.templateId ? styles.templatePickerSelected : styles.templatePickerPlaceholder}>
+                  {day.templateId ? day.templateName : 'Select a template…'}
+                </Text>
+                <Ionicons name="chevron-down" size={16} color={colors.textSecondary} />
+              </TouchableOpacity>
+              <FieldError message={dayErr.template} />
+            </>
           ) : (
             <>
               {day.exercises.map((ex, exIdx) => (
@@ -381,18 +424,26 @@ export default function CreateRoutineScreen({ route, navigation }: Props) {
                   </TouchableOpacity>
                 </View>
               ))}
+              <FieldError message={dayErr.exercises} />
               <TouchableOpacity style={styles.addExBtn} onPress={() => setExPickerDay(dayIdx)}>
                 <Text style={styles.addExBtnText}>+ Add Exercise</Text>
               </TouchableOpacity>
             </>
           )}
         </View>
-      ))}
+        );
+      })}
 
+      <FieldError message={errors.noDays} style={styles.fieldError} />
       {/* activeOpacity 1: this stays mounted and moves down when a day is added,
           and LayoutAnimation commits its mid-fade opacity, leaving it stuck dark.
           Same issue as ExerciseBlock's Add Set buttons. */}
-      <TouchableOpacity style={styles.addDayBtn} activeOpacity={1} onPress={addDay}>
+      <TouchableOpacity
+        style={styles.addDayBtn}
+        activeOpacity={1}
+        onPress={addDay}
+        onLayout={e => { addDayY.current = e.nativeEvent.layout.y; }}
+      >
         <Text style={styles.addDayBtnText}>+ Add Day</Text>
       </TouchableOpacity>
 
@@ -500,6 +551,11 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     marginHorizontal: spacing.md,
   },
   descInput: { height: 72, textAlignVertical: 'top' },
+  inputError: { borderColor: colors.danger },
+  // Under a full-width field: the field gives up its gap so the message sits against it
+  fieldError: { marginTop: -spacing.sm, marginBottom: spacing.md, paddingHorizontal: spacing.md },
+  dayFieldError: { marginTop: -spacing.xs },
+  dayLabelInputError: { borderBottomColor: colors.danger },
   sectionHeader: {
     color: colors.textPrimary,
     fontSize: typography.fontSize.md,

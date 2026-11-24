@@ -109,7 +109,7 @@ describe('MeasurementsScreen', () => {
       fireEvent.changeText(r.getByPlaceholderText('Weight (lbs)'), input);
       await act(async () => { fireEvent.press(r.getByText('Save')); });
 
-      expect(alertSpy).toHaveBeenCalledWith('Invalid weight', expect.any(String));
+      expect(r.getByText(/^Enter (your weight|a weight above 0)\.$/)).toBeTruthy();
       expect(calls('POST', '/api/bodyweight')).toHaveLength(0);
     });
 
@@ -252,7 +252,7 @@ describe('MeasurementsScreen', () => {
       pressAdd(r);
       await act(async () => { fireEvent.press(r.getByText('Save')); });
 
-      expect(alertSpy).toHaveBeenCalledWith('Empty', expect.any(String));
+      expect(r.getByText('Enter at least one measurement.')).toBeTruthy();
       expect(calls('POST', '/api/measurements')).toHaveLength(0);
     });
 

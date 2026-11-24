@@ -38,6 +38,7 @@ const RANGE_SEGMENTS = (['1M', '3M', '6M', 'All'] as const).map(r => ({ key: r, 
 import { writeWidgetScore } from '../../utils/widgetData';
 import { motionTiming, motionSpring, reduceMotion } from '../../utils/motion';
 import { useAfterPush } from '../../hooks/useAfterPush';
+import ScoreSkeleton from '../../components/ScoreSkeleton';
 
 type Props = NativeStackScreenProps<ProgressStackParamsList, 'EnduranceScore'>;
 
@@ -371,7 +372,7 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
       </View>
 
       {loading ? (
-        <View style={styles.center}><ActivityIndicator color={colors.accent} /></View>
+        <ScoreSkeleton label="Loading your Endurance Score" />
       ) : error && !data ? (
         <View style={styles.center}>
           <Ionicons name="cloud-offline-outline" size={48} color={colors.textSecondary} />

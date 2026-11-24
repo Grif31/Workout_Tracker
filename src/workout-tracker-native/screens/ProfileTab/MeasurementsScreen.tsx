@@ -41,6 +41,7 @@ import {
   type MeasurementKey,
 } from '../../utils/bodyMetrics';
 import { reduceMotion } from '../../utils/motion';
+import FieldError from '../../components/FieldError';
 
 type Props = NativeStackScreenProps<ProfileStackParamsList, 'Measurements'>;
 
@@ -89,6 +90,8 @@ export default function MeasurementsScreen({ navigation }: Props) {
   const [bwModal, setBwModal]         = useState(false);
   const [bwEditing, setBwEditing]     = useState<BWLog | null>(null);
   const [bwInput, setBwInput]         = useState('');
+  const [bwError, setBwError]         = useState('');
+  const [mError, setMError]           = useState('');
   const [bwDate, setBwDate]           = useState(() => new Date());
   const [bwSaving, setBwSaving]       = useState(false);
 
@@ -157,6 +160,7 @@ export default function MeasurementsScreen({ navigation }: Props) {
     setBwModal(false);
     setBwEditing(null);
     setBwInput('');
+    setBwError('');
   };
 
   const closeMModal = () => {
@@ -165,6 +169,7 @@ export default function MeasurementsScreen({ navigation }: Props) {
     setMModal(false);
     setMEditing(null);
     setMValues(EMPTY_M_VALUES);
+    setMError('');
   };
 
   const openBwModal = (entry?: BWLog) => {
@@ -188,7 +193,7 @@ export default function MeasurementsScreen({ navigation }: Props) {
   const handleBwSave = async () => {
     const weight = parseFloat(bwInput);
     if (!bwInput || isNaN(weight) || weight <= 0) {
-      Alert.alert('Invalid weight', 'Please enter a valid weight.');
+      setBwError(bwInput ? 'Enter a weight above 0.' : 'Enter your weight.');
       return;
     }
     setBwSaving(true);
@@ -245,7 +250,7 @@ export default function MeasurementsScreen({ navigation }: Props) {
       [key, mValues[key] ? parseFloat(mValues[key]) : null])) as Record<MeasurementKey, number | null>;
 
     if (Object.values(parsed).every(v => v === null)) {
-      Alert.alert('Empty', 'Enter at least one measurement.');
+      setMError('Enter at least one measurement.');
       return;
     }
     setMSaving(true);
@@ -814,14 +819,16 @@ export default function MeasurementsScreen({ navigation }: Props) {
           <View style={styles.modalBox}>
             {renderModalHeader(bwEditing ? 'Edit Weight' : 'Log Weight')}
             <TextInput
-              style={styles.modalInput}
+              style={[styles.modalInput, !!bwError && { borderColor: colors.danger }]}
               placeholder={`Weight (${weightUnit})`}
               placeholderTextColor={colors.placeholder}
               keyboardType="decimal-pad"
               value={bwInput}
-              onChangeText={setBwInput}
+              onChangeText={v => { setBwInput(v); if (bwError) setBwError(''); }}
               autoFocus={!bwEditing}
+              accessibilityLabel={`Weight in ${weightUnit}`}
             />
+            <FieldError message={bwError} style={styles.modalFieldError} />
             {renderDateRow(bwDate, setBwDate)}
             {renderModalButtons(closeBwModal, handleBwSave, bwSaving)}
           </View>
@@ -854,13 +861,14 @@ export default function MeasurementsScreen({ navigation }: Props) {
                         placeholderTextColor={colors.placeholder}
                         keyboardType="decimal-pad"
                         value={mValues[key]}
-                        onChangeText={v => setMValues(prev => ({ ...prev, [key]: v }))}
+                        onChangeText={v => { setMValues(prev => ({ ...prev, [key]: v })); if (mError) setMError(''); }}
                       />
                     </View>
                   );
                 })}
               </View>
             </ScrollView>
+            <FieldError message={mError} style={styles.modalFieldError} />
             {renderDateRow(mDate, setMDate)}
             {renderModalButtons(closeMModal, handleMSave, mSaving)}
           </View>
@@ -1232,6 +1240,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     color: colors.textPrimary,
     marginBottom: spacing.md,
   },
+  modalFieldError: { marginTop: -spacing.sm, marginBottom: spacing.md },
   modalButtons: { flexDirection: 'row', gap: spacing.sm },
   modalBtn: {
     flex: 1,

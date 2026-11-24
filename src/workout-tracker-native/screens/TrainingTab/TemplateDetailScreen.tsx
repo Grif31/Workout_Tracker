@@ -4,6 +4,7 @@ import {
   Alert, ActivityIndicator, ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import FieldError from '../../components/FieldError';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { TrainingStackParamsList } from '../../navigation/types';
@@ -52,6 +53,8 @@ export default function TemplateDetailScreen({ route, navigation }: Props) {
   const { user } = useAuth();
 
   const [name, setName] = useState(isNew ? 'New Template' : '');
+  const [nameError, setNameError] = useState('');
+  const scrollRef = useRef<ScrollView>(null);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [progMap, setProgMap] = useState<Record<number, ProgrammingEntry>>({});
   const [allExercises, setAllExercises] = useState<Exercise[]>([]);
@@ -160,8 +163,14 @@ export default function TemplateDetailScreen({ route, navigation }: Props) {
     setEditExId(null);
   };
 
+  // A missing or taken name is shown under the name field, scrolled into view
+  const showNameError = (message: string) => {
+    setNameError(message);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
+
   const handleSave = async () => {
-    if (!name.trim()) { Alert.alert('Name Required', 'Add a name for this template before saving.'); return; }
+    if (!name.trim()) { showNameError('Name this template to save it.'); return; }
     setSaving(true);
     try {
       const res = await apiFetch(isNew ? '/api/workout-templates' : `/api/workout-templates/${templateId}`, {
@@ -176,7 +185,7 @@ export default function TemplateDetailScreen({ route, navigation }: Props) {
       });
       if (res.status === 409) {
         const data = await res.json();
-        Alert.alert('Name Already Used', data.message);
+        showNameError(data.message || 'You already have a template with this name.');
       } else if (!res.ok) {
         Alert.alert(isNew ? "Couldn't Create Template" : "Couldn't Save Template", 'Try again in a moment.');
       } else if (isNew) {
@@ -307,14 +316,16 @@ export default function TemplateDetailScreen({ route, navigation }: Props) {
         )}
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} scrollEnabled={!listDragging}>
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.content} scrollEnabled={!listDragging}>
         <TextInput
-          style={styles.nameInput}
+          style={[styles.nameInput, !!nameError && styles.nameInputError]}
           value={name}
-          onChangeText={setName}
+          onChangeText={v => { setName(v); if (nameError) setNameError(''); }}
           placeholder="Template name"
           placeholderTextColor={colors.placeholder}
+          accessibilityLabel="Template name"
         />
+        <FieldError message={nameError} style={styles.nameErrorText} />
         {!isNew && (
           <View style={styles.actionRow}>
             <TouchableOpacity style={styles.logBtn} onPress={handleLog}>
@@ -471,6 +482,9 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     paddingBottom: spacing.xs,
     marginBottom: spacing.md,
   },
+  // The error sits between the field and what follows, so the field gives up its gap to it
+  nameInputError: { borderBottomColor: colors.danger, marginBottom: 0 },
+  nameErrorText: { marginBottom: spacing.md },
   actionRow: {
     flexDirection: 'row',
     gap: spacing.sm,

@@ -60,7 +60,7 @@ describe('Create Routine', () => {
     const r = await newRoutine();
     fireEvent.changeText(r.getByPlaceholderText('e.g. PPL Split'), 'Upper Lower');
     fireEvent.press(r.getByText('Save Routine'));
-    expect(alerts).toHaveBeenCalledWith('Add Exercises', expect.stringContaining('Day 1'));
+    expect(r.getByText('Add at least one exercise, or use a template.')).toBeTruthy();
     expect(savedBody()).toBeNull();
   });
 
@@ -70,7 +70,7 @@ describe('Create Routine', () => {
     fireEvent.changeText(r.getByPlaceholderText('e.g. PPL Split'), 'Upper Lower');
     fireEvent.changeText(r.getByDisplayValue('Day 1'), '   ');
     fireEvent.press(r.getByText('Save Routine'));
-    expect(alerts).toHaveBeenCalledWith('Name Each Day', expect.any(String));
+    expect(r.getByText('Name this day, like Push or Legs.')).toBeTruthy();
   });
 
   it('asks before switching a day with exercises to a template', async () => {

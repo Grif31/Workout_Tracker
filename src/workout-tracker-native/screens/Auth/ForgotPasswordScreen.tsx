@@ -2,7 +2,6 @@ import { useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   StatusBar,
@@ -15,7 +14,8 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AuthStackParamsList } from '../../navigation/types';
 import { AUTH } from '../../theme/authColors';
 import { apiFetch } from '../../utils/api';
-import { spacing, radius } from '../../theme/spacing';
+import AuthField from '../../components/AuthField';
+import { spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<AuthStackParamsList, 'ForgotPassword'>;
@@ -80,26 +80,22 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
             Enter your email and we'll send you a 6-digit code.
           </Text>
 
-          {!!error && <Text style={styles.errorText}>{error}</Text>}
-
-          <View style={styles.inputWrapper}>
-            <Ionicons name="mail-outline" size={18} color={AUTH.subtext} style={styles.inputIcon} />
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. john@example.com"
-              placeholderTextColor={AUTH.placeholder}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              autoComplete="email"
-              textContentType="emailAddress"
-              keyboardAppearance="dark"
-              returnKeyType="send"
-              onSubmitEditing={handleSubmit}
-              value={email}
-              onChangeText={setEmail}
-            />
-          </View>
+          {/* One field, so every error here is about it */}
+          <AuthField
+            label="Email"
+            icon="mail-outline"
+            placeholder="name@example.com"
+            error={error}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            autoComplete="email"
+            textContentType="emailAddress"
+            returnKeyType="send"
+            onSubmitEditing={handleSubmit}
+            value={email}
+            onChangeText={v => { setEmail(v); if (error) setError(''); }}
+          />
 
           <TouchableOpacity
             style={[styles.primaryBtn, loading && styles.primaryBtnDisabled]}
@@ -139,32 +135,8 @@ const styles = StyleSheet.create({
   title:    { fontSize: typography.fontSize.xxl, fontWeight: '700', color: AUTH.text, marginBottom: spacing.sm, textAlign: 'center' },
   subtitle: { fontSize: 15, color: AUTH.subtext, textAlign: 'center', lineHeight: 22, marginBottom: 36 },
 
-  errorText: {
-    color: AUTH.danger,
-    fontSize: typography.fontSize.sm,
-    marginBottom: spacing.md,
-    textAlign: 'center',
-  },
-
-  inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: AUTH.inputBg,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: AUTH.border,
-    marginBottom: 20,
-    paddingHorizontal: 14,
-    height: 54,
-  },
-  inputIcon: { marginRight: 10 },
-  input: {
-    flex: 1,
-    color: AUTH.text,
-    fontSize: 15,
-  },
-
   primaryBtn: {
+    marginTop: spacing.xs,
     backgroundColor: AUTH.accent,
     borderRadius: 14,
     paddingVertical: spacing.md,

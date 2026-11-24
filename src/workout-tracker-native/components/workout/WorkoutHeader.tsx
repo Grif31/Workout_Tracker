@@ -16,6 +16,8 @@ import { muscleShading, type MuscleSetCount } from '../../utils/muscleSetCounts'
 type Props = {
   workoutName: string;
   onWorkoutNameChange: (val: string) => void;
+  /** Shown under the name field, which a save without a name scrolls back to */
+  nameError?: string;
   notes: string;
   onNotesChange: (val: string) => void;
   selectedDate: Date;
@@ -48,6 +50,7 @@ type Props = {
 function WorkoutHeader({
   workoutName,
   onWorkoutNameChange,
+  nameError,
   notes,
   onNotesChange,
   selectedDate,
@@ -101,12 +104,17 @@ function WorkoutHeader({
   return (
     <View style={styles.formSection}>
       <TextInput
-        style={styles.titleInput}
+        style={[styles.titleInput, !!nameError && styles.titleInputError]}
         placeholder="Workout Name"
         placeholderTextColor={colors.placeholder}
         value={workoutName}
         onChangeText={onWorkoutNameChange}
+        accessibilityLabel="Workout name"
+        accessibilityHint={nameError || undefined}
       />
+      {!!nameError && (
+        <Text style={styles.nameError} accessibilityLiveRegion="polite">{nameError}</Text>
+      )}
       <TextInput
         style={styles.notesInput}
         placeholder="Add notes..."
@@ -323,6 +331,8 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     paddingVertical: spacing.sm,
     marginBottom: 2,
   },
+  titleInputError: { borderBottomWidth: 2, borderBottomColor: colors.danger },
+  nameError: { fontSize: typography.fontSize.sm, color: colors.danger, marginTop: spacing.xs, marginBottom: spacing.xs },
   notesInput: {
     fontSize: typography.fontSize.sm,
     color: colors.textSecondary,

@@ -24,30 +24,37 @@ describe('LoginScreen', () => {
     expect(getByText('Welcome Back')).toBeTruthy();
   });
 
-  it('shows an error when fields are empty and Log In pressed', () => {
-    const { getByText } = render(<LoginScreen navigation={nav as any} route={route as any} />);
+  it('says under each empty field what it needs, and clears that one on typing', () => {
+    mockFetch({});
+    const { getByText, queryByText, getByLabelText } = render(<LoginScreen navigation={nav as any} route={route as any} />);
     fireEvent.press(getByText('Log In'));
-    expect(getByText('Please fill in all fields.')).toBeTruthy();
+    expect(getByText('Enter your email or username.')).toBeTruthy();
+    expect(getByText('Enter your password.')).toBeTruthy();
+    expect(global.fetch).not.toHaveBeenCalled();
+
+    fireEvent.changeText(getByLabelText('Email or username'), 'me');
+    expect(queryByText('Enter your email or username.')).toBeNull();
+    expect(getByText('Enter your password.')).toBeTruthy();
   });
 
   it('calls login on successful API response', async () => {
     mockFetch({ access_token: 'tok', user: { id: 1 } });
-    const { getByText, getByPlaceholderText } = render(
+    const { getByText, getByPlaceholderText, getByLabelText } = render(
       <LoginScreen navigation={nav as any} route={route as any} />
     );
-    fireEvent.changeText(getByPlaceholderText('Email or username'), 'test@example.com');
-    fireEvent.changeText(getByPlaceholderText('Password'), 'password123');
+    fireEvent.changeText(getByLabelText('Email or username'), 'test@example.com');
+    fireEvent.changeText(getByLabelText('Password'), 'password123');
     fireEvent.press(getByText('Log In'));
     await waitFor(() => expect((useAuth() as any).login).toHaveBeenCalled());
   });
 
   it('shows API error message on failed login', async () => {
     mockFetch({ message: 'Invalid credentials.' }, false, 401);
-    const { getByText, getByPlaceholderText } = render(
+    const { getByText, getByPlaceholderText, getByLabelText } = render(
       <LoginScreen navigation={nav as any} route={route as any} />
     );
-    fireEvent.changeText(getByPlaceholderText('Email or username'), 'bad@example.com');
-    fireEvent.changeText(getByPlaceholderText('Password'), 'wrongpass');
+    fireEvent.changeText(getByLabelText('Email or username'), 'bad@example.com');
+    fireEvent.changeText(getByLabelText('Password'), 'wrongpass');
     fireEvent.press(getByText('Log In'));
     await waitFor(() => expect(getByText('Invalid credentials.')).toBeTruthy());
   });

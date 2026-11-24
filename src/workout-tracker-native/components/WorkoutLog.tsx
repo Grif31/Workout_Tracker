@@ -178,6 +178,12 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
   const [clientId, setClientId] = useState(newClientId);
 
   const [workoutName, setWorkoutName] = useState('');
+  const [nameError, setNameError] = useState('');
+  // Stable, so the memoized header doesn't re-render on every keystroke elsewhere
+  const onWorkoutNameChange = useCallback((v: string) => {
+    setWorkoutName(v);
+    setNameError('');
+  }, []);
   const [notes, setNotes] = useState('');
   // Edits aren't queued offline (a delayed PATCH can overwrite newer changes),
   // so tell the user up front instead of only failing when they tap Update.
@@ -1703,7 +1709,10 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
   const submitWorkout = () => {
     if (savingRef.current) return;
     if (!workoutName.trim()) {
-      Alert.alert('Workout Name Required', 'Please add a name for your workout before saving.');
+      // The field is at the top of the list and Finish usually isn't, so go to it
+      setNameError('Name this workout to save it.');
+      listRef.current?.scrollToOffset({ offset: 0, animated: true });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       return;
     }
     const hasUnchecked = exercises.some(
@@ -1943,7 +1952,8 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
         ListHeaderComponent={(
           <WorkoutHeader
             workoutName={workoutName}
-            onWorkoutNameChange={setWorkoutName}
+            onWorkoutNameChange={onWorkoutNameChange}
+            nameError={nameError}
             notes={notes}
             onNotesChange={setNotes}
             selectedDate={selectedDate}
