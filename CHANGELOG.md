@@ -45,6 +45,12 @@
 - Edit your custom exercises: name, equipment, muscles, and how they're logged until you first log them. A rename carries to your past workouts.
 - The PR Dashboard shows how many PRs you set per week on average.
 - Minimizing a workout or run is smoother: the tab bar and mini bar slide up as the workout slides away, and screens no longer jump when the tab bar hides.
+- Removing an exercise from a workout no longer asks first. Undo puts it back, superset included, and the Undo bar is a cleaner pill at the bottom.
+- Sign up, log in and password reset label every field and show each error under its field. Other forms (workout and template names, routines, bodyweight and measurements) show their errors inline too, instead of a pop-up.
+- The score screens, Weekly Summary and Greek Rank show the shape of the page while they load, and the score ring sweeps smoothly before the breakdown fills in.
+- Each card has one filled button, so the main action stands out. Secondary Log and Start buttons get a soft tint.
+- With no PRs pinned, Personal Records on your Profile is a small card beside Measurements.
+- Switching from Plans to Coach no longer makes the page jump.
 
 ### Bug Fixes
 - A workout reminder set between 12 and 1 AM no longer fires at 9 AM.
