@@ -1593,14 +1593,14 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   dayLabel: { fontSize: typography.fontSize.md, color: colors.textPrimary, flexShrink: 1 },
   dayLabelDone: { color: colors.textSecondary },
   dayExCount: { fontSize: typography.fontSize.xs, color: colors.textSecondary, marginTop: 1 },
-  // Outlined: Up Next's Log is the card's one filled button
+  // Tinted, not solid: Up Next's Log is the card's one filled button
   logDayBtn: {
-    borderWidth: 1, borderColor: colors.save, borderRadius: spacing.xs,
+    backgroundColor: colors.accentTint, borderRadius: spacing.xs,
     paddingHorizontal: spacing.md, paddingVertical: spacing.xs,
   },
-  logDayBtnDone: { borderColor: colors.border },
+  logDayBtnDone: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border },
   logDayBtnText: { color: colors.accentText, fontWeight: '600', fontSize: typography.fontSize.sm },
-  logDayOutlineText: { color: colors.save, fontWeight: '600', fontSize: typography.fontSize.sm },
+  logDayOutlineText: { color: colors.save, fontWeight: '700', fontSize: typography.fontSize.sm },
 
   // Workout cards
   workoutCard: {

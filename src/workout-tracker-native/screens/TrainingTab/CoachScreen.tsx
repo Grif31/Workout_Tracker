@@ -1080,12 +1080,12 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     padding: spacing.md, width: '48%', gap: spacing.sm,
     justifyContent: 'space-between',
   },
-  // Outlined: Start on the routine card is the screen's one filled button
+  // Tinted, not solid: Start on the routine card is the screen's one filled button
   logInlineBtn: {
-    borderWidth: 1, borderColor: colors.save, borderRadius: spacing.xs, paddingHorizontal: spacing.md, paddingVertical: spacing.xs,
+    backgroundColor: colors.accentTint, borderRadius: spacing.xs, paddingHorizontal: spacing.md, paddingVertical: spacing.xs,
     minHeight: 32, alignItems: 'center', justifyContent: 'center',
   },
-  logInlineBtnText: { color: colors.save, fontWeight: '600', fontSize: typography.fontSize.sm },
+  logInlineBtnText: { color: colors.save, fontWeight: '700', fontSize: typography.fontSize.sm },
   showAllBtn: {
     flexDirection: 'row',
     alignItems: 'center',
