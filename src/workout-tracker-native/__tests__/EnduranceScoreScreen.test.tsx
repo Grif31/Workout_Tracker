@@ -10,6 +10,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createMockNavigation, createMockRoute, mockUser } from './testUtils';
 import EnduranceScoreScreen from '../screens/ProgressTab/EnduranceScoreScreen';
 import { appCache } from '../utils/appCache';
+import { SWEEP_DELAY_MS } from '../components/ScoreSkeleton';
 
 jest.mock('theme/typography', () => ({ typography: { fontSize: { xs: 11, sm: 14, md: 16, lg: 20, xl: 22, xxl: 28 } } }));
 jest.mock('theme/spacing', () => ({ spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 }, radius: { sm: 8, md: 12, lg: 16, full: 9999 } }));
@@ -50,10 +51,12 @@ function mockResponse(body: any, status = 200) {
     Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body) }));
 }
 
-async function renderScreen() {
+// By default runs the score's sweep to the end, after which the breakdown mounts
+async function renderScreen({ sweep = true }: { sweep?: boolean } = {}) {
   const nav = createMockNavigation();
   const utils = render(<EnduranceScoreScreen navigation={nav as any} route={route as any} />);
   await act(async () => {});
+  if (sweep) await act(async () => { jest.advanceTimersByTime(SWEEP_DELAY_MS + 1100); });
   return { ...utils, nav };
 }
 

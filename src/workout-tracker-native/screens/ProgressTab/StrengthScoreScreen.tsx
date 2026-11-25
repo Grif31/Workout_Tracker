@@ -36,8 +36,7 @@ import { usePurchase } from '../../context/PurchaseContext';
 const RANGE_SEGMENTS = (['1M', '3M', '6M', 'All'] as const).map(r => ({ key: r, label: r }));
 import { writeWidgetScore } from '../../utils/widgetData';
 import { motionTiming, motionSpring, reduceMotion } from '../../utils/motion';
-import { useAfterPush } from '../../hooks/useAfterPush';
-import ScoreSkeleton from '../../components/ScoreSkeleton';
+import ScoreSkeleton, { ScoreRowsSkeleton, SWEEP_DELAY_MS } from '../../components/ScoreSkeleton';
 
 type Props = NativeStackScreenProps<ProgressStackParamsList, 'StrengthScore'>;
 
@@ -268,25 +267,27 @@ export default function StrengthScoreScreen({ navigation }: Props) {
   // than state here — a listener that calls setState on this component would
   // re-render the entire screen (muscle diagram, all lift rows, chart) on
   // every animation tick, which is what made the sweep look janky.
-  // The breakdown (two SVG bodies, a bar per row, the chart) waits for the push to
-  // finish, and the sweep waits for the breakdown: mounting it froze the sweep mid-count.
-  const detailReady = useAfterPush();
+  // Mounting the breakdown (two SVG bodies, a bar per row, the chart) blocks the app
+  // for ~0.7s on a phone, and any animation running then freezes. So the sweep runs
+  // first on an idle screen, and the breakdown mounts once it ends, while nothing moves.
+  const [detailReady, setDetailReady] = useState(false);
   useEffect(() => {
-    if (!scoreData || !detailReady) return;
+    if (!scoreData) return;
     motionTiming(ringAnim, {
       toValue: scoreData.overall / 100,
       duration: 1000,
-      // Lets the breakdown's native mount land before the JS-driven sweep starts
+      // Clears the push, which runs natively; the sweep is JS-driven
       // (useNativeDriver:false is required for SVG stroke props)
-      delay: 150,
+      delay: SWEEP_DELAY_MS,
       // Linear instead of an ease-out curve: cubic-out's per-frame delta
       // shrinks to near-nothing near the end, and at this animation's frame
       // rate (JS-thread driven, not native) that tail reads as a stutter
       // rather than a smooth settle. A constant rate looks steadier here.
       easing: Easing.linear,
       useNativeDriver: false, // SVG stroke props can't use the native driver
-    }).start();
-  }, [scoreData?.overall, detailReady]);
+    // Interrupted (the score changed mid-sweep) still lets the breakdown in
+    }).start(() => setDetailReady(true));
+  }, [scoreData?.overall]);
 
   // Snapshots only save once per 24h, so "today" may not have one yet — append
   // the live score as today's point so the chart always ends on the current day.
@@ -530,6 +531,7 @@ export default function StrengthScoreScreen({ navigation }: Props) {
             </TouchableOpacity>
           </Reanimated.View>
 
+          {!detailReady && <ScoreRowsSkeleton label="Loading your muscle group ranks" />}
           {detailReady && (
           <PremiumTeaser
             locked={!isPremium}

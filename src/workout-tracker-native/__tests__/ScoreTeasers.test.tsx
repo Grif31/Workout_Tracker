@@ -11,6 +11,7 @@ import { createMockNavigation, createMockRoute } from './testUtils';
 import StrengthScoreScreen from '../screens/ProgressTab/StrengthScoreScreen';
 import EnduranceScoreScreen from '../screens/ProgressTab/EnduranceScoreScreen';
 import { appCache } from '../utils/appCache';
+import { SWEEP_DELAY_MS } from '../components/ScoreSkeleton';
 
 jest.mock('theme/typography', () => ({ typography: { fontSize: { xs: 11, sm: 14, md: 16, lg: 20, xl: 22, xxl: 28 } } }));
 jest.mock('theme/spacing', () => ({ spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 }, radius: { sm: 8, md: 12, lg: 16, full: 9999 } }));
@@ -56,8 +57,8 @@ async function renderScreen({ Screen, route, body }: (typeof SCREENS)[number]) {
   const AnyScreen = Screen as React.ComponentType<any>;
   const utils = render(<AnyScreen navigation={createMockNavigation()} route={createMockRoute(route)} />);
   await act(async () => {});
-  // The breakdown waits for a push transition the mock navigator never runs (useAfterPush)
-  await act(async () => { jest.advanceTimersByTime(600); });
+  // The breakdown mounts once the score's sweep has ended
+  await act(async () => { jest.advanceTimersByTime(SWEEP_DELAY_MS + 1100); });
   return utils;
 }
 

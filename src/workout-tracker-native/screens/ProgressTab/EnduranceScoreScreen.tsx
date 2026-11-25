@@ -37,8 +37,7 @@ import { usePurchase } from '../../context/PurchaseContext';
 const RANGE_SEGMENTS = (['1M', '3M', '6M', 'All'] as const).map(r => ({ key: r, label: r }));
 import { writeWidgetScore } from '../../utils/widgetData';
 import { motionTiming, motionSpring, reduceMotion } from '../../utils/motion';
-import { useAfterPush } from '../../hooks/useAfterPush';
-import ScoreSkeleton from '../../components/ScoreSkeleton';
+import ScoreSkeleton, { ScoreRowsSkeleton, SWEEP_DELAY_MS } from '../../components/ScoreSkeleton';
 
 type Props = NativeStackScreenProps<ProgressStackParamsList, 'EnduranceScore'>;
 
@@ -196,18 +195,20 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
   // Sweep the ring to the score. useNativeDriver is off because SVG stroke
   // props can't use it; the count-up text drives its own state instead of
   // this component's, so the sweep doesn't re-render the whole screen.
-  // The breakdown waits for the push, and the sweep for the breakdown: mounting
-  // it mid-push froze the entrance and the count-up (see useAfterPush).
-  const detailReady = useAfterPush();
+  // Mounting the breakdown blocks the app for ~0.7s on a phone and freezes any
+  // animation running then, so the sweep runs first on an idle screen and the
+  // breakdown mounts once it ends. With no score there's no sweep to wait for.
+  const [detailReady, setDetailReady] = useState(false);
   useEffect(() => {
-    if (overall == null || !detailReady) return;
+    if (!data) return;
+    if (overall == null) { setDetailReady(true); return; }
     motionTiming(ringAnim, {
       toValue: overall / 100,
       duration: 1000,
-      delay: 150,
+      delay: SWEEP_DELAY_MS,
       useNativeDriver: false,
-    }).start();
-  }, [overall, detailReady]);
+    }).start(() => setDetailReady(true));
+  }, [overall, !!data]);
 
   const handleShare = async () => {
     setSharing(true);
@@ -483,6 +484,7 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
             </TouchableOpacity>
           </Reanimated.View>
 
+          {!detailReady && <ScoreRowsSkeleton label="Loading your distances" />}
           {detailReady && (
           <PremiumTeaser
             locked={!isPremium}
