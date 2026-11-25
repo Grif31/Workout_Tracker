@@ -22,8 +22,11 @@ type Props = {
   onNotesChange: (val: string) => void;
   selectedDate: Date;
   onDateChange: (date: Date) => void;
-  elapsed: number;
+  /** Seconds the workout has run, read on each tick; must be a stable function */
+  getElapsed: () => number;
   timerPaused: boolean;
+  /** Changes on Reset, so the clock shows 0:00 at once instead of on its next tick */
+  timerResets: number;
   onToggleTimer: () => void;
   onResetTimer: () => void;
   editMode?: boolean;
@@ -55,8 +58,9 @@ function WorkoutHeader({
   onNotesChange,
   selectedDate,
   onDateChange,
-  elapsed,
+  getElapsed,
   timerPaused,
+  timerResets,
   onToggleTimer,
   onResetTimer,
   editMode,
@@ -171,7 +175,7 @@ function WorkoutHeader({
               <View style={styles.timerMain}>
                 {timerPaused
                   ? <Animated.View style={[styles.playTriangle, { opacity: pulseAnim }]} />
-                  : <Text style={styles.timerValue}>{fmtElapsed(elapsed)}</Text>
+                  : <ElapsedClock key={timerResets} getElapsed={getElapsed} style={styles.timerValue} />
                 }
               </View>
               <TouchableOpacity onPress={onResetTimer} style={styles.timerResetBtn} hitSlop={8}>
@@ -317,6 +321,17 @@ function WorkoutHeader({
       )}
     </View>
   );
+}
+
+// The only part of the log that changes every second. Ticking here, not in WorkoutLog's
+// state, keeps the whole log (every set row, the muscle diagram) from re-rendering each second.
+function ElapsedClock({ getElapsed, style }: { getElapsed: () => number; style: object }) {
+  const [seconds, setSeconds] = useState(getElapsed);
+  useEffect(() => {
+    const id = setInterval(() => setSeconds(getElapsed()), 1000);
+    return () => clearInterval(id);
+  }, [getElapsed]);
+  return <Text style={style}>{fmtElapsed(seconds)}</Text>;
 }
 
 export default React.memo(WorkoutHeader);

@@ -1912,7 +1912,8 @@ Leave out anything that rewards skipping rest or training through illness (no "w
 ### Accessibility (feeds §26)
 - [ ] Label the 40 icon-only buttons still in `ICON_ONLY_ALLOWED` (17 files) in `codeGuardrails.test.ts`, shrinking the baseline as each file is fixed
 - [ ] Check WorkoutLog at the largest accessibility Dynamic Type sizes (AX1 to AX5) and fix what clips or overlaps
-- [ ] Isolate WorkoutLog's per-second clock so its tick doesn't re-render the whole log (audit finding)
+- [x] (2026-11-25: `ElapsedClock` in WorkoutHeader ticks itself; WorkoutLog reads `getElapsed()` from refs) Isolate WorkoutLog's per-second clock so its tick doesn't re-render the whole log (audit finding)
+  - [ ] The rest timer's countdown (`restRemaining`) is still WorkoutLog state, so the log re-renders each second while resting. Same fix: let `RestTimer` tick from `restEndsAtRef`
 
 ### Housekeeping
 - [x] Commit Emil's 11 animation skills in `.claude/skills/` (MIT): emil-design-eng, animate-expo, review-animations, improve-animations, find-animation-opportunities, remove-animations, choreograph, animation-performance, animation-vocabulary, break-ui, apple-design

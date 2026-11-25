@@ -23,9 +23,11 @@ jest.mock('../theme/typography', () => ({ typography: { fontSize: { sm: 14, md: 
 
 const mockSaveSession = jest.fn();
 let mockSession: any = null;
+// WorkoutLog is the only component here that reads the session, so this counts its renders
+let mockLogRenders = 0;
 jest.mock('../context/WorkoutSessionContext', () => ({
   ...jest.requireActual('../context/WorkoutSessionContext'),
-  useWorkoutSession: () => ({
+  useWorkoutSession: () => (mockLogRenders++, {
     session: mockSession,
     saveSession: mockSaveSession,
     clearSession: jest.fn(),
@@ -104,6 +106,26 @@ describe('WorkoutLog minimize and resume timer', () => {
     const r = render(<WorkoutLog onSubmit={jest.fn()} onCancel={jest.fn()} />);
     advance(1000);
     expect(r.getByText('15:01')).toBeTruthy();
+  });
+
+  it('ticks the clock without re-rendering the log', () => {
+    const r = render(<WorkoutLog onSubmit={jest.fn()} onCancel={jest.fn()} />);
+    advance(1000);
+    const before = mockLogRenders;
+    for (let s = 2; s <= 5; s++) {
+      act(() => { jest.advanceTimersByTime(1000); });
+      expect(r.getByText(`${s}s`)).toBeTruthy();
+    }
+    expect(mockLogRenders).toBe(before);
+  });
+
+  it('shows 0s as soon as Reset is pressed', () => {
+    const r = render(<WorkoutLog onSubmit={jest.fn()} onCancel={jest.fn()} />);
+    advance(10 * MIN);
+    fireEvent.press(r.getByText('Reset'));
+    expect(r.getByText('0s')).toBeTruthy();
+    advance(1000);
+    expect(r.getByText('1s')).toBeTruthy();
   });
 
   it('resumes a paused minimized session still paused', () => {

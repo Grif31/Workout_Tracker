@@ -237,10 +237,11 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
   const [autoFocusNoteIdx, setAutoFocusNoteIdx] = useState<number | null>(null);
   const [selectedDate, setSelectedDate] = useState(new Date());
 
-  const [elapsed, setElapsed] = useState(0);
   const [timerPaused, setTimerPaused] = useState(false);
+  const [timerResets, setTimerResets] = useState(0);
   // startRef = wall-clock moment the current segment began; baseRef = seconds accumulated before this segment.
   // elapsed = baseRef + (now - startRef), so the timer survives minimize/resume without resetting.
+  // Not state: the header's clock ticks on its own, so the log doesn't re-render every second.
   const startRef = useRef<Date>(new Date());
   const baseRef = useRef(0);
 
@@ -542,29 +543,28 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
   useEffect(() => {
     if (editMode || timerPaused) return;
     startRef.current = new Date();
-    const id = setInterval(() => {
-      setElapsed(baseRef.current + Math.floor((Date.now() - startRef.current.getTime()) / 1000));
-    }, 1000);
-    return () => clearInterval(id);
   }, [editMode, timerPaused]);
+
+  const getElapsed = useCallback(() => {
+    if (editMode) return 0;
+    if (timerPausedRef.current) return baseRef.current;
+    return baseRef.current + Math.floor((Date.now() - startRef.current.getTime()) / 1000);
+  }, [editMode]);
 
   const resetTimer = useCallback(() => {
     baseRef.current = 0;
     startRef.current = new Date();
     setTimerPaused(false);
-    setElapsed(0);
+    setTimerResets(n => n + 1);
   }, []);
 
   const toggleTimer = useCallback(() => {
     if (timerPausedRef.current) {
       setTimerPaused(false);
     } else {
-      // Equivalent to reading the current `elapsed` state (that's exactly how
-      // the ticking effect computes it), but via refs so this stays stable
-      // across renders instead of depending on `elapsed` (which changes every
-      // second, and would recreate this callback — and break WorkoutHeader's
-      // memoization — that often).
       baseRef.current = baseRef.current + Math.floor((Date.now() - startRef.current.getTime()) / 1000);
+      // Set now, not on the re-render: getElapsed would otherwise add the running segment twice
+      timerPausedRef.current = true;
       setTimerPaused(true);
     }
   }, []);
@@ -1171,7 +1171,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
 
   // Stable references for DraggableList (React.memo'd) — an inline function
   // here would give it a "new" prop on every WorkoutLog render, including the
-  // once-a-second elapsed-timer tick, defeating the memo and recreating every
+  // once-a-second rest-timer tick, defeating the memo and recreating every
   // row's PanResponder mid-drag.
   const reorderKeyExtractor = useCallback((item: ExerciseEntry) => item.uid, []);
   const handleReorderExercises = useCallback((from: number, to: number) => {
@@ -1544,11 +1544,11 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
     workoutName,
     notes,
     date: toLocalDateStr(selectedDate),
-    duration: editMode ? undefined : Math.floor(elapsed / 60),
+    duration: editMode ? undefined : Math.floor(getElapsed() / 60),
     // For the Eos badge (before 6 AM). Only a workout dated today started at a
     // time the phone knows; the server's own clock is UTC
     ...(!editMode && toLocalDateStr(selectedDate) === toLocalDateStr(new Date())
-      ? { local_start_hour: new Date(Date.now() - elapsed * 1000).getHours() }
+      ? { local_start_hour: new Date(Date.now() - getElapsed() * 1000).getHours() }
       : {}),
     exercises: normalizeSupersets(exercisesToSave).map((ex, exIndex) => ({
       id: ex.id,
@@ -1626,7 +1626,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
       const endedAt = new Date();
       await enqueueWorkout(payload, {
         type: workoutType,
-        startedAt: new Date(endedAt.getTime() - elapsed * 1000).toISOString(),
+        startedAt: new Date(endedAt.getTime() - getElapsed() * 1000).toISOString(),
         endedAt: endedAt.toISOString(),
       });
       cancelLiveWorkoutNotification();
@@ -1673,7 +1673,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
         AsyncStorage.removeItem(WORKOUT_BACKUP_KEY);
       }
       const endDate = new Date();
-      const startDate = new Date(endDate.getTime() - elapsed * 1000);
+      const startDate = new Date(endDate.getTime() - getElapsed() * 1000);
       // Not awaited: Health and heart rate must not hold up the summary screen
       syncFinishedWorkout({
         type: workoutType, startDate, endDate, userId: uid, workoutId: isEditing ? workoutId : data.id,
@@ -1958,8 +1958,9 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
             onNotesChange={setNotes}
             selectedDate={selectedDate}
             onDateChange={setSelectedDate}
-            elapsed={elapsed}
+            getElapsed={getElapsed}
             timerPaused={timerPaused}
+            timerResets={timerResets}
             onToggleTimer={toggleTimer}
             onResetTimer={resetTimer}
             editMode={editMode}
