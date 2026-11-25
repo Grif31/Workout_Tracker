@@ -1918,7 +1918,7 @@ Leave out anything that rewards skipping rest or training through illness (no "w
 ### Housekeeping
 - [x] Commit Emil's 11 animation skills in `.claude/skills/` (MIT): emil-design-eng, animate-expo, review-animations, improve-animations, find-animation-opportunities, remove-animations, choreograph, animation-performance, animation-vocabulary, break-ui, apple-design
 - [x] Add `.expo/` to `.gitignore`
-- [ ] Replace the old app name with "Aretē: Strength & Cardio Log" in `privacy.html`, `terms.html`, the password reset email in `auth_routes.py` and `MAIL_DEFAULT_SENDER` in `.env.example`; check `RESEND_FROM` on Railway. Show the legal wording to the owner before changing it
+- [x] (legal pages and email body done in b6f8006 on 2026-11-10; the sender name's macron 2026-11-25, RESEND_FROM is unset on Railway so the default is what sends) Replace the old app name with "Aretē: Strength & Cardio Log" in `privacy.html`, `terms.html`, the password reset email in `auth_routes.py` and `MAIL_DEFAULT_SENDER` in `.env.example`; check `RESEND_FROM` on Railway. Show the legal wording to the owner before changing it
 - [ ] Share card footer text #636366 to #8E8E93 for contrast
 - [ ] Speed up the full Jest run (~11 min: 155 suites at `--maxWorkers=2`, 665 s on 2026-11-17). Profile which suites are slowest first (`--verbose` timings); screen files pay a one-time render and module init each, so the heaviest few likely dominate
 
