@@ -227,6 +227,27 @@ def _response_text(msg) -> str:
 
 PRIORITY_ORDER = {'high': 0, 'medium': 1, 'low': 2}
 MAX_INSIGHTS = 5
+# A type the client keeps voting down goes last whatever priority the model gave it;
+# the prompt's nudge alone let the same unwanted type keep leading.
+DISLIKED_TYPE_VOTES = 3
+# Deload and rest carry the OVER MRV / HIGH FATIGUE warnings, which the votes never outweigh
+NEVER_DEMOTED_TYPES = ('deload', 'rest')
+
+
+def _disliked_types(feedback):
+    """Insight types with DISLIKED_TYPE_VOTES+ not-helpful votes and no helpful
+    one among the recent votes the prompt also sees."""
+    down, up = {}, set()
+    for vote in feedback:
+        insight_type = vote.get('type')
+        if not insight_type:
+            continue
+        if vote['helpful']:
+            up.add(insight_type)
+        else:
+            down[insight_type] = down.get(insight_type, 0) + 1
+    return {t for t, n in down.items()
+            if n >= DISLIKED_TYPE_VOTES and t not in up and t not in NEVER_DEMOTED_TYPES}
 
 
 def _fact_matches(fact, evidence, tolerance=0.5):
@@ -286,8 +307,9 @@ def _is_grounded(insight, ctx, known):
 def _verify_insights(insights, ctx):
     """Drops insights citing an exercise or numbers the Coach was never given,
     and follow-ups that don't point at a suggestion it was shown, then keeps
-    one per insight type, highest priority first. A kept follow-up carries
-    'follows_id', the stored insight it checks."""
+    one per insight type, highest priority first, with types the client keeps
+    voting down after the rest. A kept follow-up carries 'follows_id', the
+    stored insight it checks."""
     known = _known_subjects(ctx)
     previous = ctx.get('previous_insights') or []
     kept, seen_types = [], set()
@@ -308,7 +330,8 @@ def _verify_insights(insights, ctx):
             seen_types.add(insight_type)
         kept.append(insight)
 
-    kept.sort(key=lambda i: PRIORITY_ORDER.get(i.get('priority'), 3))
+    disliked = _disliked_types(ctx.get('insight_feedback') or [])
+    kept.sort(key=lambda i: (i.get('type') in disliked, PRIORITY_ORDER.get(i.get('priority'), 3)))
     return kept[:MAX_INSIGHTS]
 
 
@@ -1322,6 +1345,31 @@ def _build_insights_prompt(ctx: dict, review: bool = False) -> str:
         sign = '+' if delta >= 0 else ''
         lines.append(f"\nBodyweight trend (last {len(bw_logs)} logs): {oldest:.1f} → {newest:.1f} {unit} ({sign}{delta:.1f})")
 
+    feedback = ctx.get('insight_feedback', [])
+    if feedback:
+        lines.append("\nThe client's votes on recent insights (newest first):")
+        for vote in feedback:
+            verdict = 'Helpful' if vote['helpful'] else 'Not helpful'
+            if vote.get('reason') in FEEDBACK_REASON_LABELS:
+                verdict += f" ({FEEDBACK_REASON_LABELS[vote['reason']]})"
+            type_str = f"[{vote['type']}] " if vote.get('type') else ''
+            lines.append(f"  {verdict}: {type_str}{vote['title']}")
+        if review:
+            lines.append(
+                "  → Lean on the kind of advice they found helpful. Don't make next_change a suggestion they "
+                "marked not helpful, and where they said \"too vague\", cite more of their numbers. The votes never "
+                "outweigh the data: still name anything marked OVER MRV or HIGH FATIGUE as what lagged."
+            )
+        else:
+            lines.append(
+                "  → Write more insights like the helpful ones and fewer like the ones marked not helpful, in topic, "
+                "type and style. Don't repeat an insight marked not helpful. Where a reason is given: \"already knew "
+                "this\" means go a level deeper on that topic, \"not relevant to their goal\" means drop the topic, "
+                "\"looks wrong\" means check that kind of claim against the data twice, and \"too vague\" means cite "
+                "more of the client's numbers. The votes never outweigh the data: still flag anything marked OVER MRV "
+                "or HIGH FATIGUE."
+            )
+
     if review:
         lines += [
             "",
@@ -1338,24 +1386,6 @@ def _build_insights_prompt(ctx: dict, review: bool = False) -> str:
             "Parts citing an exercise or numbers that do not appear above are discarded.",
         ]
         return '\n'.join(lines)
-
-    feedback = ctx.get('insight_feedback', [])
-    if feedback:
-        lines.append("\nThe client's votes on recent insights (newest first):")
-        for vote in feedback:
-            verdict = 'Helpful' if vote['helpful'] else 'Not helpful'
-            if vote.get('reason') in FEEDBACK_REASON_LABELS:
-                verdict += f" ({FEEDBACK_REASON_LABELS[vote['reason']]})"
-            type_str = f"[{vote['type']}] " if vote.get('type') else ''
-            lines.append(f"  {verdict}: {type_str}{vote['title']}")
-        lines.append(
-            "  → Write more insights like the helpful ones and fewer like the ones marked not helpful, in topic, "
-            "type and style. Don't repeat an insight marked not helpful. Where a reason is given: \"already knew "
-            "this\" means go a level deeper on that topic, \"not relevant to their goal\" means drop the topic, "
-            "\"looks wrong\" means check that kind of claim against the data twice, and \"too vague\" means cite "
-            "more of the client's numbers. The votes never outweigh the data: still flag anything marked OVER MRV "
-            "or HIGH FATIGUE."
-        )
 
     previous = ctx.get('previous_insights', [])
     if previous:
@@ -1893,6 +1923,7 @@ def get_weekly_review():
 
     try:
         ctx = _build_insights_context(user_id, **_coach_fields(user_id, data), as_of=as_of)
+        ctx['insight_feedback'] = _recent_insight_feedback(user_id, ctx['now'])
         msg = create_message('weekly-review', user_id, api_key,
             model=COACH_MODEL,
             max_tokens=4000,

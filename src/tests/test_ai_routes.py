@@ -785,12 +785,6 @@ class TestInsightFeedback:
         quoted = [i for i in range(FEEDBACK_LIMIT + 5) if f'Insight Number {i:02d}' in prompt]
         assert quoted == list(range(5, FEEDBACK_LIMIT + 5))
 
-    def test_review_prompt_ignores_feedback(self):
-        from routes.ai_routes import _build_insights_prompt
-        ctx = {'insight_feedback': [{'type': 'rest', 'title': 'Take A Rest Day', 'helpful': True}]}
-        assert 'Take A Rest Day' in _build_insights_prompt(ctx)
-        assert 'Take A Rest Day' not in _build_insights_prompt(ctx, review=True)
-
     def test_account_deletion_removes_feedback(self, client, auth_token):
         self._vote(client, auth_token, True)
         res = client.delete('/api/me', json={'password': 'password123'}, headers=auth_headers(auth_token))
