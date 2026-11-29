@@ -13,6 +13,11 @@
 ### New: Smallest weight jump
 - Set the smallest jump you can make on barbells, dumbbells, and machines and cables in Workout Settings. The keyboard's plus and minus buttons, Today's Target, Coach insights and the weekly review all use it.
 
+### Improved: Badges
+- Spin a badge with your finger: it has a metal edge, catches the light and settles on the nearest face.
+- Open a track in the Trophy Hall and watch your total climb past every badge you've earned to where you are now.
+- Step through the rest of a badge's track without closing it.
+
 ### Redesigned: The Coach tab
 - Coach comes first, with your goal, schedule and rank at the top and one button to generate a workout.
 - Your weekly review now lives on the Coach tab.

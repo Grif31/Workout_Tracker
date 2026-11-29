@@ -15,6 +15,11 @@ import { setReduceMotionForTests } from '../utils/motion';
 
 // The server's catalogue (src/utils/achievements.py) is the source of keys;
 // every badge it can award needs art here, with the same number of rungs
+jest.mock('react-native-gesture-handler', () => {
+  const pan: any = new Proxy({}, { get: () => () => pan });
+  return { Gesture: { Pan: () => pan }, GestureDetector: ({ children }: any) => children };
+});
+
 const SERVER = fs.readFileSync(path.join(__dirname, '..', '..', 'utils', 'achievements.py'), 'utf8');
 
 function serverLadders(): Record<string, number> {
@@ -245,19 +250,20 @@ describe('badge back layout', () => {
 });
 
 describe('FlipBadge', () => {
+  const flipProps = { frontShape: 'work', backShape: 'work', metal: 'gold', onDragStart: jest.fn(), onDragEnd: jest.fn() } as const;
   afterEach(() => setReduceMotionForTests(false));
 
   it('hides the face that is turned away from screen readers', () => {
-    const { UNSAFE_root, rerender } = render(<FlipBadge size={64} flipped={false} front={<></>} back={<></>} />);
+    const { UNSAFE_root, rerender } = render(<FlipBadge {...flipProps} size={64} flipped={false} front={<></>} back={<></>} />);
     const faces = () => UNSAFE_root.findAll(n => n.props.accessibilityElementsHidden !== undefined && typeof n.type === 'string');
     expect(faces().map(f => f.props.accessibilityElementsHidden)).toEqual([false, true]);
-    rerender(<FlipBadge size={64} flipped front={<></>} back={<></>} />);
+    rerender(<FlipBadge {...flipProps} size={64} flipped front={<></>} back={<></>} />);
     expect(faces().map(f => f.props.accessibilityElementsHidden)).toEqual([true, false]);
   });
 
   it('crossfades instead of turning with Reduce Motion on', () => {
     setReduceMotionForTests(true);
-    const { UNSAFE_root } = render(<FlipBadge size={64} flipped={false} front={<></>} back={<></>} />);
+    const { UNSAFE_root } = render(<FlipBadge {...flipProps} size={64} flipped={false} front={<></>} back={<></>} />);
     const styles = UNSAFE_root.findAll(n => n.props.accessibilityElementsHidden !== undefined && typeof n.type === 'string')
       .map(n => JSON.stringify(n.props.style));
     expect(styles.every(s => !s.includes('rotateY'))).toBe(true);
