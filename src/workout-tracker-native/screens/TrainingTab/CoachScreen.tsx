@@ -25,6 +25,7 @@ import { TrainingStackParamsList } from '../../navigation/types';
 import { muscleGroups } from '../../constants/muscleGroups';
 import CoachProfileModal from '../../components/coach/CoachProfileModal';
 import { DEFAULT_PROFILE, loadCoachProfile, syncCoachProfile, type CoachProfile } from '../../utils/coachProfile';
+import { weightStepsForCoach } from '../../utils/weightSteps';
 import SectionRule from '../../components/SectionRule';
 import Collapsible, { useCollapseAnim } from '../../components/Collapsible';
 import PressableScale from '../../components/PressableScale';
@@ -347,13 +348,14 @@ export default function CoachScreen({ navigation }: Props) {
   const fetchInsights = async () => {
     setInsightsLoading(true);
     try {
+      const steps = await weightStepsForCoach(user?.id, user?.weight_unit === 'kg' ? 'kg' : 'lbs');
       const res = await apiFetch('/api/ai/insights', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // Without a profile on the device the server reads its stored one
         body: JSON.stringify(savedProfile
-          ? { experience: savedProfile.experience, goal: savedProfile.goal, avoid: savedProfile.avoid, notes: savedProfile.notes }
-          : {}),
+          ? { experience: savedProfile.experience, goal: savedProfile.goal, avoid: savedProfile.avoid, notes: savedProfile.notes, ...steps }
+          : steps),
       });
       const data = await res.json();
       if (handlePremiumRequired(res, isPremium)) return;

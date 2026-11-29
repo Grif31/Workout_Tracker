@@ -10,6 +10,9 @@
 - AI-generated workouts and routines can pair exercises when your schedule suits it, with a line on why.
 - Hevy imports keep their supersets.
 
+### New: Smallest weight jump
+- Set the smallest jump you can make on barbells, dumbbells, and machines and cables in Workout Settings. The keyboard's plus and minus buttons, Today's Target, Coach insights and the weekly review all use it.
+
 ### Redesigned: The Coach tab
 - Coach comes first, with your goal, schedule and rank at the top and one button to generate a workout.
 - Your weekly review now lives on the Coach tab.

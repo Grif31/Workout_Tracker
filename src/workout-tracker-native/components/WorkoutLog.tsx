@@ -71,6 +71,7 @@ import WorkoutHeader from './workout/WorkoutHeader';
 import ExerciseBlock from './workout/ExerciseBlock';
 import SwapExerciseModal from './workout/SwapExerciseModal';
 import SupersetPickerModal from './workout/SupersetPickerModal';
+import { defaultSteps, loadWeightSteps, stepFor, type WeightSteps } from '../utils/weightSteps';
 import NextTargetModal, { targetFor } from './workout/NextTargetModal';
 import DraggableList from './DraggableList';
 import { animateNextLayout, animateNextRowChange } from '../utils/layoutAnimation';
@@ -855,7 +856,13 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
     } catch (err) { if (!isNetworkError(err)) Alert.alert("Couldn't Add Exercise", 'Try again in a moment.'); }
   };
 
-  const weightDelta = weightUnit === 'kg' ? 2.5 : 5;
+  const [weightSteps, setWeightSteps] = useState<WeightSteps>(() => defaultSteps(weightUnit));
+  useEffect(() => {
+    let cancelled = false;
+    loadWeightSteps(uid, weightUnit).then(steps => { if (!cancelled) setWeightSteps(steps); });
+    return () => { cancelled = true; };
+  }, [uid, weightUnit]);
+  const weightDelta = stepFor(focusedInput ? exercises[focusedInput.exIdx]?.equipment : undefined, weightSteps, weightUnit);
 
   // Advance focus: reps → weight (same set) → reps of the next set in logging
   // order, which runs across a superset's members round by round. Skips done
@@ -1876,6 +1883,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
       <NextTargetModal
         exercise={targetExIndex !== null ? exercises[targetExIndex] ?? null : null}
         weightUnit={weightUnit}
+        steps={weightSteps}
         onClose={() => setTargetExIndex(null)}
       />
       <SwapExerciseModal
@@ -2140,7 +2148,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
                 </TouchableOpacity>
               </>
             )}
-            {isPremium && targetFor(exercises[renderedMenuIdx], weightUnit) && (
+            {isPremium && targetFor(exercises[renderedMenuIdx], weightUnit, weightSteps) && (
               <>
                 <View style={[styles.exMenuDivider, { backgroundColor: colors.border }]} />
                 <TouchableOpacity style={styles.exMenuItem} onPress={() => showNextTarget(renderedMenuIdx!)}>

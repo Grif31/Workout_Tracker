@@ -34,7 +34,7 @@ const fmt = (n: number) => String(Math.round(n * 100) / 100);
  *  - otherwise: same weight, bring the weakest set up one rep
  * Bodyweight work (no weight) only ever adds reps.
  *
- * `weightStep` is the user's plate increment (5 lbs, 2.5 kg). Returns null
+ * `weightStep` is the equipment's smallest jump (utils/weightSteps.ts). Returns null
  * when there is nothing usable from last time.
  */
 export function nextTarget(last: LastSet[] | undefined, weightStep: number): OverloadTarget | null {

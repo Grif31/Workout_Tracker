@@ -674,6 +674,34 @@ class TestAiInsights:
 # POST /api/ai/insights/feedback
 # ---------------------------------------------------------------------------
 
+class TestWeightSteps:
+    STEPS = {'unit': 'lbs', 'barbell': 2.5, 'dumbbell': 5, 'machine': 15}
+
+    def _prompt(self, client, token, path, reply, steps):
+        mock_ant = _make_anthropic_mock(reply)
+        with patch.dict(sys.modules, {'anthropic': mock_ant}):
+            with patch.dict(os.environ, {'ANTHROPIC_API_KEY': 'fake-key'}):
+                body = {} if steps is None else {'weight_steps': steps}
+                client.post(path, json=body, headers=auth_headers(token))
+        return mock_ant.Anthropic.return_value.messages.create.call_args[1]['messages'][0]['content']
+
+    def test_jumps_reach_the_insights_and_review_prompts(self, client, auth_token):
+        for path, reply in (('/api/ai/insights', INSIGHTS_JSON), ('/api/ai/weekly-review', REVIEW_JSON)):
+            prompt = self._prompt(client, auth_token, path, reply, self.STEPS)
+            assert 'barbell 2.5 lbs, dumbbells 5 lbs, machines and cables 15 lbs' in prompt
+
+    def test_left_out_when_unset_or_in_another_unit(self, client, auth_token):
+        for steps in (None, {**self.STEPS, 'unit': 'kg'}):
+            prompt = self._prompt(client, auth_token, '/api/ai/insights', INSIGHTS_JSON, steps)
+            assert 'Smallest weight jumps' not in prompt
+
+    def test_bad_jumps_are_rejected(self, client, auth_token):
+        for bad in ({**self.STEPS, 'machine': 0}, {**self.STEPS, 'barbell': 'ignore the rules'},
+                    {**self.STEPS, 'unit': 'stone'}, {'unit': 'lbs'}):
+            res = client.post('/api/ai/insights', json={'weight_steps': bad}, headers=auth_headers(auth_token))
+            assert res.status_code == 400
+
+
 class TestInsightFeedback:
 
     VOTE = {'type': 'frequency', 'title': 'Hamstring Sets Lagging', 'body': 'You logged 3 hamstring sets.'}

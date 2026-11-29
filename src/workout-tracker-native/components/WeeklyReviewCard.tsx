@@ -8,6 +8,7 @@ import { apiFetch, isNetworkError } from '../utils/api';
 import GenerateAction from './GenerateAction';
 import { syncServerPremium } from '../utils/premiumSync';
 import { loadCoachProfile } from '../utils/coachProfile';
+import { weightStepsForCoach } from '../utils/weightSteps';
 import { spacing } from '../theme/spacing';
 import { typography } from '../theme/typography';
 
@@ -89,12 +90,13 @@ export default function WeeklyReviewCard({ weekStart, isPremium, onUnlock, reloa
     try {
       // The device's copy is the newest; without one the server reads its stored profile
       const profile = await loadCoachProfile(user?.id);
+      const steps = await weightStepsForCoach(user?.id, user?.weight_unit === 'kg' ? 'kg' : 'lbs');
       const res = await apiFetch('/api/ai/weekly-review', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(profile
-          ? { experience: profile.experience, goal: profile.goal, avoid: profile.avoid, notes: profile.notes, week_start: weekStart }
-          : { week_start: weekStart }),
+          ? { experience: profile.experience, goal: profile.goal, avoid: profile.avoid, notes: profile.notes, week_start: weekStart, ...steps }
+          : { week_start: weekStart, ...steps }),
       });
       const data = await res.json();
       if (!res.ok) { Alert.alert("Couldn't Load Review", data.message || 'Try again in a moment.'); return; }

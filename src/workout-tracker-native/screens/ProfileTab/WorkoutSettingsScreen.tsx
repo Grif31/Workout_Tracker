@@ -13,6 +13,10 @@ import {
   REST_TIMER_KEY, SUPERSET_REST_KEY, AUTO_REST_KEY, VIBRATE_KEY, RPE_KEY, PLATE_CALC_KEY, REPEAT_LAST_SET_KEY, PREFILL_PREVIOUS_KEY,
 } from '../../components/workout/types';
 
+import {
+  STEP_GROUPS, STEP_OPTIONS, defaultSteps, loadWeightSteps, saveWeightSteps, type StepGroup, type WeightSteps,
+} from '../../utils/weightSteps';
+
 type Props = NativeStackScreenProps<ProfileStackParamsList, 'WorkoutSettings'>;
 
 const REST_TIMER_PRESETS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
@@ -60,7 +64,9 @@ export default function WorkoutSettingsScreen({ navigation }: Props) {
 
   const [restSeconds, setRestSeconds] = useState(DEFAULT_REST);
   const [supersetRestSeconds, setSupersetRestSeconds] = useState(0);
-  const [picker, setPicker] = useState<'rest' | 'superset' | null>(null);
+  const [picker, setPicker] = useState<'rest' | 'superset' | StepGroup | null>(null);
+  const weightUnit = user?.weight_unit === 'kg' ? 'kg' : 'lbs';
+  const [weightSteps, setWeightSteps] = useState<WeightSteps>(() => defaultSteps(weightUnit));
   const [toggles, setToggles] = useState<Record<string, boolean>>(
     () => Object.fromEntries(ALL_TOGGLES.map(t => [t.key, t.fallback])),
   );
@@ -78,6 +84,12 @@ export default function WorkoutSettingsScreen({ navigation }: Props) {
     });
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    loadWeightSteps(uid, weightUnit).then(steps => { if (!cancelled) setWeightSteps(steps); });
+    return () => { cancelled = true; };
+  }, [uid, weightUnit]);
+
   const setToggle = (key: string, value: boolean) => {
     setToggles(prev => ({ ...prev, [key]: value }));
     AsyncStorage.setItem(`${key}_${uid}`, String(value));
@@ -93,8 +105,19 @@ export default function WorkoutSettingsScreen({ navigation }: Props) {
     }
     setPicker(null);
   };
-  const pickerPresets = picker === 'superset' ? SUPERSET_REST_PRESETS : REST_TIMER_PRESETS;
-  const pickerValue = picker === 'superset' ? supersetRestSeconds : restSeconds;
+  const stepGroup = STEP_GROUPS.find(g => g.key === picker);
+  const formatStep = (step: number) => `${step} ${weightUnit}`;
+  const pickStep = (group: StepGroup, step: number) => {
+    const next = { ...weightSteps, [group]: step };
+    setWeightSteps(next);
+    saveWeightSteps(uid, weightUnit, next);
+    setPicker(null);
+  };
+  const pickerTitle = stepGroup?.label ?? (picker === 'superset' ? 'Rest Between Superset Exercises' : 'Default Rest Timer');
+  const pickerPresets = stepGroup ? STEP_OPTIONS[weightUnit][stepGroup.key]
+    : picker === 'superset' ? SUPERSET_REST_PRESETS : REST_TIMER_PRESETS;
+  const pickerValue = stepGroup ? weightSteps[stepGroup.key] : picker === 'superset' ? supersetRestSeconds : restSeconds;
+  const formatOption = stepGroup ? formatStep : formatRestTimer;
 
   // dividerAbove: false for the first row of a group
   const renderToggle = (t: Toggle, dividerAbove = true) => (
@@ -174,13 +197,37 @@ export default function WorkoutSettingsScreen({ navigation }: Props) {
           {LOGGING_TOGGLES.map((t, i) => renderToggle(t, i > 0))}
         </View>
 
+        <Text style={styles.sectionLabel}>Smallest Weight Jump</Text>
+        <View style={styles.group}>
+          {STEP_GROUPS.map((g, i) => (
+            <React.Fragment key={g.key}>
+              {i > 0 && <View style={styles.divider} />}
+              <TouchableOpacity
+                style={styles.row}
+                onPress={() => setPicker(g.key)}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={`${g.label} weight jump, ${formatStep(weightSteps[g.key])}`}
+              >
+                <View style={styles.rowLeft}>
+                  <Text style={styles.rowLabel}>{g.label}</Text>
+                </View>
+                <View style={styles.rowRight}>
+                  <Text style={styles.rowValue}>{formatStep(weightSteps[g.key])}</Text>
+                  <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+                </View>
+              </TouchableOpacity>
+            </React.Fragment>
+          ))}
+        </View>
+
         <Text style={styles.footnote}>These apply from the next workout you open.</Text>
       </ScrollView>
 
       <Modal visible={picker !== null} transparent animationType="slide" onRequestClose={() => setPicker(null)}>
         <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setPicker(null)}>
           <View style={styles.modalSheet} onStartShouldSetResponder={() => true}>
-            <Text style={styles.modalTitle}>{picker === 'superset' ? 'Rest Between Superset Exercises' : 'Default Rest Timer'}</Text>
+            <Text style={styles.modalTitle}>{pickerTitle}</Text>
             <View style={styles.restGrid}>
               {pickerPresets.map(secs => {
                 const selected = pickerValue === secs;
@@ -188,23 +235,25 @@ export default function WorkoutSettingsScreen({ navigation }: Props) {
                   <TouchableOpacity
                     key={secs}
                     style={[styles.restOption, selected && { backgroundColor: colors.accent, borderColor: colors.accent }]}
-                    onPress={() => pickRest(secs)}
+                    onPress={() => (stepGroup ? pickStep(stepGroup.key, secs) : pickRest(secs))}
                     activeOpacity={0.7}
                     accessibilityState={{ selected }}
                   >
                     <Text style={[styles.restOptionText, selected && { color: colors.accentText }]}>
-                      {formatRestTimer(secs)}
+                      {formatOption(secs)}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
-            <Text style={styles.restHint}>
-              {picker === 'superset'
-                ? 'Off goes straight to the next exercise. Your default rest still comes after each round.'
-                : 'Longer rest lets you lift more on the next set. A good start: 1-2 min for isolation and '
-                  + 'accessory work, 2-3 min for compound lifts, 3-5 min for heavy sets of 1-5 reps.'}
-            </Text>
+            {!stepGroup && (
+              <Text style={styles.restHint}>
+                {picker === 'superset'
+                  ? 'Off goes straight to the next exercise. Your default rest still comes after each round.'
+                  : 'Longer rest lets you lift more on the next set. A good start: 1-2 min for isolation and '
+                    + 'accessory work, 2-3 min for compound lifts, 3-5 min for heavy sets of 1-5 reps.'}
+              </Text>
+            )}
           </View>
         </TouchableOpacity>
       </Modal>
