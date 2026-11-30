@@ -1,0 +1,126 @@
+diff --git a/node_modules/@kingstinct/react-native-healthkit/ios/WorkoutsModule.swift b/node_modules/@kingstinct/react-native-healthkit/ios/WorkoutsModule.swift
+--- a/node_modules/@kingstinct/react-native-healthkit/ios/WorkoutsModule.swift
++++ b/node_modules/@kingstinct/react-native-healthkit/ios/WorkoutsModule.swift
+@@ -147,22 +147,16 @@ class WorkoutsModule: HybridWorkoutsModuleSpec {
+       }
+ 
+       // creating workout
++      //
++      // HKWorkout.init and HKHealthStore.save raise an Objective-C exception
++      // (not a Swift error) when HealthKit rejects the workout. Raised inside
++      // this async task it can't unwind, so iOS 26+ kills the app with
++      // EXC_BREAKPOINT instead of rejecting the promise. Catch it the way
++      // CoreModule's requestAuthorization does and reject instead.
+       var workout: HKWorkout?
+ 
+-      if totalSwimmingStrokeCount != nil {
+-        workout = HKWorkout.init(
+-          activityType: type,
+-          start: startDate,
+-          end: endDate,
+-          workoutEvents: nil,
+-          totalEnergyBurned: totalEnergyBurned,
+-          totalDistance: totalDistance,
+-          totalSwimmingStrokeCount: totalSwimmingStrokeCount,
+-          device: nil,
+-          metadata: metadataDeserialized
+-        )
+-      } else {
+-        if let totalFlightsClimbed = totalFlightsClimbed {
++      try runCatchingObjCExceptions {
++        if totalSwimmingStrokeCount != nil {
+           workout = HKWorkout.init(
+             activityType: type,
+             start: startDate,
+@@ -170,47 +164,67 @@ class WorkoutsModule: HybridWorkoutsModuleSpec {
+             workoutEvents: nil,
+             totalEnergyBurned: totalEnergyBurned,
+             totalDistance: totalDistance,
+-            totalFlightsClimbed: totalFlightsClimbed,
++            totalSwimmingStrokeCount: totalSwimmingStrokeCount,
+             device: nil,
+             metadata: metadataDeserialized
+           )
++        } else {
++          if let totalFlightsClimbed = totalFlightsClimbed {
++            workout = HKWorkout.init(
++              activityType: type,
++              start: startDate,
++              end: endDate,
++              workoutEvents: nil,
++              totalEnergyBurned: totalEnergyBurned,
++              totalDistance: totalDistance,
++              totalFlightsClimbed: totalFlightsClimbed,
++              device: nil,
++              metadata: metadataDeserialized
++            )
++          }
+         }
+-      }
+ 
+-      if workout == nil {
+-        workout = HKWorkout.init(
+-          activityType: type,
+-          start: startDate,
+-          end: endDate,
+-          workoutEvents: nil,
+-          totalEnergyBurned: totalEnergyBurned,
+-          totalDistance: totalDistance,
+-          metadata: metadataDeserialized
+-        )
++        if workout == nil {
++          workout = HKWorkout.init(
++            activityType: type,
++            start: startDate,
++            end: endDate,
++            workoutEvents: nil,
++            totalEnergyBurned: totalEnergyBurned,
++            totalDistance: totalDistance,
++            metadata: metadataDeserialized
++          )
++        }
+       }
+ 
+       guard let workout = workout else {
+         throw runtimeErrorWithPrefix("Failed to create workout")
+       }
+       try await withCheckedThrowingContinuation({ continuation in
+-        // saving workout, samples and route
+-        healthStore.save(workout) { (_: Bool, error: Error?) in
+-          DispatchQueue.main.async {
+-            if let error = error {
+-              return continuation.resume(throwing: error)
+-            } else if !initializedSamples.isEmpty {
+-              healthStore.add(initializedSamples, to: workout) { (_, error: Error?) in
+-                DispatchQueue.main.async {
+-                  if let error = error {
+-                    return continuation.resume(throwing: error)
++        do {
++          try runCatchingObjCExceptions {
++            // saving workout, samples and route
++            healthStore.save(workout) { (_: Bool, error: Error?) in
++              DispatchQueue.main.async {
++                if let error = error {
++                  return continuation.resume(throwing: error)
++                } else if !initializedSamples.isEmpty {
++                  healthStore.add(initializedSamples, to: workout) { (_, error: Error?) in
++                    DispatchQueue.main.async {
++                      if let error = error {
++                        return continuation.resume(throwing: error)
++                      }
++                      return continuation.resume()
++                    }
+                   }
++                } else {
+                   return continuation.resume()
+                 }
+               }
+-            } else {
+-              return continuation.resume()
+             }
+           }
++        } catch {
++          continuation.resume(throwing: error)
+         }
+       }) as Void
+ 

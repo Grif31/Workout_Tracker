@@ -16,7 +16,8 @@
     "web": "expo start --web",
     "test": "jest",
     "update:preview": "node scripts/publishUpdate.js preview",
-    "update:production": "node scripts/publishUpdate.js production"
+    "update:production": "node scripts/publishUpdate.js production",
+    "postinstall": "patch-package"
   },
   "jest": {
     "preset": "jest-expo",
@@ -40,7 +41,7 @@
     "@expo/react-native-action-sheet": "^4.1.1",
     "@expo/ui": "~57.0.26",
     "@expo/vector-icons": "^15.0.2",
-    "@kingstinct/react-native-healthkit": "^16.0.0",
+    "@kingstinct/react-native-healthkit": "16.0.0",
     "@mapbox/polyline": "^1.2.1",
     "@react-native-async-storage/async-storage": "^2.2.0",
     "@react-native-community/datetimepicker": "9.1.0",
@@ -106,6 +107,7 @@
     "@types/react": "^19.1.10",
     "jest": "~29.7.0",
     "jest-expo": "~57.0.5",
+    "patch-package": "^8.0.1",
     "react-test-renderer": "19.2.3",
     "typescript": "~6.0.3"
   },
