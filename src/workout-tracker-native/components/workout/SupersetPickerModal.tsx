@@ -51,7 +51,6 @@ export default function SupersetPickerModal({ anchorIdx, exercises, onPick, onCl
               <Text style={styles.title} numberOfLines={1}>
                 {adding ? 'Add to superset' : `Superset ${anchor?.name ?? ''} with`}
               </Text>
-              <Text style={styles.sub}>You'll alternate sets between them and rest after each round.</Text>
             </View>
             <TouchableOpacity onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close superset list">
               <Ionicons name="close" size={22} color={colors.textPrimary} />
@@ -101,7 +100,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   title: { fontSize: typography.fontSize.lg, fontWeight: '700', color: colors.textPrimary },
-  sub: { fontSize: typography.fontSize.sm, color: colors.textSecondary, marginTop: 2 },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,

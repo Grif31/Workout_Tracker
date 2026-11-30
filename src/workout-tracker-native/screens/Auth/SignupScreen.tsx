@@ -124,7 +124,6 @@ export default function SignupScreen({ navigation }: Props) {
 
           {/* Header */}
           <Text style={styles.title}>Create Account</Text>
-          <Text style={styles.subtitle}>Start your fitness journey today</Text>
 
           <AuthField
             label="Username"
@@ -241,8 +240,7 @@ const styles = StyleSheet.create({
 
   backBtn: { marginBottom: 28, alignSelf: 'flex-start', padding: spacing.xs },
 
-  title:    { fontSize: 30, fontWeight: '700', color: AUTH.text, marginBottom: 6 },
-  subtitle: { fontSize: 15, color: AUTH.subtext, marginBottom: spacing.lg },
+  title:    { fontSize: 30, fontWeight: '700', color: AUTH.text, marginBottom: spacing.lg },
 
   errorText: {
     color: AUTH.danger,

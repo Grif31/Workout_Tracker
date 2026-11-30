@@ -365,7 +365,7 @@ export default function AIWorkoutPreviewScreen({ route, navigation }: Props) {
         ))}
 
         <Text style={styles.editHint}>
-          Swipe an exercise left for actions · hold & drag to reorder
+          Swipe left for actions · hold to reorder
         </Text>
 
         <View style={{ height: spacing.xl * 3 }} />

@@ -147,9 +147,7 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
             <Ionicons name="checkmark-circle" size={36} color={AUTH.accent} />
           </View>
           <Text style={styles.title}>Password Reset</Text>
-          <Text style={styles.subtitle}>
-            Your password has been updated. You can now sign in with your new password.
-          </Text>
+          <Text style={styles.subtitle}>Sign in with your new password.</Text>
           <TouchableOpacity
             style={[styles.primaryBtn, styles.successBtn]}
             onPress={() => navigation.navigate('Login')}
@@ -249,8 +247,7 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
             </>
           ) : (
             <>
-              <Text style={styles.title}>New Password</Text>
-              <Text style={styles.subtitle}>Choose a new password for your account.</Text>
+              <Text style={[styles.title, { marginBottom: 36 }]}>New Password</Text>
 
               <AuthField
                 label="New password"

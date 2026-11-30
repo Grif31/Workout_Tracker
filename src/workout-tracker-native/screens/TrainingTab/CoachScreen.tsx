@@ -996,7 +996,6 @@ export default function CoachScreen({ navigation }: Props) {
         visible={musclePickerVisible}
         onClose={() => setMusclePickerVisible(false)}
         title="What muscles are you training?"
-        subtitle="We'll pre-filter your exercise list."
         muscles={muscleGroups}
         selected={selectedMuscles}
         onToggle={mg => setSelectedMuscles(prev => prev.includes(mg) ? prev.filter(m => m !== mg) : [...prev, mg])}
@@ -1009,7 +1008,6 @@ export default function CoachScreen({ navigation }: Props) {
         visible={aiMusclePickerVisible}
         onClose={() => setAiMusclePickerVisible(false)}
         title="Target muscles for this template?"
-        subtitle="Pick the muscles you want to train. Your AI coach will build around them."
         muscles={muscleGroups.filter(mg => mg !== 'Other')}
         selected={aiSelectedMuscles}
         onToggle={mg => setAiSelectedMuscles(prev => prev.includes(mg) ? prev.filter(m => m !== mg) : [...prev, mg])}

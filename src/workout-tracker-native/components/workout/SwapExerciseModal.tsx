@@ -69,9 +69,7 @@ export default function SwapExerciseModal({ exercise, onPick, onClose }: Props) 
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
               <Text style={styles.title} numberOfLines={1}>Swap {exercise?.name}</Text>
-              <Text style={styles.sub}>
-                {avoid.length > 0 ? 'Same muscle, other equipment, skipping what loads your flagged injuries.' : 'Same muscle, other equipment.'}
-              </Text>
+              {avoid.length > 0 && <Text style={styles.sub}>Skipping lifts that load your injuries.</Text>}
             </View>
             <TouchableOpacity onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close swap list">
               <Ionicons name="close" size={22} color={colors.textPrimary} />

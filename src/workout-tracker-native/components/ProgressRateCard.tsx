@@ -62,7 +62,6 @@ export default function ProgressRateCard({ exerciseId, weightUnit, isPremium, on
         </View>
         <View style={styles.textCol}>
           <Text style={styles.label}>Progress rate</Text>
-          <Text style={styles.sub}>See how fast this lift is gaining</Text>
         </View>
         <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
       </TouchableOpacity>

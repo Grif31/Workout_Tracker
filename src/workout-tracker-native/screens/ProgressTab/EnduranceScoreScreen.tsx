@@ -396,7 +396,7 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
         <View style={styles.center}>
           <Ionicons name="walk-outline" size={48} color={colors.textSecondary} />
           <Text style={styles.emptyTitle}>No Runs Yet</Text>
-          <Text style={styles.emptySubtitle}>Log a run to see how your pace ranks. Every run also scores the shorter distances inside it.</Text>
+          <Text style={styles.emptySubtitle}>Log a run to see how your pace ranks.</Text>
         </View>
       ) : data ? (
         <ScrollView
@@ -490,7 +490,7 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
             locked={!isPremium}
             source="endurance_score"
             title="See what's behind your score"
-            body="Your rank at every distance from 400 m to the marathon, how endurance and speed each count, and how your score has moved over time."
+            body="Every distance, and your score over time."
           >
           {/* Tier split */}
           <Reanimated.View entering={FadeInDown.delay(100).duration(400)}>
@@ -535,7 +535,7 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
               <SectionRule label="Speed Distances" style={{ marginBottom: spacing.sm }} fontSize={typography.fontSize.sm} />
               <View style={styles.card}>{speedRows.map(renderDistanceRow)}</View>
               <Text style={styles.editHint}>
-                Shorter distances are taken from your longer runs unless you log intervals as separate sets, so they read slower than an all-out effort.
+                Short distances come from your longer runs, so they read slower than an all-out effort.
               </Text>
             </Reanimated.View>
           )}

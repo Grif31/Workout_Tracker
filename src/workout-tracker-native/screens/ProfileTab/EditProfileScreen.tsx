@@ -228,7 +228,6 @@ export default function EditProfileScreen({ navigation }: Props) {
               <Ionicons name="camera" size={14} color={colors.accentText} />
             </View>
           </View>
-          <Text style={styles.avatarHint}>Tap to change photo</Text>
         </TouchableOpacity>
 
         <Text style={styles.label}>Name</Text>
@@ -257,7 +256,7 @@ export default function EditProfileScreen({ navigation }: Props) {
 
         <Text style={styles.label}>Gender</Text>
         <SegmentedControl options={GENDERS} value={gender} onChange={setGender} size="md" appearance="solid" />
-        <Text style={styles.hint}>Strength Score and Endurance Score need this to compare your exercises.</Text>
+        <Text style={styles.hint}>Used for score comparisons.</Text>
 
         <Text style={styles.label}>Birthday</Text>
         <View style={styles.dateRow}>
@@ -394,11 +393,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     borderColor: colors.background,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  avatarHint: {
-    color: colors.save,
-    fontSize: typography.fontSize.sm,
-    marginTop: spacing.xs,
   },
   label: {
     fontSize: typography.fontSize.sm,

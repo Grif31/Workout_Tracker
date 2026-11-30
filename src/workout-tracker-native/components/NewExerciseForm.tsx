@@ -148,9 +148,7 @@ export default function NewExerciseForm({ visible, onClose, onSave, muscleGroups
             })}
           </View>
 
-          {exerciseType === 'distance' ? (
-            <Text style={styles.cardioNote}>Logged as cardio, so it has no muscle groups.</Text>
-          ) : (<>
+          {exerciseType === 'distance' ? null : (<>
           <Text style={styles.sectionTitle}>
             Muscle Groups
             {selected.length > 0 && (
@@ -263,10 +261,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   equipmentChipText: {
     fontSize: typography.fontSize.sm,
     color: colors.textPrimary,
-  },
-  cardioNote: {
-    fontSize: typography.fontSize.sm,
-    color: colors.textSecondary,
   },
   list: {
     flexGrow: 0,

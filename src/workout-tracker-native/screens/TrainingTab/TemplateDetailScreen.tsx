@@ -376,7 +376,7 @@ export default function TemplateDetailScreen({ route, navigation }: Props) {
         </TouchableOpacity>
         {exercises.length > 0 && (
           <Text style={styles.editHint}>
-            Swipe an exercise left for actions, like Superset · hold & drag to reorder
+            Swipe left for actions · hold to reorder
           </Text>
         )}
 

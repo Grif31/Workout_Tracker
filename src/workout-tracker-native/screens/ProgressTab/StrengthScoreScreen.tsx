@@ -537,7 +537,7 @@ export default function StrengthScoreScreen({ navigation }: Props) {
             locked={!isPremium}
             source="strength_score"
             title="See what's behind your score"
-            body="Your rank for every lift and muscle group, your strongest and weakest lifts, and how your score has moved over time."
+            body="Every lift and muscle group, and your score over time."
           >
           {/* Muscle Group Scores */}
           {scoreData.muscle_groups && scoreData.muscle_groups.length > 0 && (

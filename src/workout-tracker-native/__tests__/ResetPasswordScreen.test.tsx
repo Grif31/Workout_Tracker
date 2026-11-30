@@ -81,7 +81,7 @@ describe('ResetPasswordScreen', () => {
         <ResetPasswordScreen navigation={nav as any} route={route as any} />
       );
       await getToStep2(getByText, getByPlaceholderText);
-      expect(getByText('Choose a new password for your account.')).toBeTruthy();
+      expect(getByText('New Password')).toBeTruthy();
     });
 
     it('resends the code and shows a confirmation', async () => {

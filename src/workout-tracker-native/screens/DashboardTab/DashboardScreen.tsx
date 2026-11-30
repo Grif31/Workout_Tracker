@@ -965,9 +965,7 @@ export default function DashboardScreen({ navigation }: Props) {
               {allDoneThisWeek && (
                 <View style={styles.allDoneRow}>
                   <Ionicons name="checkmark-circle" size={18} color={colors.save} />
-                  <Text style={styles.allDoneText}>
-                    Nice Job, keep going or take some rest.
-                  </Text>
+                  <Text style={styles.allDoneText}>All days done this week</Text>
                 </View>
               )}
 
@@ -1123,7 +1121,7 @@ export default function DashboardScreen({ navigation }: Props) {
                 <Ionicons name="barbell-outline" size={28} color={colors.textSecondary} />
                 <Text style={styles.emptyTitle}>No workouts yet</Text>
                 <Text style={styles.emptyBody}>
-                  Tap Log Workout to record your first session, or Track Activity for a run, walk or ride.
+                  Log a workout or track a run to start.
                 </Text>
               </View>
             );
@@ -1262,7 +1260,6 @@ export default function DashboardScreen({ navigation }: Props) {
                         <Ionicons name="reorder-three" size={22} color={colors.textSecondary} />
                         <View style={styles.arrangeRowText}>
                           <Text style={styles.arrangeRowTitle}>{card.title}</Text>
-                          <Text style={styles.arrangeRowDescription} numberOfLines={1}>{card.description}</Text>
                         </View>
                         {/* Only cards with a compact variant offer a width;
                             the rest would render badly in half a phone. */}
@@ -1315,7 +1312,7 @@ export default function DashboardScreen({ navigation }: Props) {
                   }}
                 />
                 <Text style={styles.arrangeHint}>
-                  Press and hold a card to drag it. Tap the eye to hide one. Log Workout and Track Activity always stay at the top.
+                  Hold to drag. Tap the eye to hide.
                 </Text>
               </View>
             );
@@ -1385,7 +1382,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   arrangeRowHidden: { opacity: 0.55 },
   arrangeRowText: { flex: 1 },
   arrangeRowTitle: { fontSize: typography.fontSize.md, fontWeight: '600', color: colors.textPrimary },
-  arrangeRowDescription: { fontSize: typography.fontSize.xs, color: colors.textSecondary },
   arrangeToggle: { height: '100%', justifyContent: 'center', paddingLeft: spacing.sm },
   sizeToggle: {
     flexDirection: 'row',

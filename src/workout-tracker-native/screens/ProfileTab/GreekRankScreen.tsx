@@ -485,9 +485,6 @@ export default function GreekRankScreen({ navigation }: Props) {
           {performance && rankData && showTopRanks && (
             <View style={[styles.card, styles.cardInset]}>
               <Text style={styles.cardTitle}>Top ranks</Text>
-              <Text style={styles.gateHint}>
-                Effort earns the points. The top two ranks also need your best performance score.
-              </Text>
               <View style={styles.legRow}>
                 {SCORE_LINKS.map(leg => {
                   const value = performance[leg.key];
@@ -533,10 +530,10 @@ export default function GreekRankScreen({ navigation }: Props) {
                 <View style={styles.unlockCta}>
                   <Text style={styles.gateHint}>
                     {needsGender
-                      ? 'Both scores are measured against your age and gender, so add those to your profile to start scoring.'
+                      ? 'Add your age and gender to start scoring.'
                       : needsBodyweight
-                        ? 'Strength percentiles are bodyweight ratios, so log your bodyweight to score your lifts. A logged run scores on its own.'
-                        : 'Log a lift that counts toward your Strength Score, or a run, and a score will appear here.'}
+                        ? 'Log your bodyweight to score your lifts. Runs score on their own.'
+                        : 'Log a lift or a run to get a score.'}
                   </Text>
                   <View style={styles.unlockBtnRow}>
                     {needsGender && (

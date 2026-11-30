@@ -351,7 +351,7 @@ describe('ProfileScreen', () => {
       add('Deadlift');
       expect(await findByTestId('pr-cards-sm')).toBeTruthy();
 
-      expect(getByText('3 of 3 chosen.', { exact: false })).toBeTruthy();
+      expect(getByText('3 of 3 chosen', { exact: false })).toBeTruthy();
       expect(queryByText('Add a PR')).toBeNull();
       await waitFor(() => expect(puts[puts.length - 1]).toEqual([serverPin(1), serverPin(2), serverPin(3)]));
     });
@@ -403,7 +403,7 @@ describe('ProfileScreen', () => {
       const { findByTestId, getByLabelText, getByText } = renderScreen();
       expect(await findByTestId('pr-cards-lg')).toBeTruthy();
       fireEvent.press(getByLabelText('Edit displayed PRs'));
-      expect(getByText('1 of 3 chosen.', { exact: false })).toBeTruthy();
+      expect(getByText('1 of 3 chosen', { exact: false })).toBeTruthy();
     });
 
     it('opens the tapped PR in its progression', async () => {

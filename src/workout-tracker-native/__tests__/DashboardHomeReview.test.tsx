@@ -92,7 +92,7 @@ describe('Home review fixes', () => {
       ] });
       const { findByText, queryByText } = render(<DashboardScreen navigation={createMockNavigation() as any} route={route as any} />);
 
-      expect(await findByText('Nice Job, keep going or take some rest.')).toBeTruthy();
+      expect(await findByText('All days done this week')).toBeTruthy();
       expect(queryByText('Up Next')).toBeNull();
     });
   });

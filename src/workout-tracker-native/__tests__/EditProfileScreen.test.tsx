@@ -37,7 +37,7 @@ describe('EditProfileScreen', () => {
   });
 
   it('shows a Change Photo option', () => {
-    const { getByText } = render(<EditProfileScreen navigation={nav as any} route={route as any} />);
-    expect(getByText(/change photo/i)).toBeTruthy();
+    const { getByLabelText } = render(<EditProfileScreen navigation={nav as any} route={route as any} />);
+    expect(getByLabelText('Change profile photo')).toBeTruthy();
   });
 });

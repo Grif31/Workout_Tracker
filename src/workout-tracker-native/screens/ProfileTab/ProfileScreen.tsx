@@ -784,9 +784,7 @@ export default function ProfileScreen({ navigation }: Props) {
                 </TouchableOpacity>
               </View>
               <ScrollView contentContainerStyle={{ padding: spacing.md, gap: spacing.sm }}>
-                <Text style={styles.editHint}>
-                  Pick up to {MAX_PINS} to show on your profile. {pins.length} of {MAX_PINS} chosen.
-                </Text>
+                <Text style={styles.editHint}>{pins.length} of {MAX_PINS} chosen</Text>
                 {shownPins.map(({ pin, pr }, i) => (
                   <View
                     key={`${pin.exerciseId}:${pin.prType}:${pin.context ?? ''}`}
@@ -865,7 +863,6 @@ export default function ProfileScreen({ navigation }: Props) {
                 }
                 return (
                   <ScrollView contentContainerStyle={styles.pickContent}>
-                    <Text style={styles.editHint}>Choose a record to show on your profile.</Text>
                     {sections.map(section => (
                       <View key={section.key}>
                         {section.title && <Text style={styles.pickSectionTitle}>{section.title}</Text>}

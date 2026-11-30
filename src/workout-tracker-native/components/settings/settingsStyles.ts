@@ -48,7 +48,6 @@ export const createSettingsStyles = (colors: Colors) =>
       color: colors.textPrimary,
     },
     rowText: { flex: 1, paddingRight: spacing.sm },
-    rowHint: { fontSize: typography.fontSize.xs, color: colors.textSecondary, marginTop: 2 },
     rowValue: {
       fontSize: typography.fontSize.md,
       color: colors.textSecondary,

@@ -222,7 +222,6 @@ function WorkoutHeader({
             <View style={styles.settingsItem}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.settingsLabel}>Auto-start rest timer</Text>
-                <Text style={styles.settingsHint}>Start rest countdown when a set is checked off</Text>
               </View>
               <ThemedSwitch
                 value={autoStartRest}
@@ -233,7 +232,6 @@ function WorkoutHeader({
             <View style={styles.settingsItem}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.settingsLabel}>Vibrate when rest ends</Text>
-                <Text style={styles.settingsHint}>Vibrate the phone when the rest countdown completes</Text>
               </View>
               <ThemedSwitch
                 value={vibrateOnComplete}
@@ -244,7 +242,6 @@ function WorkoutHeader({
             <View style={styles.settingsItem}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.settingsLabel}>Track RPE</Text>
-                <Text style={styles.settingsHint}>Show an RPE input column on each strength set</Text>
               </View>
               <ThemedSwitch
                 value={showRpe}
@@ -255,7 +252,6 @@ function WorkoutHeader({
             <View style={styles.settingsItem}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.settingsLabel}>Show plate calculator</Text>
-                <Text style={styles.settingsHint}>Show a plate calculator button while logging sets</Text>
               </View>
               <ThemedSwitch
                 value={showPlateCalc}
@@ -265,8 +261,7 @@ function WorkoutHeader({
             <View style={styles.settingsDivider} />
             <View style={styles.settingsItem}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.settingsLabel}>Repeat last set</Text>
-                <Text style={styles.settingsHint}>Automatically repeat the last set when adding new sets</Text>
+                <Text style={styles.settingsLabel}>Copy last set on Add Set</Text>
               </View>
               <ThemedSwitch
                 value={repeatLastSet}
@@ -276,8 +271,7 @@ function WorkoutHeader({
             <View style={styles.settingsDivider} />
             <View style={styles.settingsItem}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.settingsLabel}>Prefill previous sets</Text>
-                <Text style={styles.settingsHint}>Pre-fill a new exercise's sets with your last session's reps and weight</Text>
+                <Text style={styles.settingsLabel}>Prefill from last session</Text>
               </View>
               <ThemedSwitch
                 value={prefillPreviousSets}
@@ -432,11 +426,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     color: colors.textPrimary,
     fontWeight: '600',
     marginBottom: 2,
-  },
-  settingsHint: {
-    fontSize: typography.fontSize.xs,
-    color: colors.textSecondary,
-    lineHeight: 16,
   },
 
   summaryBar: {

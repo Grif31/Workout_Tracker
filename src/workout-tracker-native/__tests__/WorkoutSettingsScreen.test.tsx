@@ -18,8 +18,8 @@ describe('WorkoutSettingsScreen', () => {
     const { getByLabelText, getByText } = renderScreen();
     await waitFor(() => expect(getByLabelText('Track RPE').props.value).toBe(false));
     expect(getByLabelText('Auto-start rest timer').props.value).toBe(true);
-    expect(getByLabelText('Prefill previous sets').props.value).toBe(true);
-    expect(getByLabelText('Repeat last set').props.value).toBe(false);
+    expect(getByLabelText('Prefill from last session').props.value).toBe(true);
+    expect(getByLabelText('Copy last set on Add Set').props.value).toBe(false);
     expect(getByText('1:30')).toBeTruthy();
   });
 

@@ -682,7 +682,7 @@ export default function PRDashboardScreen({ navigation }: Props) {
         style={styles.feedTitleRow}
       />
       {feedScope === 'all_time' && events.length > 0 && (
-        <Text style={styles.feedScopeNote}>No new PRs in the last 7 days. Here are your most recent.</Text>
+        <Text style={styles.feedScopeNote}>No PRs this week. Showing your latest.</Text>
       )}
       <SegmentedControl options={FILTERS} value={filter} onChange={setFilter} style={styles.segmentedSpacing} />
     </View>

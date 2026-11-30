@@ -85,7 +85,6 @@ export default function LoginScreen({ navigation }: Props) {
 
           {/* Header */}
           <Text style={styles.title}>Welcome Back</Text>
-          <Text style={styles.subtitle}>Sign in to continue</Text>
 
           <AuthField
             label="Email or username"
@@ -163,8 +162,7 @@ const styles = StyleSheet.create({
 
   backBtn: { marginBottom: 28, alignSelf: 'flex-start', padding: spacing.xs },
 
-  title:    { fontSize: 30, fontWeight: '700', color: AUTH.text, marginBottom: 6 },
-  subtitle: { fontSize: 15, color: AUTH.subtext, marginBottom: spacing.lg },
+  title:    { fontSize: 30, fontWeight: '700', color: AUTH.text, marginBottom: spacing.lg },
 
   errorText: {
     color: AUTH.danger,

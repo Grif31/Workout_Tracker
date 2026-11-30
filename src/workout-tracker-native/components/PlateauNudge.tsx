@@ -85,7 +85,7 @@ export default function PlateauNudge({ isPremium, onOpenLift }: Props) {
       </View>
       {!!lift.equipment && <Text style={styles.equipment}>{lift.equipment}</Text>}
       <Text style={styles.body}>
-        Its estimated 1RM has not moved in 8 weeks. A lighter week, then a new rep range or variation, often gets it moving again.
+        No gain in 8 weeks. Try a lighter week, then a new rep range.
       </Text>
       <View style={styles.actions}>
         <TouchableOpacity onPress={dismiss} accessibilityRole="button" hitSlop={8}>
