@@ -483,52 +483,46 @@ export default function ProfileScreen({ navigation }: Props) {
           </TouchableOpacity>
         </View>
 
-        {shownPins.length === 0 ? (
-          <TouchableOpacity style={styles.prEmptyBox} onPress={() => setEditStep('list')} accessibilityRole="button">
-            <Text style={styles.prCardEmpty}>Choose up to {MAX_PINS} PRs to show here</Text>
-          </TouchableOpacity>
-        ) : (
-          <View style={styles.prCards} testID={`pr-cards-${size}`}>
-            {shownPins.map(({ pr }, i) => {
-              const change = prChangeText(pr);
-              const text = (
-                <>
-                  <Text
-                    style={[styles.prCardName, size === 'md' && styles.prCardNameMd, size === 'lg' && styles.prCardNameLg]}
-                    numberOfLines={2}
-                  >
-                    {pr.exercise_name}
-                  </Text>
-                  <Text style={[styles.prCardValue, size === 'md' && styles.prCardValueMd, size === 'lg' && styles.prCardValueLg]}>
-                    {prValueText(pr)}
-                  </Text>
-                  <Text style={[styles.prCardType, size === 'lg' && styles.prCardTypeLg]}>
-                    {prTypeText(pr)}
-                  </Text>
-                  {change && <Text style={styles.prCardChange} numberOfLines={1}>{change}</Text>}
-                </>
-              );
-              return (
-                <PressableScale
-                  key={`${pr.exercise_template_id}:${pr.pr_type}:${pr.weight_context ?? ''}:${i}`}
-                  style={[styles.prCard, size === 'lg' && styles.prCardLg]}
-                  onPress={() => openProgression(pr)}
-                  accessibilityRole="button"
-                  accessibilityLabel={[pr.exercise_name, prTypeText(pr), prValueText(pr), change].filter(Boolean).join(', ')}
+        <View style={styles.prCards} testID={`pr-cards-${size}`}>
+          {shownPins.map(({ pr }, i) => {
+            const change = prChangeText(pr);
+            const text = (
+              <>
+                <Text
+                  style={[styles.prCardName, size === 'md' && styles.prCardNameMd, size === 'lg' && styles.prCardNameLg]}
+                  numberOfLines={2}
                 >
-                  <Ionicons
-                    name="trophy"
-                    size={size === 'lg' ? 34 : size === 'md' ? 26 : 22}
-                    color={colors.prGold}
-                    style={size === 'lg' ? styles.trophyIconLg : styles.trophyIcon}
-                  />
-                  {/* One PR has the whole width: trophy beside the text, not above it */}
-                  {size === 'lg' ? <View style={styles.prCardTextLg}>{text}</View> : text}
-                </PressableScale>
-              );
-            })}
-          </View>
-        )}
+                  {pr.exercise_name}
+                </Text>
+                <Text style={[styles.prCardValue, size === 'md' && styles.prCardValueMd, size === 'lg' && styles.prCardValueLg]}>
+                  {prValueText(pr)}
+                </Text>
+                <Text style={[styles.prCardType, size === 'lg' && styles.prCardTypeLg]}>
+                  {prTypeText(pr)}
+                </Text>
+                {change && <Text style={styles.prCardChange} numberOfLines={1}>{change}</Text>}
+              </>
+            );
+            return (
+              <PressableScale
+                key={`${pr.exercise_template_id}:${pr.pr_type}:${pr.weight_context ?? ''}:${i}`}
+                style={[styles.prCard, size === 'lg' && styles.prCardLg]}
+                onPress={() => openProgression(pr)}
+                accessibilityRole="button"
+                accessibilityLabel={[pr.exercise_name, prTypeText(pr), prValueText(pr), change].filter(Boolean).join(', ')}
+              >
+                <Ionicons
+                  name="trophy"
+                  size={size === 'lg' ? 34 : size === 'md' ? 26 : 22}
+                  color={colors.prGold}
+                  style={size === 'lg' ? styles.trophyIconLg : styles.trophyIcon}
+                />
+                {/* One PR has the whole width: trophy beside the text, not above it */}
+                {size === 'lg' ? <View style={styles.prCardTextLg}>{text}</View> : text}
+              </PressableScale>
+            );
+          })}
+        </View>
 
         <TouchableOpacity style={styles.prSeeAll} onPress={openDashboard} accessibilityRole="button">
           <Text style={styles.prSeeAllText}>See all PRs</Text>
@@ -544,6 +538,7 @@ export default function ProfileScreen({ navigation }: Props) {
 
   // Memoized as an element (not a function ref) so FlatList never remounts it
   // and the Image never reloads between tab visits.
+  const compactPRs = prs.length > 0 && shownPins.length === 0;
   const listHeader = useMemo(() => (
     <View>
       <View style={styles.titleRow}>
@@ -648,20 +643,52 @@ export default function ProfileScreen({ navigation }: Props) {
         )}
       </View>
 
-      <TouchableOpacity
-        style={styles.weightRow}
-        onPress={() => navigation.navigate('Measurements')}
-      >
-        <View>
-          <Text style={styles.weightRowLabel}>Measurements</Text>
-          <Text style={styles.weightRowValue}>
-            {user?.bodyweight ? `${roundTenth(user.bodyweight)} ${unit}` : 'Tap to track'}
-          </Text>
-        </View>
-        <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
-      </TouchableOpacity>
-
-      {renderPRBar()}
+      {(() => {
+        const measurements = (
+          <TouchableOpacity
+            style={[styles.weightRow, compactPRs && styles.compactCard]}
+            onPress={() => navigation.navigate('Measurements')}
+          >
+            <View style={styles.compactText}>
+              <Text style={styles.weightRowLabel} numberOfLines={1}>Measurements</Text>
+              <Text style={styles.weightRowValue}>
+                {user?.bodyweight ? `${roundTenth(user.bodyweight)} ${unit}` : 'Tap to track'}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+          </TouchableOpacity>
+        );
+        // No PRs chosen for display: a full-width empty box wastes the space, so
+        // the PR entry shrinks to a card beside Measurements
+        if (!compactPRs) return <>{measurements}{renderPRBar()}</>;
+        return (
+          <View style={styles.compactRow}>
+            {measurements}
+            <View style={[styles.weightRow, styles.compactCard, styles.prCompactCard]}>
+              <TouchableOpacity
+                style={styles.compactText}
+                onPress={() => navigation.navigate('PRDashboard')}
+                accessibilityRole="button"
+                accessibilityLabel="Personal Records, see all"
+              >
+                <Text style={[styles.weightRowLabel, styles.prCompactLabel]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                  Personal Records
+                </Text>
+                <Text style={styles.weightRowValue}>See all {prs.length}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.prEditBtn}
+                onPress={() => setEditStep('list')}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Edit displayed PRs"
+              >
+                <Ionicons name="pencil" size={14} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+          </View>
+        );
+      })()}
 
       <View style={styles.historyHeader}>
         <SectionRule label="Workout History" />
@@ -757,9 +784,7 @@ export default function ProfileScreen({ navigation }: Props) {
                 </TouchableOpacity>
               </View>
               <ScrollView contentContainerStyle={{ padding: spacing.md, gap: spacing.sm }}>
-                <Text style={styles.editHint}>
-                  Pick up to {MAX_PINS} to show on your profile. {pins.length} of {MAX_PINS} chosen.
-                </Text>
+                <Text style={styles.editHint}>{pins.length} of {MAX_PINS} chosen</Text>
                 {shownPins.map(({ pin, pr }, i) => (
                   <View
                     key={`${pin.exerciseId}:${pin.prType}:${pin.context ?? ''}`}
@@ -838,7 +863,6 @@ export default function ProfileScreen({ navigation }: Props) {
                 }
                 return (
                   <ScrollView contentContainerStyle={styles.pickContent}>
-                    <Text style={styles.editHint}>Choose a record to show on your profile.</Text>
                     {sections.map(section => (
                       <View key={section.key}>
                         {section.title && <Text style={styles.pickSectionTitle}>{section.title}</Text>}
@@ -1051,6 +1075,12 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     fontWeight: '600',
     color: colors.textPrimary,
   },
+  compactRow: { flexDirection: 'row', gap: spacing.sm, marginHorizontal: spacing.md, marginBottom: spacing.sm },
+  compactCard: { flex: 1, marginHorizontal: 0, marginBottom: 0, gap: spacing.xs },
+  compactText: { flex: 1 },
+  // Border inset so its 1.5 doesn't make it taller than the Measurements card
+  prCompactCard: { borderWidth: 1.5, borderColor: colors.prGoldBorder, padding: spacing.md - 1.5 },
+  prCompactLabel: { color: colors.prGold },
   statsCard: {
     marginHorizontal: spacing.md,
     marginBottom: spacing.sm,
@@ -1121,7 +1151,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   // The spacer matches the pencil's width so the title stays centred
   prEditSpacer: { width: 22 },
   prEditBtn: { width: 22, alignItems: 'center', justifyContent: 'center' },
-  prEmptyBox: { paddingVertical: spacing.md },
   prCard: {
     flex: 1,
     borderRadius: 10,
@@ -1181,12 +1210,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   prSeeAllText: { fontSize: typography.fontSize.xs, fontWeight: '600', color: colors.textSecondary },
   editRowText: { flex: 1 },
   editRowActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginLeft: spacing.sm },
-  prCardEmpty: {
-    fontSize: typography.fontSize.xs,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    marginTop: spacing.xs,
-  },
   modalDone: { fontSize: typography.fontSize.md, fontWeight: '600' },
   editHint: { fontSize: typography.fontSize.sm, color: colors.textSecondary, marginBottom: spacing.xs },
   addRow: { justifyContent: 'center', gap: spacing.xs, borderStyle: 'dashed' },

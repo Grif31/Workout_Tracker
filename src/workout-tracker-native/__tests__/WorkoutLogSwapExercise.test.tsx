@@ -91,7 +91,7 @@ describe('WorkoutLog, swap for alternatives', () => {
     settleMenuDismiss();
     await r.findByText('Swap Bench Press');
     expect(altCalls()[0][0]).toContain('avoid=knees%2Clower_back');
-    expect(await r.findByText(/skipping what loads your flagged injuries/)).toBeTruthy();
+    expect(await r.findByText(/Skipping lifts that load your injuries/)).toBeTruthy();
   });
 
   it('names the injuries the server skipped when the device has no profile', async () => {
@@ -101,7 +101,7 @@ describe('WorkoutLog, swap for alternatives', () => {
     pressMenu(r.getByTestId);
     fireEvent.press(r.getByText('Alternatives'));
     settleMenuDismiss();
-    expect(await r.findByText(/skipping what loads your flagged injuries/)).toBeTruthy();
+    expect(await r.findByText(/Skipping lifts that load your injuries/)).toBeTruthy();
   });
 
   it('sends an empty avoid list when the profile flags no injuries', async () => {

@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme, type Colors } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../utils/api';
+import { appCache } from '../utils/appCache';
 import type { LiftVelocity } from './ProgressRateCard';
 import { spacing } from '../theme/spacing';
 import { typography } from '../theme/typography';
@@ -35,7 +36,14 @@ export default function PlateauNudge({ isPremium, onOpenLift }: Props) {
   const { user } = useAuth();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const storageKey = `${PLATEAU_DISMISSED_KEY}_${user?.id}`;
-  const [lift, setLift] = useState<LiftVelocity | null>(null);
+  // The Coach segment unmounts this on every switch to Plans. Starting from the last
+  // answer keeps the card from popping in a beat late and shoving the page down.
+  const cacheKey = `plateau_lift_${user?.id}`;
+  const [lift, setLiftState] = useState<LiftVelocity | null>(() => appCache.get<LiftVelocity>(cacheKey));
+  const setLift = useCallback((next: LiftVelocity | null) => {
+    appCache.set(cacheKey, next);
+    setLiftState(next);
+  }, [cacheKey]);
 
   useEffect(() => {
     if (!isPremium || !user?.id) return;
@@ -54,7 +62,7 @@ export default function PlateauNudge({ isPremium, onOpenLift }: Props) {
       } catch { }
     })();
     return () => { cancelled = true; };
-  }, [isPremium, user?.id, storageKey]);
+  }, [isPremium, user?.id, storageKey, setLift]);
 
   const dismiss = useCallback(async () => {
     if (!lift) return;
@@ -65,7 +73,7 @@ export default function PlateauNudge({ isPremium, onOpenLift }: Props) {
       dismissed[String(lift.exercise_template_id)] = Date.now();
       await AsyncStorage.setItem(storageKey, JSON.stringify(dismissed));
     } catch { }
-  }, [lift, storageKey]);
+  }, [lift, storageKey, setLift]);
 
   if (!isPremium || !lift) return null;
 
@@ -77,7 +85,7 @@ export default function PlateauNudge({ isPremium, onOpenLift }: Props) {
       </View>
       {!!lift.equipment && <Text style={styles.equipment}>{lift.equipment}</Text>}
       <Text style={styles.body}>
-        Its estimated 1RM has not moved in 8 weeks. A lighter week, then a new rep range or variation, often gets it moving again.
+        No gain in 8 weeks. Try a lighter week, then a new rep range.
       </Text>
       <View style={styles.actions}>
         <TouchableOpacity onPress={dismiss} accessibilityRole="button" hitSlop={8}>

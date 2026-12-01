@@ -3,31 +3,35 @@ import { View, Text, TouchableOpacity, Modal, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, type Colors } from '../../context/ThemeContext';
 import { nextTarget, nextHoldTarget, type LastSet, type OverloadTarget } from '../../utils/overloadTarget';
+import { defaultSteps, stepFor, type WeightSteps } from '../../utils/weightSteps';
 import { spacing, radius } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 
 /** The target for an exercise, or null when last session gives nothing to build on. */
 export function targetFor(
-  exercise: { exercise_type?: string; previousSets?: LastSet[] } | undefined,
+  exercise: { exercise_type?: string; equipment?: string; previousSets?: LastSet[] } | undefined,
   weightUnit: string,
+  steps?: WeightSteps,
 ): OverloadTarget | null {
   if (!exercise || exercise.exercise_type === 'cardio') return null;
   if (exercise.exercise_type === 'duration') return nextHoldTarget(exercise.previousSets);
-  return nextTarget(exercise.previousSets, weightUnit === 'kg' ? 2.5 : 5);
+  const unit = weightUnit === 'kg' ? 'kg' : 'lbs';
+  return nextTarget(exercise.previousSets, stepFor(exercise.equipment, steps ?? defaultSteps(unit), unit));
 }
 
 type Props = {
   /** The exercise asked about; null keeps the sheet closed */
-  exercise: { name: string; exercise_type?: string; previousSets?: LastSet[] } | null;
+  exercise: { name: string; exercise_type?: string; equipment?: string; previousSets?: LastSet[] } | null;
   weightUnit: string;
+  steps?: WeightSteps;
   onClose: () => void;
 };
 
 /** Where to go next with an exercise: last session's top set, and what to try this time. */
-export default function NextTargetModal({ exercise, weightUnit, onClose }: Props) {
+export default function NextTargetModal({ exercise, weightUnit, steps, onClose }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const target = exercise ? targetFor(exercise, weightUnit) : null;
+  const target = exercise ? targetFor(exercise, weightUnit, steps) : null;
   // "8 x 185 @ 7" becomes "8 x 185 lbs @ 7"; whole-rep targets ("9 reps") carry no load to label
   const withUnit = (text: string) => text.replace(/^(\d+(?:\.\d+)? x \d+(?:\.\d+)?)/, `$1 ${weightUnit}`);
 

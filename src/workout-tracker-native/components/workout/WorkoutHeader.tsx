@@ -16,12 +16,17 @@ import { muscleShading, type MuscleSetCount } from '../../utils/muscleSetCounts'
 type Props = {
   workoutName: string;
   onWorkoutNameChange: (val: string) => void;
+  /** Shown under the name field, which a save without a name scrolls back to */
+  nameError?: string;
   notes: string;
   onNotesChange: (val: string) => void;
   selectedDate: Date;
   onDateChange: (date: Date) => void;
-  elapsed: number;
+  /** Seconds the workout has run, read on each tick; must be a stable function */
+  getElapsed: () => number;
   timerPaused: boolean;
+  /** Changes on Reset, so the clock shows 0:00 at once instead of on its next tick */
+  timerResets: number;
   onToggleTimer: () => void;
   onResetTimer: () => void;
   editMode?: boolean;
@@ -48,12 +53,14 @@ type Props = {
 function WorkoutHeader({
   workoutName,
   onWorkoutNameChange,
+  nameError,
   notes,
   onNotesChange,
   selectedDate,
   onDateChange,
-  elapsed,
+  getElapsed,
   timerPaused,
+  timerResets,
   onToggleTimer,
   onResetTimer,
   editMode,
@@ -101,12 +108,17 @@ function WorkoutHeader({
   return (
     <View style={styles.formSection}>
       <TextInput
-        style={styles.titleInput}
+        style={[styles.titleInput, !!nameError && styles.titleInputError]}
         placeholder="Workout Name"
         placeholderTextColor={colors.placeholder}
         value={workoutName}
         onChangeText={onWorkoutNameChange}
+        accessibilityLabel="Workout name"
+        accessibilityHint={nameError || undefined}
       />
+      {!!nameError && (
+        <Text style={styles.nameError} accessibilityLiveRegion="polite">{nameError}</Text>
+      )}
       <TextInput
         style={styles.notesInput}
         placeholder="Add notes..."
@@ -163,7 +175,7 @@ function WorkoutHeader({
               <View style={styles.timerMain}>
                 {timerPaused
                   ? <Animated.View style={[styles.playTriangle, { opacity: pulseAnim }]} />
-                  : <Text style={styles.timerValue}>{fmtElapsed(elapsed)}</Text>
+                  : <ElapsedClock key={timerResets} getElapsed={getElapsed} style={styles.timerValue} />
                 }
               </View>
               <TouchableOpacity onPress={onResetTimer} style={styles.timerResetBtn} hitSlop={8}>
@@ -210,7 +222,6 @@ function WorkoutHeader({
             <View style={styles.settingsItem}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.settingsLabel}>Auto-start rest timer</Text>
-                <Text style={styles.settingsHint}>Start rest countdown when a set is checked off</Text>
               </View>
               <ThemedSwitch
                 value={autoStartRest}
@@ -221,7 +232,6 @@ function WorkoutHeader({
             <View style={styles.settingsItem}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.settingsLabel}>Vibrate when rest ends</Text>
-                <Text style={styles.settingsHint}>Vibrate the phone when the rest countdown completes</Text>
               </View>
               <ThemedSwitch
                 value={vibrateOnComplete}
@@ -232,7 +242,6 @@ function WorkoutHeader({
             <View style={styles.settingsItem}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.settingsLabel}>Track RPE</Text>
-                <Text style={styles.settingsHint}>Show an RPE input column on each strength set</Text>
               </View>
               <ThemedSwitch
                 value={showRpe}
@@ -243,7 +252,6 @@ function WorkoutHeader({
             <View style={styles.settingsItem}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.settingsLabel}>Show plate calculator</Text>
-                <Text style={styles.settingsHint}>Show a plate calculator button while logging sets</Text>
               </View>
               <ThemedSwitch
                 value={showPlateCalc}
@@ -253,8 +261,7 @@ function WorkoutHeader({
             <View style={styles.settingsDivider} />
             <View style={styles.settingsItem}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.settingsLabel}>Repeat last set</Text>
-                <Text style={styles.settingsHint}>Automatically repeat the last set when adding new sets</Text>
+                <Text style={styles.settingsLabel}>Copy last set on Add Set</Text>
               </View>
               <ThemedSwitch
                 value={repeatLastSet}
@@ -264,8 +271,7 @@ function WorkoutHeader({
             <View style={styles.settingsDivider} />
             <View style={styles.settingsItem}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.settingsLabel}>Prefill previous sets</Text>
-                <Text style={styles.settingsHint}>Pre-fill a new exercise's sets with your last session's reps and weight</Text>
+                <Text style={styles.settingsLabel}>Prefill from last session</Text>
               </View>
               <ThemedSwitch
                 value={prefillPreviousSets}
@@ -311,6 +317,17 @@ function WorkoutHeader({
   );
 }
 
+// The only part of the log that changes every second. Ticking here, not in WorkoutLog's
+// state, keeps the whole log (every set row, the muscle diagram) from re-rendering each second.
+function ElapsedClock({ getElapsed, style }: { getElapsed: () => number; style: object }) {
+  const [seconds, setSeconds] = useState(getElapsed);
+  useEffect(() => {
+    const id = setInterval(() => setSeconds(getElapsed()), 1000);
+    return () => clearInterval(id);
+  }, [getElapsed]);
+  return <Text style={style}>{fmtElapsed(seconds)}</Text>;
+}
+
 export default React.memo(WorkoutHeader);
 
 const createStyles = (colors: Colors) => StyleSheet.create({
@@ -323,6 +340,8 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     paddingVertical: spacing.sm,
     marginBottom: 2,
   },
+  titleInputError: { borderBottomWidth: 2, borderBottomColor: colors.danger },
+  nameError: { fontSize: typography.fontSize.sm, color: colors.danger, marginTop: spacing.xs, marginBottom: spacing.xs },
   notesInput: {
     fontSize: typography.fontSize.sm,
     color: colors.textSecondary,
@@ -407,11 +426,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     color: colors.textPrimary,
     fontWeight: '600',
     marginBottom: 2,
-  },
-  settingsHint: {
-    fontSize: typography.fontSize.xs,
-    color: colors.textSecondary,
-    lineHeight: 16,
   },
 
   summaryBar: {

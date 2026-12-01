@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Image,
-  ActivityIndicator, Dimensions, FlatList, RefreshControl,
+  Dimensions, FlatList, RefreshControl,
   NativeSyntheticEvent, NativeScrollEvent, Animated, Easing,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -16,6 +16,7 @@ import { apiFetch } from '../../utils/api';
 import { ProfileStackParamsList } from '../../navigation/types';
 import { GREEK_RANK_COLORS, GREEK_RANKS, rankTextColor } from '../../constants/greekRanks';
 import ProfileAvatarFrame, { frameOverflow } from '../../components/ProfileAvatarFrame';
+import { SkeletonPulse, Bone } from '../../components/Skeleton';
 import { GREEK_RANK_CACHED_KEY, PROFILE_FRAME_RANK_KEY } from '../../constants/storageKeys';
 import { appCache } from '../../utils/appCache';
 import { resolveMediaUrl } from '../../utils/api';
@@ -342,7 +343,19 @@ export default function GreekRankScreen({ navigation }: Props) {
       </View>
 
       {loading ? (
-        <View style={styles.center}><ActivityIndicator color={colors.accent} /></View>
+        <SkeletonPulse label="Loading your rank" style={styles.scroll}>
+          <View style={styles.heroSection}>
+            <View style={styles.heroAvatarWrap}>
+              <Bone width={HERO_AVATAR} height={HERO_AVATAR} radius={HERO_AVATAR / 2} />
+            </View>
+            <Bone width={160} height={36} />
+            <Bone width={220} height={16} style={styles.skeletonGap} />
+            <Bone width={150} height={36} radius={18} style={styles.skeletonGap} />
+          </View>
+          <View style={styles.skeletonCircles}>
+            {[0, 1, 2].map(i => <Bone key={i} width={CIRCLE_SIZE} height={CIRCLE_SIZE} radius={CIRCLE_SIZE / 2} />)}
+          </View>
+        </SkeletonPulse>
       ) : error && !rankData ? (
         <View style={styles.center}>
           <Ionicons name="cloud-offline-outline" size={48} color={colors.textSecondary} />
@@ -472,9 +485,6 @@ export default function GreekRankScreen({ navigation }: Props) {
           {performance && rankData && showTopRanks && (
             <View style={[styles.card, styles.cardInset]}>
               <Text style={styles.cardTitle}>Top ranks</Text>
-              <Text style={styles.gateHint}>
-                Effort earns the points. The top two ranks also need your best performance score.
-              </Text>
               <View style={styles.legRow}>
                 {SCORE_LINKS.map(leg => {
                   const value = performance[leg.key];
@@ -520,10 +530,10 @@ export default function GreekRankScreen({ navigation }: Props) {
                 <View style={styles.unlockCta}>
                   <Text style={styles.gateHint}>
                     {needsGender
-                      ? 'Both scores are measured against your age and gender, so add those to your profile to start scoring.'
+                      ? 'Add your age and gender to start scoring.'
                       : needsBodyweight
-                        ? 'Strength percentiles are bodyweight ratios, so log your bodyweight to score your lifts. A logged run scores on its own.'
-                        : 'Log a lift that counts toward your Strength Score, or a run, and a score will appear here.'}
+                        ? 'Log your bodyweight to score your lifts. Runs score on their own.'
+                        : 'Log a lift or a run to get a score.'}
                   </Text>
                   <View style={styles.unlockBtnRow}>
                     {needsGender && (
@@ -588,6 +598,8 @@ const createStyles = (colors: Colors) =>
       marginTop: HERO_BLEED, marginBottom: HERO_BLEED + spacing.xs,
     },
     heroAvatar: { width: HERO_AVATAR, height: HERO_AVATAR, borderRadius: HERO_AVATAR / 2 },
+    skeletonGap: { marginTop: spacing.xs },
+    skeletonCircles: { flexDirection: 'row', justifyContent: 'center', gap: CIRCLE_GAP, marginTop: spacing.lg },
     // 34pt drawn, inside the avatar's own much larger touch target
     pencilBadge: {
       position: 'absolute', width: PENCIL, height: PENCIL, borderRadius: PENCIL / 2,

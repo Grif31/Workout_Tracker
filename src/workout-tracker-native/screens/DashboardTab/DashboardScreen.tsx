@@ -965,9 +965,7 @@ export default function DashboardScreen({ navigation }: Props) {
               {allDoneThisWeek && (
                 <View style={styles.allDoneRow}>
                   <Ionicons name="checkmark-circle" size={18} color={colors.save} />
-                  <Text style={styles.allDoneText}>
-                    Nice Job, keep going or take some rest.
-                  </Text>
+                  <Text style={styles.allDoneText}>All days done this week</Text>
                 </View>
               )}
 
@@ -1016,7 +1014,7 @@ export default function DashboardScreen({ navigation }: Props) {
                           style={[styles.logDayBtn, done && styles.logDayBtnDone]}
                           onPress={() => logRoutineDay(day)}
                         >
-                          <Text style={[styles.logDayBtnText, done && { color: colors.textSecondary }]}>
+                          <Text style={[styles.logDayOutlineText, done && { color: colors.textSecondary }]}>
                             {done ? 'Again' : 'Log'}
                           </Text>
                         </TouchableOpacity>
@@ -1123,7 +1121,7 @@ export default function DashboardScreen({ navigation }: Props) {
                 <Ionicons name="barbell-outline" size={28} color={colors.textSecondary} />
                 <Text style={styles.emptyTitle}>No workouts yet</Text>
                 <Text style={styles.emptyBody}>
-                  Tap Log Workout to record your first session, or Track Activity for a run, walk or ride.
+                  Log a workout or track a run to start.
                 </Text>
               </View>
             );
@@ -1262,7 +1260,6 @@ export default function DashboardScreen({ navigation }: Props) {
                         <Ionicons name="reorder-three" size={22} color={colors.textSecondary} />
                         <View style={styles.arrangeRowText}>
                           <Text style={styles.arrangeRowTitle}>{card.title}</Text>
-                          <Text style={styles.arrangeRowDescription} numberOfLines={1}>{card.description}</Text>
                         </View>
                         {/* Only cards with a compact variant offer a width;
                             the rest would render badly in half a phone. */}
@@ -1315,7 +1312,7 @@ export default function DashboardScreen({ navigation }: Props) {
                   }}
                 />
                 <Text style={styles.arrangeHint}>
-                  Press and hold a card to drag it. Tap the eye to hide one. Log Workout and Track Activity always stay at the top.
+                  Hold to drag. Tap the eye to hide.
                 </Text>
               </View>
             );
@@ -1385,7 +1382,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   arrangeRowHidden: { opacity: 0.55 },
   arrangeRowText: { flex: 1 },
   arrangeRowTitle: { fontSize: typography.fontSize.md, fontWeight: '600', color: colors.textPrimary },
-  arrangeRowDescription: { fontSize: typography.fontSize.xs, color: colors.textSecondary },
   arrangeToggle: { height: '100%', justifyContent: 'center', paddingLeft: spacing.sm },
   sizeToggle: {
     flexDirection: 'row',
@@ -1593,15 +1589,14 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   dayLabel: { fontSize: typography.fontSize.md, color: colors.textPrimary, flexShrink: 1 },
   dayLabelDone: { color: colors.textSecondary },
   dayExCount: { fontSize: typography.fontSize.xs, color: colors.textSecondary, marginTop: 1 },
+  // Tinted, not solid: Up Next's Log is the card's one filled button
   logDayBtn: {
-    backgroundColor: colors.save, borderRadius: spacing.xs,
+    backgroundColor: colors.accentTint, borderRadius: spacing.xs,
     paddingHorizontal: spacing.md, paddingVertical: spacing.xs,
   },
-  logDayBtnDone: {
-    backgroundColor: 'transparent',
-    borderWidth: 1, borderColor: colors.border,
-  },
+  logDayBtnDone: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border },
   logDayBtnText: { color: colors.accentText, fontWeight: '600', fontSize: typography.fontSize.sm },
+  logDayOutlineText: { color: colors.save, fontWeight: '700', fontSize: typography.fontSize.sm },
 
   // Workout cards
   workoutCard: {

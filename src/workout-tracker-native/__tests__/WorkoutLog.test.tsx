@@ -45,6 +45,27 @@ describe('WorkoutLog', () => {
     expect(getByText(/finish|submit|save/i)).toBeTruthy();
   });
 
+  it('says under the name field, not in a pop-up, that a workout needs a name', () => {
+    const { Alert } = require('react-native');
+    const alert = jest.spyOn(Alert, 'alert');
+    const onSubmit = jest.fn();
+    const { getByText, queryByText, getByLabelText } = render(
+      <WorkoutLog
+        prefill={{ name: '', notes: '', exercises: [{ name: 'Bench Press', exercise_template_id: 7, sets: [{ reps: '5', weight: '100', set_type: 'N', done: true }] }] } as any}
+        onSubmit={onSubmit}
+        onCancel={jest.fn()}
+      />,
+    );
+    fireEvent.press(getByText(/finish|submit|save/i));
+    expect(getByText('Name this workout to save it.')).toBeTruthy();
+    expect(alert).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    fireEvent.changeText(getByLabelText('Workout name'), 'Push');
+    expect(queryByText('Name this workout to save it.')).toBeNull();
+    alert.mockRestore();
+  });
+
   it('shows a Cancel/Discard button', () => {
     const { getByText } = render(<WorkoutLog onSubmit={jest.fn()} onCancel={jest.fn()} />);
     expect(getByText(/cancel|discard/i)).toBeTruthy();

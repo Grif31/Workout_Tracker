@@ -1,16 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, type Colors } from '../../context/ThemeContext';
 import { spacing, radius } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 import AchievementBadge from './AchievementBadge';
-import BadgeBack from './BadgeBack';
+import BadgeBack, { backLines, fitBack } from './BadgeBack';
 import FlipBadge from './FlipBadge';
 import AchievementShareCard from '../share/AchievementShareCard';
 import { captureAndShare } from '../../utils/shareCapture';
-import { amountText, badgeDate, earnedLine, goalText, shareLine, type EarnedState } from '../../utils/achievements';
-import { badgeAccessibilityLabel } from '../../constants/achievements';
+import { amountText, badgeDate, earnedLine, goalText, shareLine, type EarnedState, type LadderBadge, type Track } from '../../utils/achievements';
+import { UNFOUND_HIDDEN, badgeAccessibilityLabel, badgeLook } from '../../constants/achievements';
+import type { BadgeArtKey } from '../../constants/badgeArt';
 import type { DistanceUnit } from '../../utils/units';
 
 /** What a tap on any badge opens with */
@@ -23,6 +25,8 @@ export interface BadgeDetail {
   /** The ladder's lifetime value, for "137 so far" on a locked rung */
   value?: number;
   state?: EarnedState;
+  /** The badge's ladder, for the strip that steps through it */
+  track?: Track;
 }
 
 interface Props {
@@ -36,29 +40,48 @@ interface Props {
 const MAX_BADGE = 300;
 /** The fade-in, then a moment on the front */
 const FLIP_DELAY_MS = 600;
+const STRIP_BADGE = 48;
+const STRIP_ITEM = STRIP_BADGE + spacing.sm;
+/** A press this soon after a drag is the drag's own lift, not a tap */
+const DRAG_PRESS_MS = 250;
 
 /**
  * The badge lifted onto a card over the backdrop, then turned over to its
- * engraved back. Tapping it turns it again; Close puts it away. Never a
- * slide-up sheet (TODO §27).
+ * engraved back. Tapping it turns it again, dragging spins it, the strip steps
+ * through its ladder; Close puts it away. Never a slide-up sheet (TODO §27).
  */
-export default function BadgeDetailModal({ detail, weightUnit, distanceUnit, onClose, onViewWorkout }: Props) {
+export default function BadgeDetailModal({ detail: opened, weightUnit, distanceUnit, onClose, onViewWorkout }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { width } = useWindowDimensions();
   const size = Math.min(MAX_BADGE, width - spacing.md * 2 - spacing.lg * 2);
   const [flipped, setFlipped] = useState(false);
   const shareRef = useRef<View>(null);
+  const flipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopFlipTimer = () => { if (flipTimer.current) clearTimeout(flipTimer.current); };
+  const lastDrag = useRef(0);
+  // The badge stepped to from the strip, in place of the one opened
+  const [stepped, setStepped] = useState<LadderBadge | null>(null);
+  const detail: BadgeDetail | null = opened && stepped
+    ? { ...opened, key: stepped.key, title: stepped.title, threshold: stepped.threshold, value: opened.track?.value, state: stepped }
+    : opened;
 
   // Lifted face up, then turned over once it's been seen: the modal's fade
   // takes about 300 ms, and turning sooner hid the front entirely
   useEffect(() => {
     // Reset on close, not on open: this component outlives the modal, and a
     // reset on open let the next badge render back side up for a frame first
-    if (!detail) { setFlipped(false); return; }
-    const t = setTimeout(() => setFlipped(true), FLIP_DELAY_MS);
-    return () => clearTimeout(t);
-  }, [detail]);
+    if (!opened) { setFlipped(false); setStepped(null); return; }
+    flipTimer.current = setTimeout(() => setFlipped(true), FLIP_DELAY_MS);
+    return stopFlipTimer;
+  }, [opened]);
+
+  // Face up, and left there: someone stepping through is comparing the faces
+  const step = (badge: LadderBadge) => {
+    stopFlipTimer();
+    setFlipped(false);
+    setStepped(badge);
+  };
 
   if (!detail) return null;
 
@@ -97,6 +120,12 @@ export default function BadgeDetailModal({ detail, weightUnit, distanceUnit, onC
 
   const workoutId = detail.state?.workout_id;
   const canShare = earned && !!detail.key;
+  const look = detail.key
+    ? badgeLook(detail.key, { threshold: detail.threshold, weightUnit, locked: !earned })
+    : { art: UNFOUND_HIDDEN as BadgeArtKey, metal: 'locked' as const };
+  const backShape = fitBack(look.art, backLines({ badgeKey: detail.key, title: detail.title, earned: earnedBack, progress }))?.shape ?? look.art;
+  const strip = opened?.track && opened.track.badges.length > 1 ? opened.track.badges : null;
+  const openedAt = strip ? strip.findIndex(b => b.key === opened!.key) : 0;
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
@@ -114,17 +143,29 @@ export default function BadgeDetailModal({ detail, weightUnit, distanceUnit, onC
           />
         </View>
       )}
+      {/* A Modal is its own root on Android, outside the app's gesture root */}
+      <GestureHandlerRootView style={styles.root}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button">
         <Pressable style={styles.card} onPress={() => {}} accessibilityViewIsModal>
           <Pressable
-            onPress={() => setFlipped(f => !f)}
+            onPress={() => {
+              if (Date.now() - lastDrag.current < DRAG_PRESS_MS) return;
+              stopFlipTimer();
+              setFlipped(f => !f);
+            }}
             accessibilityRole="button"
             accessibilityLabel={flipped ? backLabel : label}
             accessibilityHint={flipped ? 'Turns the badge back over' : 'Turns the badge over'}
           >
             <FlipBadge
+              key={detail.key}
               size={size}
               flipped={flipped}
+              frontShape={look.art}
+              backShape={backShape}
+              metal={look.metal}
+              onDragStart={() => { lastDrag.current = Date.now(); stopFlipTimer(); }}
+              onDragEnd={isBack => { lastDrag.current = Date.now(); setFlipped(isBack); }}
               front={
                 <AchievementBadge
                   badgeKey={detail.key} size={size} threshold={detail.threshold}
@@ -143,6 +184,27 @@ export default function BadgeDetailModal({ detail, weightUnit, distanceUnit, onC
             <Ionicons name="sync-outline" size={14} color={colors.textSecondary} />
             <Text style={styles.hintText}>{flipped ? 'Tap to flip back' : 'Tap to flip'}</Text>
           </View>
+          {strip && (
+            <ScrollView
+              horizontal showsHorizontalScrollIndicator={false} style={styles.strip}
+              contentContainerStyle={styles.stripContent}
+              contentOffset={{ x: Math.max(0, (openedAt - 1.5) * STRIP_ITEM), y: 0 }}
+            >
+              {strip.map(b => {
+                const selected = b.key === detail.key;
+                return (
+                  <TouchableOpacity
+                    key={b.key} onPress={() => step(b)} disabled={selected}
+                    style={[styles.stripItem, selected && { borderColor: colors.accent }]}
+                    accessibilityRole="button" accessibilityState={{ selected }}
+                    accessibilityLabel={`Show ${b.title}, ${b.earned ? 'earned' : 'locked'}`}
+                  >
+                    <AchievementBadge badgeKey={b.key} threshold={b.threshold} weightUnit={weightUnit} size={STRIP_BADGE} locked={!b.earned} />
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
           {earned && (
             <View style={styles.row}>
               {!!workoutId && onViewWorkout && (
@@ -170,11 +232,13 @@ export default function BadgeDetailModal({ detail, weightUnit, distanceUnit, onC
           </TouchableOpacity>
         </Pressable>
       </Pressable>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
 
 const createStyles = (colors: Colors) => StyleSheet.create({
+  root: { flex: 1 },
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.6)',
@@ -194,6 +258,9 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   },
   hint: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   hintText: { fontSize: typography.fontSize.xs + 2, color: colors.textSecondary },
+  strip: { alignSelf: 'stretch', flexGrow: 0 },
+  stripContent: { flexGrow: 1, justifyContent: 'center' },
+  stripItem: { width: STRIP_ITEM, height: STRIP_ITEM, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, borderWidth: 1.5, borderColor: 'transparent' },
   row: { flexDirection: 'row', alignSelf: 'stretch', gap: spacing.sm + 2 },
   button: {
     flex: 1,

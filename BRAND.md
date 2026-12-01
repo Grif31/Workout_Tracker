@@ -644,5 +644,5 @@ Photos added later are shot in-house, of real lifters in real gyms.
 | iOS bundle ID | `com.aretefitness.app` |
 | Android package | `com.aretefitness.app` |
 | Deep link scheme | `aretefitness://` |
-| App Store | [apps.apple.com/app/id6744030558](https://apps.apple.com/app/id6744030558) |
+| App Store | [apps.apple.com/app/id6771064342](https://apps.apple.com/app/id6771064342) |
 | Expo project ID | `356b88e9-4302-43fc-b50a-6d83030b8fa6` |

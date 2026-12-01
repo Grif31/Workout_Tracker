@@ -108,4 +108,14 @@ describe('targetFor', () => {
     expect(targetFor({ exercise_type: 'cardio', previousSets: [hold(30)] }, 'lbs')).toBeNull();
     expect(targetFor({ previousSets: [set(5, 100), set(5, 100)] }, 'kg')!.target).toBe('5 x 102.5');
   });
+
+  it("adds the jump for the exercise's equipment", () => {
+    const steps = { barbell: 2.5, dumbbell: 5, machine: 15 };
+    const target = (equipment?: string) =>
+      targetFor({ equipment, previousSets: [set(8, 100), set(8, 100)] }, 'lbs', steps)!.target;
+    expect(target('Barbell')).toBe('8 x 102.5');
+    expect(target('Dumbbell')).toBe('8 x 105');
+    expect(target('Cable')).toBe('8 x 115');
+    expect(target(undefined)).toBe('8 x 105');
+  });
 });

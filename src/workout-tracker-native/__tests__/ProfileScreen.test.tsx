@@ -351,7 +351,7 @@ describe('ProfileScreen', () => {
       add('Deadlift');
       expect(await findByTestId('pr-cards-sm')).toBeTruthy();
 
-      expect(getByText('3 of 3 chosen.', { exact: false })).toBeTruthy();
+      expect(getByText('3 of 3 chosen', { exact: false })).toBeTruthy();
       expect(queryByText('Add a PR')).toBeNull();
       await waitFor(() => expect(puts[puts.length - 1]).toEqual([serverPin(1), serverPin(2), serverPin(3)]));
     });
@@ -363,8 +363,8 @@ describe('ProfileScreen', () => {
         [pr(10, 'Bent Over Row', 195, { exercise_template_id: 9 }), reps(11, 10, 135), reps(12, 9, 195), reps(13, 10, 185)],
         { saved: true, pins: [] },
       );
-      const { findByText, getByText, getByLabelText, getAllByText, queryByText } = renderScreen();
-      fireEvent.press(await findByText('Choose up to 3 PRs to show here'));
+      const { findByLabelText, getByText, getByLabelText, getAllByText, queryByText } = renderScreen();
+      fireEvent.press(await findByLabelText('Edit displayed PRs'));
       fireEvent.press(getByText('Add a PR'));
       fireEvent.press(getByText('Bent Over Row'));
 
@@ -403,7 +403,7 @@ describe('ProfileScreen', () => {
       const { findByTestId, getByLabelText, getByText } = renderScreen();
       expect(await findByTestId('pr-cards-lg')).toBeTruthy();
       fireEvent.press(getByLabelText('Edit displayed PRs'));
-      expect(getByText('1 of 3 chosen.', { exact: false })).toBeTruthy();
+      expect(getByText('1 of 3 chosen', { exact: false })).toBeTruthy();
     });
 
     it('opens the tapped PR in its progression', async () => {
@@ -440,10 +440,14 @@ describe('ProfileScreen', () => {
       expect(getAllByText(/^\+/)).toHaveLength(1);
     });
 
-    it('offers to choose PRs when none are displayed', async () => {
+    it('shrinks to a card beside Measurements when none are displayed', async () => {
       routeFetch(threePrs, { saved: true, pins: [] });
-      const { findByText } = renderScreen();
-      fireEvent.press(await findByText('Choose up to 3 PRs to show here'));
+      const { findByText, findByLabelText, getByLabelText, queryByTestId } = renderScreen();
+      expect(await findByText('See all 3')).toBeTruthy();
+      expect(queryByTestId(/^pr-cards-/)).toBeNull();
+      fireEvent.press(getByLabelText('Personal Records, see all'));
+      expect(nav.navigate).toHaveBeenCalledWith('PRDashboard');
+      fireEvent.press(await findByLabelText('Edit displayed PRs'));
       expect(await findByText('Displayed PRs')).toBeTruthy();
     });
   });

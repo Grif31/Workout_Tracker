@@ -10,6 +10,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createMockNavigation, createMockRoute, mockUser } from './testUtils';
 import StrengthScoreScreen from '../screens/ProgressTab/StrengthScoreScreen';
 import { appCache } from '../utils/appCache';
+import { SWEEP_DELAY_MS } from '../components/ScoreSkeleton';
 
 jest.mock('theme/typography', () => ({ typography: { fontSize: { xs: 11, sm: 14, md: 16, lg: 20, xl: 22, xxl: 28 } } }));
 jest.mock('theme/spacing', () => ({ spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 }, radius: { sm: 8, md: 12, lg: 16, full: 9999 } }));
@@ -45,10 +46,12 @@ function mockResponse(body: any, status = 200) {
     Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body) }));
 }
 
-async function renderScreen() {
+// By default runs the score's sweep to the end, after which the breakdown mounts
+async function renderScreen({ sweep = true }: { sweep?: boolean } = {}) {
   const nav = createMockNavigation();
   const utils = render(<StrengthScoreScreen navigation={nav as any} route={route as any} />);
   await act(async () => {});
+  if (sweep) await act(async () => { jest.advanceTimersByTime(SWEEP_DELAY_MS + 1100); });
   return { ...utils, nav };
 }
 
@@ -123,8 +126,22 @@ describe('StrengthScoreScreen', () => {
     it('shows the cached score at once when there is one', async () => {
       appCache.set('strength_score', scorePayload());
       (global.fetch as jest.Mock) = jest.fn(() => new Promise(() => {}));
-      const { getByText } = await renderScreen();
+      const { getByText, getAllByText, queryByText, getByLabelText, queryByLabelText } = await renderScreen({ sweep: false });
+      expect(getAllByText(/Stronger than/).length).toBeGreaterThan(0);
+      // The breakdown waits for the sweep to end, so mounting it can't freeze the count-up;
+      // skeleton rows hold its place meanwhile
+      expect(queryByText('Bench Press')).toBeNull();
+      expect(getByLabelText('Loading your muscle group ranks')).toBeTruthy();
+      await act(async () => { jest.advanceTimersByTime(SWEEP_DELAY_MS + 1100); });
       expect(getByText('Bench Press')).toBeTruthy();
+      expect(queryByLabelText('Loading your muscle group ranks')).toBeNull();
+    });
+
+    it('lays out a skeleton of the score, not a lone spinner, on a first open with nothing cached', async () => {
+      (global.fetch as jest.Mock) = jest.fn(() => new Promise(() => {}));
+      const { getByTestId, getByLabelText } = await renderScreen();
+      expect(getByTestId('skeleton')).toBeTruthy();
+      expect(getByLabelText('Loading your Strength Score')).toBeTruthy();
     });
 
     it('shows the profile gate, not the empty state, when the strength leg was skipped', async () => {

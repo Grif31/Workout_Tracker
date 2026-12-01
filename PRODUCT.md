@@ -50,7 +50,7 @@ Fast, reliable logging is the baseline every screen must respect, not the differ
 
 ## Evidence on Hand
 
-- Live App Store listing (id6744030558) and real app screenshots in `src/brand/shots/` used on the homepage.
+- Live App Store listing (id6771064342) and real app screenshots in `src/brand/shots/` used on the homepage.
 - A seeded demo account on production (12 weeks of training) for realistic screenshots and App Review.
 - No testimonials, reviews, user counts, press or benchmark claims exist yet. Do not invent any.
 

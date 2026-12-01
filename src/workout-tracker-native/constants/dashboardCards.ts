@@ -21,15 +21,14 @@ export type CardSize = 'full' | 'half';
 export const DASHBOARD_CARDS: {
   id: DashboardCardId;
   title: string;
-  description: string;
   sizes: CardSize[];
 }[] = [
-  { id: 'activeRoutine', title: 'Active Routine', description: 'Your routine and the day to train next', sizes: ['full', 'half'] },
-  { id: 'weeklyGoal', title: 'Weekly Goal', description: 'Workouts done against your weekly target', sizes: ['half', 'full'] },
-  { id: 'greekRank', title: 'Greek Rank', description: 'Your rank and progress to the next', sizes: ['half', 'full'] },
-  { id: 'weekCardio', title: 'Cardio This Week', description: 'Distance and time logged since Monday', sizes: ['full', 'half'] },
-  { id: 'weekCalendar', title: 'Week Calendar', description: 'This week, with the days you trained', sizes: ['full'] },
-  { id: 'workouts', title: 'Recent Workouts', description: 'Your latest workouts, or the day you tap', sizes: ['full'] },
+  { id: 'activeRoutine', title: 'Active Routine', sizes: ['full', 'half'] },
+  { id: 'weeklyGoal', title: 'Weekly Goal', sizes: ['half', 'full'] },
+  { id: 'greekRank', title: 'Greek Rank', sizes: ['half', 'full'] },
+  { id: 'weekCardio', title: 'Cardio This Week', sizes: ['full', 'half'] },
+  { id: 'weekCalendar', title: 'Week Calendar', sizes: ['full'] },
+  { id: 'workouts', title: 'Recent Workouts', sizes: ['full'] },
 ];
 
 export const DEFAULT_DASHBOARD_ORDER: DashboardCardId[] = DASHBOARD_CARDS.map(c => c.id);

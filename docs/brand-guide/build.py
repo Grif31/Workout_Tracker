@@ -567,7 +567,7 @@ HTML = f"""<!DOCTYPE html>
     <tr><td class="k" style="width:1.3in">Web</td><td class="mono">aretefitnessapp.com</td></tr>
     <tr><td class="k">Support</td><td class="mono">support@aretefitnessapp.com</td></tr>
     <tr><td class="k">Instagram</td><td class="mono">@aretefitnessapp</td></tr>
-    <tr><td class="k">App Store</td><td class="mono">apps.apple.com/app/id6744030558</td></tr>
+    <tr><td class="k">App Store</td><td class="mono">apps.apple.com/app/id6771064342</td></tr>
   </table>
 
 

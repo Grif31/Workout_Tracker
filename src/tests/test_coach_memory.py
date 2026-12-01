@@ -735,3 +735,83 @@ class TestBlankText:
     def test_an_insight_with_blank_text_is_dropped(self, field, value):
         from routes.ai_routes import _verify_insights
         assert _verify_insights([{**_insight('Blank'), field: value}], {}) == []
+
+
+# ---------------------------------------------------------------------------
+# Votes: a hard rule under the prompt's nudge, and votes in the weekly review
+# ---------------------------------------------------------------------------
+
+def _vote(insight_type, helpful, title='t'):
+    return {'type': insight_type, 'title': title, 'helpful': helpful, 'reason': None}
+
+
+class TestDislikedTypesGoLast:
+
+    def _order(self, insights, feedback):
+        from routes.ai_routes import _verify_insights
+        return [i['type'] for i in _verify_insights(insights, {'insight_feedback': feedback})]
+
+    def _high(self, insight_type):
+        return {**_insight(insight_type.title(), insight_type), 'priority': 'high'}
+
+    def test_three_down_votes_and_no_up_vote_puts_a_type_last(self):
+        feedback = [_vote('routine', False)] * 3
+        assert self._order([self._high('routine'), _insight('Tip')], feedback) == ['suggestion', 'routine']
+
+    def test_two_down_votes_is_not_enough(self):
+        feedback = [_vote('routine', False)] * 2
+        assert self._order([self._high('routine'), _insight('Tip')], feedback) == ['routine', 'suggestion']
+
+    def test_one_up_vote_saves_the_type(self):
+        feedback = [_vote('routine', False)] * 4 + [_vote('routine', True)]
+        assert self._order([self._high('routine'), _insight('Tip')], feedback) == ['routine', 'suggestion']
+
+    @pytest.mark.parametrize('warning', ['deload', 'rest'])
+    def test_warnings_are_never_demoted(self, warning):
+        feedback = [_vote(warning, False)] * 5
+        assert self._order([self._high(warning), _insight('Tip')], feedback) == [warning, 'suggestion']
+
+    def test_a_demoted_type_is_the_one_the_cap_drops(self):
+        types = ['routine', 'frequency', 'achievement', 'suggestion', 'deload', 'rest']
+        feedback = [_vote('routine', False)] * 3
+        kept = self._order([self._high(t) for t in types], feedback)
+        assert len(kept) == 5 and 'routine' not in kept
+
+    def test_votes_with_no_type_count_for_nothing(self):
+        feedback = [_vote(None, False)] * 3
+        assert self._order([self._high('routine'), _insight('Tip')], feedback) == ['routine', 'suggestion']
+
+    def test_the_route_applies_it_from_stored_votes(self, client, auth_token, registered_user):
+        uid = registered_user['user']['id']
+        db.session.add_all([InsightFeedback(user_id=uid, insight_type='routine', title=f'R{n}', body='.',
+                                            helpful=False) for n in range(3)])
+        db.session.commit()
+        res, _ = _refresh(client, auth_token, [self._high('routine'), _insight('Tip')])
+        assert [i['type'] for i in res.get_json()['insights']] == ['suggestion', 'routine']
+
+
+class TestVotesInTheWeeklyReview:
+
+    REVIEW = {k: {'title': 'T', 'body': 'B', 'evidence': None} for k in ('went_well', 'lagged', 'next_change')}
+
+    def test_the_review_prompt_lists_votes_with_its_own_instruction(self):
+        from routes.ai_routes import _build_insights_prompt
+        prompt = _build_insights_prompt({'insight_feedback': [_vote('routine', False, 'Try PPL')]}, review=True)
+        assert 'Not helpful: [routine] Try PPL' in prompt
+        assert "Don't make next_change a suggestion they marked not helpful" in prompt
+        assert 'Write more insights like' not in prompt
+
+    def test_the_insights_prompt_keeps_its_instruction(self):
+        from routes.ai_routes import _build_insights_prompt
+        prompt = _build_insights_prompt({'insight_feedback': [_vote('routine', True, 'Try PPL')]})
+        assert 'Helpful: [routine] Try PPL' in prompt and 'Write more insights like' in prompt
+        assert 'next_change' not in prompt
+
+    def test_the_route_sends_stored_votes(self, client, auth_token, registered_user):
+        uid = registered_user['user']['id']
+        db.session.add(InsightFeedback(user_id=uid, insight_type='frequency', title='Add Rows', body='.',
+                                       helpful=False, reason='vague'))
+        db.session.commit()
+        res, prompt = _call(client, auth_token, '/api/ai/weekly-review', {}, self.REVIEW)
+        assert res.status_code == 200
+        assert 'Not helpful (' in prompt and '[frequency] Add Rows' in prompt

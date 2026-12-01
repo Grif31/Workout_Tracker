@@ -41,6 +41,7 @@ export type Colors = {
   accentText: string; // text on an accent-colored background
   accentDark: string; // accent for surfaces that stay dark in both themes (share cards)
   save: string;       // alias for accent (backwards compat)
+  accentTint: string; // pale accent fill for a secondary button with accent text; mixed per theme to keep that text at 4.5:1
   danger: string;
   dangerText: string; // text on a danger-colored background; accentText follows the accent, and some presets' fail on red
   warmup: string;     // warm-up set indicator
@@ -88,7 +89,15 @@ export const DARK_BASE = {
   info:          '#0A84FF',
 };
 
-function buildColors(mode: 'light' | 'dark', preset: AccentPreset): Colors {
+// An opaque blend of two #RRGGBB colors, `amount` of the way from `base` to `over`
+function mixHex(base: string, over: string, amount: number): string {
+  const ch = (hex: string, i: number) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16);
+  return '#' + [0, 1, 2]
+    .map(i => Math.round(ch(base, i) * (1 - amount) + ch(over, i) * amount).toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export function buildColors(mode: 'light' | 'dark', preset: AccentPreset): Colors {
   const base = mode === 'light' ? LIGHT_BASE : DARK_BASE;
   const accent = mode === 'light' ? preset.light : preset.value;
   return {
@@ -97,6 +106,10 @@ function buildColors(mode: 'light' | 'dark', preset: AccentPreset): Colors {
     accentText: mode === 'light' ? preset.lightText : preset.text,
     accentDark: preset.value,
     save:       accent,
+    // The most tint every preset's accent text survives at 4.5:1: 6% over the white card
+    // in light (worst 4.62, Blue), 10% over the darker background in dark (worst 4.55, Blue),
+    // which also keeps the fill from washing the text out against the card
+    accentTint: mode === 'light' ? mixHex(base.surface, accent, 0.06) : mixHex(base.background, accent, 0.10),
   };
 }
 

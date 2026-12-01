@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
+  type TextInput,
   TouchableOpacity,
   StyleSheet,
   StatusBar,
@@ -20,16 +20,40 @@ import { useSocialAuth } from '../../hooks/useSocialAuth';
 import { AUTH } from '../../theme/authColors';
 import { apiFetch } from '../../utils/api';
 import { openExternalLink } from '../../utils/links';
-import { spacing, radius } from '../../theme/spacing';
+import AuthField from '../../components/AuthField';
+import { spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 
 type Props = NativeStackScreenProps<AuthStackParamsList, 'Signup'>;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// The server's validation errors read "field: message"; show the message only
-const serverMessage = (msg: unknown) =>
-  typeof msg === 'string' ? msg.replace(/^\w+: /, '') : null;
+type Field = 'username' | 'email' | 'password' | 'confirm';
+type FieldErrors = Partial<Record<Field, string>>;
+
+// The server's validation errors read "field: message": the message goes under that field
+function serverError(msg: unknown): { field?: Field; message: string } | null {
+  if (typeof msg !== 'string') return null;
+  const m = msg.match(/^(\w+): (.*)$/);
+  if (!m) return { message: msg };
+  const field = (['username', 'email', 'password'] as const).find(f => f === m[1]);
+  return { field, message: m[2] };
+}
+
+// Every field at once, so a user fixes them in one pass rather than one per tap
+function validate(username: string, email: string, password: string, confirm: string): FieldErrors {
+  const e: FieldErrors = {};
+  const name = username.trim();
+  if (!name) e.username = 'Enter a username.';
+  else if (name.length < 2 || name.length > 50) e.username = 'Usernames need 2 to 50 characters.';
+  if (!email.trim()) e.email = 'Enter your email address.';
+  else if (!EMAIL_RE.test(email.trim())) e.email = 'Enter a valid email address, like name@example.com.';
+  if (!password) e.password = 'Enter a password.';
+  else if (password.length < 6) e.password = 'Password must be at least 6 characters.';
+  if (!confirm) e.confirm = 'Enter your password again.';
+  else if (password && confirm !== password) e.confirm = 'Passwords do not match.';
+  return e;
+}
 
 export default function SignupScreen({ navigation }: Props) {
   const { login } = useAuth();
@@ -39,36 +63,25 @@ export default function SignupScreen({ navigation }: Props) {
   const [email, setEmail]                 = useState('');
   const [password, setPassword]           = useState('');
   const [confirmPassword, setConfirm]     = useState('');
-  const [showPw, setShowPw]               = useState(false);
-  const [showConfirm, setShowConfirm]     = useState(false);
+  const [errors, setErrors]               = useState<FieldErrors>({});
+  // Only for failures that belong to no one field (the network, an unexpected server reply)
   const [error, setError]                 = useState('');
   const [loading, setLoading]             = useState(false);
   const emailRef    = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
   const confirmRef  = useRef<TextInput>(null);
 
+  // Editing a field clears its own error, not the others'
+  const edit = (field: Field, set: (v: string) => void) => (v: string) => {
+    set(v);
+    if (errors[field]) setErrors(prev => ({ ...prev, [field]: undefined }));
+  };
+
   const handleSignup = async () => {
     setError('');
-    if (!username.trim() || !email.trim() || !password || !confirmPassword) {
-      setError('Please fill in all fields.');
-      return;
-    }
-    if (username.trim().length < 2 || username.trim().length > 50) {
-      setError('Usernames need 2 to 50 characters.');
-      return;
-    }
-    if (!EMAIL_RE.test(email.trim())) {
-      setError('Enter a valid email address, like name@example.com.');
-      return;
-    }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError('Passwords do not match.');
-      return;
-    }
+    const found = validate(username, email, password, confirmPassword);
+    setErrors(found);
+    if (Object.keys(found).length) return;
     setLoading(true);
     try {
       const res = await apiFetch('/api/signup', {
@@ -80,7 +93,9 @@ export default function SignupScreen({ navigation }: Props) {
       if (res.ok) {
         await login(data.user ?? data, data.token ?? data.access_token, data.refresh_token);
       } else {
-        setError(serverMessage(data.message) || 'Could not create account.');
+        const err = serverError(data.message);
+        if (err?.field) setErrors({ [err.field]: err.message });
+        else setError(err?.message || 'Could not create account.');
       }
     } catch {
       setError('Something went wrong. Please try again.');
@@ -109,108 +124,72 @@ export default function SignupScreen({ navigation }: Props) {
 
           {/* Header */}
           <Text style={styles.title}>Create Account</Text>
-          <Text style={styles.subtitle}>Start your fitness journey today</Text>
 
-          {/* Inline error */}
-          {!!error && <Text style={styles.errorText}>{error}</Text>}
+          <AuthField
+            label="Username"
+            icon="at-outline"
+            help="2 to 50 characters"
+            error={errors.username}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="username-new"
+            textContentType="username"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => emailRef.current?.focus()}
+            value={username}
+            onChangeText={edit('username', setUsername)}
+          />
 
-          {/* Username */}
-          <View style={styles.inputWrapper}>
-            <Ionicons name="at-outline" size={18} color={AUTH.subtext} style={styles.inputIcon} />
-            <TextInput
-              style={styles.input}
-              placeholder="Username"
-              placeholderTextColor={AUTH.placeholder}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="username-new"
-              textContentType="username"
-              keyboardAppearance="dark"
-              returnKeyType="next"
-              submitBehavior="submit"
-              onSubmitEditing={() => emailRef.current?.focus()}
-              value={username}
-              onChangeText={setUsername}
-            />
-          </View>
+          <AuthField
+            ref={emailRef}
+            label="Email"
+            icon="mail-outline"
+            placeholder="name@example.com"
+            error={errors.email}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            autoComplete="email"
+            textContentType="emailAddress"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => passwordRef.current?.focus()}
+            value={email}
+            onChangeText={edit('email', setEmail)}
+          />
 
-          {/* Email */}
-          <View style={styles.inputWrapper}>
-            <Ionicons name="mail-outline" size={18} color={AUTH.subtext} style={styles.inputIcon} />
-            <TextInput
-              style={styles.input}
-              ref={emailRef}
-              placeholder="e.g. john@example.com"
-              placeholderTextColor={AUTH.placeholder}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              autoComplete="email"
-              textContentType="emailAddress"
-              keyboardAppearance="dark"
-              returnKeyType="next"
-              submitBehavior="submit"
-              onSubmitEditing={() => passwordRef.current?.focus()}
-              value={email}
-              onChangeText={setEmail}
-            />
-          </View>
+          <AuthField
+            ref={passwordRef}
+            label="Password"
+            icon="lock-closed-outline"
+            secret
+            help="At least 6 characters"
+            error={errors.password}
+            autoComplete="new-password"
+            textContentType="newPassword"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => confirmRef.current?.focus()}
+            value={password}
+            onChangeText={edit('password', setPassword)}
+          />
 
-          {/* Password */}
-          <View style={styles.inputWrapper}>
-            <Ionicons name="lock-closed-outline" size={18} color={AUTH.subtext} style={styles.inputIcon} />
-            <TextInput
-              ref={passwordRef}
-              style={[styles.input, { flex: 1 }]}
-              placeholder="Min. 6 characters"
-              placeholderTextColor={AUTH.placeholder}
-              secureTextEntry={!showPw}
-              autoComplete="new-password"
-              textContentType="newPassword"
-              keyboardAppearance="dark"
-              returnKeyType="next"
-              submitBehavior="submit"
-              onSubmitEditing={() => confirmRef.current?.focus()}
-              value={password}
-              onChangeText={setPassword}
-            />
-            <TouchableOpacity
-              onPress={() => setShowPw(p => !p)}
-              style={styles.eyeBtn}
-              accessibilityLabel={showPw ? 'Hide password' : 'Show password'}
-            >
-              <Ionicons name={showPw ? 'eye-off-outline' : 'eye-outline'} size={20} color={AUTH.subtext} />
-            </TouchableOpacity>
-          </View>
-          {password.length > 0 && password.length < 6 && (
-            <Text style={styles.hintText}>At least 6 characters required</Text>
-          )}
+          <AuthField
+            ref={confirmRef}
+            label="Confirm password"
+            icon="lock-closed-outline"
+            secret
+            error={errors.confirm}
+            autoComplete="new-password"
+            textContentType="newPassword"
+            returnKeyType="go"
+            onSubmitEditing={handleSignup}
+            value={confirmPassword}
+            onChangeText={edit('confirm', setConfirm)}
+          />
 
-          {/* Confirm password */}
-          <View style={styles.inputWrapper}>
-            <Ionicons name="lock-closed-outline" size={18} color={AUTH.subtext} style={styles.inputIcon} />
-            <TextInput
-              style={[styles.input, { flex: 1 }]}
-              ref={confirmRef}
-              placeholder="Confirm password"
-              placeholderTextColor={AUTH.placeholder}
-              secureTextEntry={!showConfirm}
-              autoComplete="new-password"
-              textContentType="newPassword"
-              keyboardAppearance="dark"
-              returnKeyType="go"
-              onSubmitEditing={handleSignup}
-              value={confirmPassword}
-              onChangeText={setConfirm}
-            />
-            <TouchableOpacity
-              onPress={() => setShowConfirm(p => !p)}
-              style={styles.eyeBtn}
-              accessibilityLabel={showConfirm ? 'Hide password' : 'Show password'}
-            >
-              <Ionicons name={showConfirm ? 'eye-off-outline' : 'eye-outline'} size={20} color={AUTH.subtext} />
-            </TouchableOpacity>
-          </View>
+          {!!error && <Text style={styles.errorText} accessibilityLiveRegion="polite">{error}</Text>}
 
           {/* Create account button */}
           <TouchableOpacity
@@ -261,41 +240,14 @@ const styles = StyleSheet.create({
 
   backBtn: { marginBottom: 28, alignSelf: 'flex-start', padding: spacing.xs },
 
-  title:    { fontSize: 30, fontWeight: '700', color: AUTH.text, marginBottom: 6 },
-  subtitle: { fontSize: 15, color: AUTH.subtext, marginBottom: spacing.xl },
+  title:    { fontSize: 30, fontWeight: '700', color: AUTH.text, marginBottom: spacing.lg },
 
   errorText: {
     color: AUTH.danger,
     fontSize: typography.fontSize.sm,
-    marginBottom: spacing.md,
+    marginBottom: spacing.sm,
     textAlign: 'center',
   },
-  hintText: {
-    color: AUTH.danger,
-    fontSize: 12,
-    marginTop: -spacing.sm,
-    marginBottom: 10,
-    marginLeft: spacing.xs,
-  },
-
-  inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: AUTH.inputBg,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: AUTH.border,
-    marginBottom: 14,
-    paddingHorizontal: 14,
-    height: 54,
-  },
-  inputIcon: { marginRight: 10 },
-  input: {
-    flex: 1,
-    color: AUTH.text,
-    fontSize: 15,
-  },
-  eyeBtn: { padding: spacing.xs },
 
   primaryBtn: {
     backgroundColor: AUTH.accent,

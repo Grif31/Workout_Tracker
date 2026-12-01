@@ -385,6 +385,14 @@ class AiSaveSchema(_Base):
     starter      = fields.Bool(load_default=False)
     superset_groups = fields.Raw(load_default=None)
 
+class WeightStepsSchema(_Base):
+    # The smallest jump per equipment group, set on the phone in Workout Settings
+    unit     = fields.Str(required=True, validate=validate.OneOf(('kg', 'lbs')))
+    barbell  = fields.Float(required=True, allow_nan=False, validate=validate.Range(min=0.25, max=50))
+    dumbbell = fields.Float(required=True, allow_nan=False, validate=validate.Range(min=0.25, max=50))
+    machine  = fields.Float(required=True, allow_nan=False, validate=validate.Range(min=0.25, max=50))
+
+
 class AiInsightsSchema(_Base):
     # Left out, each falls back to the stored coach profile; an empty avoid
     # list is an answer ("no injuries"), which is why its default is None
@@ -393,6 +401,7 @@ class AiInsightsSchema(_Base):
     avoid      = _AvoidField(load_default=None)
     # The profile's "Notes to Coach"; an empty string is an answer (no notes)
     notes      = fields.Str(load_default=None, allow_none=True, validate=validate.Length(max=AI_NOTES_MAX_LEN))
+    weight_steps = fields.Nested(WeightStepsSchema, load_default=None, allow_none=True)
 
 
 class CoachProfileSchema(_Base):

@@ -265,7 +265,7 @@ describe('AIWorkoutPreviewScreen', () => {
       fireEvent.changeText(r.getByPlaceholderText('Workout name'), '   ');
       await act(async () => { fireEvent.press(r.getByText('Save Template')); });
 
-      expect(alertSpy).toHaveBeenCalledWith('Name Required', expect.any(String));
+      expect(r.getByText('Name this workout to save it.')).toBeTruthy();
       expect(saved()).toBeUndefined();
     });
 

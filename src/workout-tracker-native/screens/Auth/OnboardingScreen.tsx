@@ -508,15 +508,13 @@ export default function OnboardingScreen({ onComplete }: Props) {
       {/* Answer chips */}
       {showChips && (
         <View style={styles.chipsArea}>
-          {editing ? (
+          {editing && (
             <View style={styles.editingRow}>
               <Text style={styles.editingLabel}>Changing: {step.shortLabel}</Text>
               <TouchableOpacity onPress={cancelEdit} hitSlop={8} accessibilityRole="button">
                 <Text style={styles.editingCancel}>Cancel</Text>
               </TouchableOpacity>
             </View>
-          ) : (
-            hasAnswered && <Text style={styles.editHint}>Tap an answer above to change it</Text>
           )}
           <View style={styles.chips}>
             {step.options.map((opt, i) => {
@@ -668,7 +666,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: AUTH.border,
   },
-  editHint: { fontSize: typography.fontSize.xs, color: AUTH.subtext, textAlign: 'center' },
   editingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   editingLabel: { fontSize: typography.fontSize.sm, fontWeight: '700', color: AUTH.text },
   editingCancel: { fontSize: typography.fontSize.sm, fontWeight: '600', color: AUTH.subtext },

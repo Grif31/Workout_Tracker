@@ -12,9 +12,24 @@ import AchievementTrackScreen from '../screens/ProfileTab/AchievementTrackScreen
 import TrophyHallCard from '../components/achievements/TrophyHallCard';
 import BadgeDetailModal from '../components/achievements/BadgeDetailModal';
 import AchievementUnlockSheet from '../components/achievements/AchievementUnlockSheet';
+import { ScrollView } from 'react-native';
+import AchievementClimb from '../components/achievements/AchievementClimb';
+import { climbPosition, climbValue } from '../utils/achievementClimb';
+import { badgeRestAngle, showsBack } from '../components/achievements/badgeSpin';
 import { captureAndShare } from '../utils/shareCapture';
 import { setReduceMotionForTests } from '../utils/motion';
 
+// Keeps the pan's callbacks so a test can drag the badge
+const mockPan: Record<string, any> = {};
+jest.mock('react-native-gesture-handler', () => {
+  const { View, ScrollView } = require('react-native');
+  const pan: any = new Proxy({}, { get: (_t, name: string) => (arg: any) => { mockPan[name] = arg; return pan; } });
+  return {
+    ScrollView, GestureHandlerRootView: View, Swipeable: View,
+    Gesture: { Pan: () => pan, Tap: () => pan, Race: () => pan },
+    GestureDetector: ({ children }: any) => children,
+  };
+});
 jest.mock('../utils/shareCapture', () => ({ captureAndShare: jest.fn() }));
 jest.mock('react-native-confetti-cannon', () => () => null);
 jest.mock('expo-haptics', () => ({
@@ -355,8 +370,8 @@ describe('AchievementTrackScreen', () => {
       <AchievementTrackScreen navigation={nav as any} route={createMockRoute('AchievementTrack', { track: 'workouts' }) as any} />,
     );
     expect(await findByText('5 of 8')).toBeTruthy();
-    expect(getByText('NEXT')).toBeTruthy();
-    expect(getByText('137 workouts so far · 113 workouts to go')).toBeTruthy();
+    expect(getByText('113 workouts to go')).toBeTruthy();
+    expect(getByText('YOU', { includeHiddenElements: true })).toBeTruthy();
     expect(getAllByText('Chiliad').length).toBeGreaterThan(0);
     expect(getByText('Sep 28, 2026')).toBeTruthy();
   });
@@ -424,6 +439,158 @@ describe('BadgeDetailModal', () => {
     fireEvent.press(back);
     expect(getByLabelText('Phalanx, locked, 137 of 250')).toBeTruthy();
     jest.useRealTimers();
+  });
+});
+
+describe('BadgeDetailModal spin and strip', () => {
+  const props = { weightUnit: 'lbs', distanceUnit: 'mi' as const, onClose: jest.fn() };
+  const track = fixture().tracks[0];
+  const open = (i: number) => {
+    const b = track.badges[i];
+    return { key: b.key, title: b.title, threshold: b.threshold, unit: track.unit, value: track.value, state: b, track };
+  };
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => { jest.useRealTimers(); });
+  const drag = (translationX: number, velocityX = 0) => {
+    act(() => mockPan.onStart());
+    act(() => mockPan.onUpdate({ translationX }));
+    act(() => mockPan.onEnd({ velocityX }));
+  };
+
+  it('turns to the back when dragged past halfway, and stays put when not', () => {
+    const { getByLabelText } = render(<BadgeDetailModal {...props} detail={open(5)} />);
+    drag(40);
+    expect(getByLabelText('Phalanx, locked, 137 of 250')).toBeTruthy();
+    drag(200);
+    expect(getByLabelText(/^Back of Phalanx/)).toBeTruthy();
+  });
+
+  it('never turns itself over once the user has taken hold of it', () => {
+    const { getByLabelText } = render(<BadgeDetailModal {...props} detail={open(5)} />);
+    drag(10);
+    act(() => { jest.advanceTimersByTime(2000); });
+    expect(getByLabelText('Phalanx, locked, 137 of 250')).toBeTruthy();
+  });
+
+  it("doesn't count the drag's lift as a tap, but takes the next one", () => {
+    const { getByLabelText } = render(<BadgeDetailModal {...props} detail={open(5)} />);
+    drag(200);
+    fireEvent.press(getByLabelText(/^Back of Phalanx/));
+    expect(getByLabelText(/^Back of Phalanx/)).toBeTruthy();
+    act(() => { jest.advanceTimersByTime(300); });
+    fireEvent.press(getByLabelText(/^Back of Phalanx/));
+    expect(getByLabelText('Phalanx, locked, 137 of 250')).toBeTruthy();
+  });
+
+  it('steps through the ladder face up, with the stepped badge\u2019s own buttons', () => {
+    const onViewWorkout = jest.fn();
+    const r = render(<BadgeDetailModal {...props} detail={open(5)} onViewWorkout={onViewWorkout} />);
+    act(() => { jest.advanceTimersByTime(700); });
+    expect(r.getByLabelText(/^Back of Phalanx/)).toBeTruthy();
+    expect(r.queryByText('Share')).toBeNull();
+
+    fireEvent.press(r.getByLabelText('Show Hekaton, earned'));
+    act(() => { jest.advanceTimersByTime(2000); });
+    expect(r.getByLabelText(/^Hekaton, earned/)).toBeTruthy();
+    fireEvent.press(r.getByText('View Workout'));
+    expect(onViewWorkout).toHaveBeenCalledWith(7, false);
+    expect(r.getByText('Share')).toBeTruthy();
+
+    fireEvent.press(r.getByLabelText('Show Spartan, locked'));
+    expect(r.getByLabelText('Spartan, locked, 137 of 500')).toBeTruthy();
+  });
+
+  it('forgets the stepped badge once closed, and has no strip without a ladder', () => {
+    const r = render(<BadgeDetailModal {...props} detail={open(5)} />);
+    fireEvent.press(r.getByLabelText('Show Hekaton, earned'));
+    r.rerender(<BadgeDetailModal {...props} detail={null} />);
+    r.rerender(<BadgeDetailModal {...props} detail={open(5)} />);
+    expect(r.getByLabelText('Phalanx, locked, 137 of 250')).toBeTruthy();
+    const neo = fixture().hidden[0];
+    r.rerender(<BadgeDetailModal {...props} detail={{ key: neo.key, title: neo.title, unit: 'mi', state: neo }} />);
+    expect(r.queryByLabelText(/^Show /)).toBeNull();
+  });
+});
+
+describe('achievement climb', () => {
+  const [workouts, prs] = fixture().tracks;
+
+  it('stands between badges by progress, on the start at zero and on the top when done', () => {
+    expect(climbPosition(workouts)).toBeCloseTo(5 + (137 - 100) / 150);
+    expect(climbPosition({ ...workouts, value: 0, next: { ...workouts.next!, key: 'workouts_1' } })).toBe(0);
+    expect(climbPosition({ ...workouts, next: null })).toBe(8);
+  });
+
+  it('counts each badge\u2019s own threshold as the line reaches it, and ends on the total', () => {
+    expect([1, 2, 3, 4, 5].map(p => climbValue(workouts, p))).toEqual([1, 10, 25, 50, 100]);
+    expect(climbValue(workouts, climbPosition(workouts))).toBeCloseTo(137);
+    expect(climbValue({ ...workouts, value: 1400, next: null }, 8)).toBe(1400);
+  });
+
+  it('never counts past a broken streak\u2019s current run', () => {
+    expect(climbValue({ ...prs, current: 3 }, 4)).toBe(3);
+  });
+
+  it('stands a broken streak where its current run reaches, below badges a longer run earned', () => {
+    // Best 439 earned four badges, but the run going now is 60: 35 into the 25 to 100 rung
+    const broken = { ...prs, current: 60 };
+    expect(climbPosition(broken)).toBeCloseTo(2 + 35 / 75);
+    expect(climbValue(broken, climbPosition(broken))).toBeCloseTo(60);
+    expect(climbPosition({ ...prs, current: 0 })).toBe(0);
+    // A streak still going is where its best is
+    expect(climbPosition({ ...prs, current: 439 })).toBeCloseTo(climbPosition(prs));
+    // A finished ladder broken since stands on its run, not on the top
+    expect(climbPosition({ ...prs, value: 6000, next: null, current: 100 })).toBe(3);
+  });
+
+  const renderClimb = (track = workouts) => {
+    const r = render(<AchievementClimb track={track} weightUnit="lbs" distanceUnit="mi" onOpen={jest.fn()} />);
+    const scroll = r.UNSAFE_getByType(ScrollView);
+    act(() => {
+      scroll.props.onLayout({ nativeEvent: { layout: { height: 400 } } });
+      scroll.props.onContentSizeChange(390, 822);
+    });
+    return { ...r, scroll };
+  };
+
+  describe('with Reduce Motion on', () => {
+    beforeEach(() => setReduceMotionForTests(true));
+    afterEach(() => setReduceMotionForTests(false));
+
+    it('shows the total at once', () => {
+      expect(renderClimb().getByText('137 workouts')).toBeTruthy();
+    });
+
+    it('offers the way back only once the user is out of sight', () => {
+      const r = renderClimb();
+      const scrollTo = (y: number) => fireEvent.scroll(r.scroll, { nativeEvent: { contentOffset: { y } } });
+      // The marker is at 822 - 32 - 5.25 rows * 92, about 307 down; centred, the list sits at 107
+      scrollTo(110);
+      expect(r.queryByText('Back to you')).toBeNull();
+      scrollTo(422);
+      expect(r.getByText('Back to you')).toBeTruthy();
+    });
+  });
+
+  it('counts up from zero to the total', () => {
+    jest.useFakeTimers();
+    const r = renderClimb();
+    expect(r.getByText('0 workouts')).toBeTruthy();
+    act(() => { jest.advanceTimersByTime(4000); });
+    expect(r.getByText('137 workouts')).toBeTruthy();
+    r.unmount();
+    jest.useRealTimers();
+  });
+});
+
+describe('badgeRestAngle', () => {
+  it('rests on the nearest face, and a flick carries it on', () => {
+    expect(badgeRestAngle(80, 0)).toBe(0);
+    expect(badgeRestAngle(100, 0)).toBe(180);
+    expect(badgeRestAngle(-100, 0)).toBe(-180);
+    expect(badgeRestAngle(40, 400)).toBe(180);
+    expect(badgeRestAngle(40, 99999)).toBe(360);
+    expect([0, 180, -180, 360, 540].map(showsBack)).toEqual([false, true, true, false, true]);
   });
 });
 

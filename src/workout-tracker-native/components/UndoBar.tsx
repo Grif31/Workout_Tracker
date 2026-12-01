@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { Animated, Text, TouchableOpacity, View, StyleSheet } from 'react-native';
 import { useTheme, type Colors } from '../context/ThemeContext';
 import { spacing, radius } from '../theme/spacing';
 import { typography } from '../theme/typography';
@@ -42,62 +42,79 @@ export default function UndoBar({ visible, message, onUndo, onDismiss, actionLab
 
   return (
     <Animated.View
+      pointerEvents="box-none"
       style={[
-        styles.bar,
-        prominent && styles.barProminent,
+        styles.wrap,
         {
-          bottom: bottomOffset + spacing.sm,
+          bottom: bottomOffset + spacing.md,
           opacity: anim,
           transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
         },
       ]}
     >
-      <Text style={[styles.message, prominent && styles.messageProminent]} numberOfLines={1}>{message}</Text>
-      <TouchableOpacity onPress={onUndo} hitSlop={8}>
-        <Text style={[styles.undoText, prominent && styles.undoTextProminent, { color: colors.accent }]}>{actionLabel}</Text>
-      </TouchableOpacity>
+      <View style={[styles.pill, prominent && styles.pillProminent]} accessibilityLiveRegion="polite">
+        <Text style={[styles.message, prominent && styles.messageProminent]} numberOfLines={1}>{message}</Text>
+        <View style={styles.divider} />
+        <TouchableOpacity onPress={onUndo} hitSlop={12} accessibilityRole="button">
+          <Text style={[styles.action, prominent && styles.actionProminent]}>{actionLabel}</Text>
+        </TouchableOpacity>
+      </View>
     </Animated.View>
   );
 }
 
+// Inverted (dark pill in light mode, light pill in dark) so it reads as floating above
+// the cards without a border. The action stays in the pill's own text color: the accent
+// on the inverted fill drops to ~3.6:1 for some presets in dark mode.
 const createStyles = (colors: Colors) => StyleSheet.create({
-  bar: {
+  wrap: {
     position: 'absolute',
     left: spacing.md,
     right: spacing.md,
+    alignItems: 'center',
+  },
+  pill: {
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    elevation: 6,
+    backgroundColor: colors.textPrimary,
+    borderRadius: radius.full,
+    paddingLeft: spacing.md + 2,
+    paddingRight: spacing.md + 2,
+    paddingVertical: spacing.sm + 4,
+    elevation: 4,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+  },
+  pillProminent: {
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.lg,
+    paddingVertical: spacing.md,
   },
   message: {
-    flex: 1,
+    flexShrink: 1,
     fontSize: typography.fontSize.sm,
-    color: colors.textPrimary,
-  },
-  undoText: {
-    fontSize: typography.fontSize.sm,
-    fontWeight: '700',
-  },
-  barProminent: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    fontWeight: '500',
+    color: colors.surface,
   },
   messageProminent: {
     fontSize: typography.fontSize.md,
     fontWeight: '600',
   },
-  undoTextProminent: {
+  divider: {
+    width: StyleSheet.hairlineWidth,
+    alignSelf: 'stretch',
+    marginHorizontal: spacing.md,
+    backgroundColor: colors.textSecondary,
+  },
+  action: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: '700',
+    color: colors.surface,
+  },
+  actionProminent: {
     fontSize: typography.fontSize.md,
   },
 });

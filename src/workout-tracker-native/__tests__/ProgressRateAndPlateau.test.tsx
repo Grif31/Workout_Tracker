@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { mockUser } from './testUtils';
 import ProgressRateCard from '../components/ProgressRateCard';
 import PlateauNudge, { PLATEAU_DISMISSED_KEY, REMIND_AFTER_DAYS } from '../components/PlateauNudge';
+import { appCache } from '../utils/appCache';
 
 jest.mock('theme/typography', () => ({ typography: { fontSize: { xs: 11, sm: 14, md: 16, lg: 20, xl: 22, xxl: 28 } } }));
 jest.mock('theme/spacing', () => ({ spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 }, radius: { sm: 8, md: 12, lg: 16, full: 9999 } }));
@@ -83,7 +84,24 @@ describe('PlateauNudge', () => {
     await settle();
     return { ...r, onOpenLift };
   };
-  beforeEach(async () => { jest.clearAllMocks(); await AsyncStorage.clear(); });
+  beforeEach(async () => { jest.clearAllMocks(); appCache.clear(); await AsyncStorage.clear(); });
+
+  it('is there on the first frame when the Coach segment remounts, not a beat after', async () => {
+    installServer([lift({ status: 'plateau' })]);
+    (await renderNudge()).unmount();
+    (global.fetch as jest.Mock) = jest.fn(() => new Promise(() => {}));
+    const r = render(<PlateauNudge isPremium onOpenLift={jest.fn()} />);
+    expect(r.getByText('Bench Press has plateaued')).toBeTruthy();
+  });
+
+  it('does not bring back a dismissed lift on the next remount', async () => {
+    installServer([lift({ status: 'plateau' })]);
+    const r = await renderNudge();
+    await act(async () => { fireEvent.press(r.getByText('Not now')); });
+    r.unmount();
+    (global.fetch as jest.Mock) = jest.fn(() => new Promise(() => {}));
+    expect(render(<PlateauNudge isPremium onOpenLift={jest.fn()} />).toJSON()).toBeNull();
+  });
 
   it('names the most-trained lift that has plateaued with its equipment, and opens it with all it knows', async () => {
     installServer([lift({ status: 'gaining', exercise_name: 'Squat', exercise_template_id: 9 }),

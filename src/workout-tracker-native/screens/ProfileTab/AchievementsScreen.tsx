@@ -132,7 +132,8 @@ export default function AchievementsScreen({ navigation }: Props) {
   const recent = allEarned.slice(0, 3);
   const unfound = Array.from({ length: data.hidden_remaining });
 
-  const itemDetail = (item: EarnedItem): BadgeDetail => ({ key: item.key, title: item.title, threshold: item.threshold, unit: item.unit, state: item.state });
+  const itemDetail = (item: EarnedItem): BadgeDetail => ({ key: item.key, title: item.title, threshold: item.threshold, unit: item.unit, state: item.state,
+    track: data.tracks.find(t => t.badges.some(b => b.key === item.key)) });
   // The first (finest, or first pinned) in the middle, largest
   const showcase = top.length === 3 ? [top[1], top[0], top[2]] : top;
 
@@ -190,7 +191,7 @@ export default function AchievementsScreen({ navigation }: Props) {
                 return (
                   <TouchableOpacity
                     key={t.track} style={styles.closeCard}
-                    onPress={() => setDetail({ key: next.key, title: next.title, threshold: next.threshold, unit: t.unit, value: t.value, state: nextBadge })}
+                    onPress={() => setDetail({ key: next.key, title: next.title, threshold: next.threshold, unit: t.unit, value: t.value, state: nextBadge, track: t })}
                     accessibilityRole="button"
                     accessibilityLabel={`${next.title}, ${Math.round(pct * 100)} percent, ${toGo}`}
                   >

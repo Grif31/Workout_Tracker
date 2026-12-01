@@ -618,7 +618,7 @@ export default function ProgressOverview({ navigation }: Props) {
                   largeLock
                   source="muscle_volume"
                   title="Advanced stats"
-                  body="A fatigue monitor that compares this week with last, your push, pull and legs balance, and how much work you fit into each minute."
+                  body="Fatigue, push and pull balance, and density."
                   onUnlock={() => (navigation as any).navigate('Paywall', { source: 'muscle_volume' })}
                 >
                   <AdvancedStatsCard

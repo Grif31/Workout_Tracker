@@ -37,6 +37,7 @@ import { usePurchase } from '../../context/PurchaseContext';
 const RANGE_SEGMENTS = (['1M', '3M', '6M', 'All'] as const).map(r => ({ key: r, label: r }));
 import { writeWidgetScore } from '../../utils/widgetData';
 import { motionTiming, motionSpring, reduceMotion } from '../../utils/motion';
+import ScoreSkeleton, { ScoreRowsSkeleton, SWEEP_DELAY_MS } from '../../components/ScoreSkeleton';
 
 type Props = NativeStackScreenProps<ProgressStackParamsList, 'EnduranceScore'>;
 
@@ -146,6 +147,14 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
         return;
       }
       const next: EnduranceData = await res.json();
+      // An unchanged refetch would re-render the whole screen mid-sweep for nothing
+      const cached = appCache.get<EnduranceData>('endurance_score');
+      if (cached && JSON.stringify(cached) === JSON.stringify(next)) {
+        setMissingGender(false);
+        setError(false);
+        checkRankUp(next);
+        return;
+      }
       setData(next);
       setMissingGender(false);
       setError(false);
@@ -186,15 +195,20 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
   // Sweep the ring to the score. useNativeDriver is off because SVG stroke
   // props can't use it; the count-up text drives its own state instead of
   // this component's, so the sweep doesn't re-render the whole screen.
+  // Mounting the breakdown blocks the app for ~0.7s on a phone and freezes any
+  // animation running then, so the sweep runs first on an idle screen and the
+  // breakdown mounts once it ends. With no score there's no sweep to wait for.
+  const [detailReady, setDetailReady] = useState(false);
   useEffect(() => {
-    if (overall == null) return;
+    if (!data) return;
+    if (overall == null) { setDetailReady(true); return; }
     motionTiming(ringAnim, {
       toValue: overall / 100,
       duration: 1000,
-      delay: 450,
+      delay: SWEEP_DELAY_MS,
       useNativeDriver: false,
-    }).start();
-  }, [overall]);
+    }).start(() => setDetailReady(true));
+  }, [overall, !!data]);
 
   const handleShare = async () => {
     setSharing(true);
@@ -359,7 +373,7 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
       </View>
 
       {loading ? (
-        <View style={styles.center}><ActivityIndicator color={colors.accent} /></View>
+        <ScoreSkeleton label="Loading your Endurance Score" />
       ) : error && !data ? (
         <View style={styles.center}>
           <Ionicons name="cloud-offline-outline" size={48} color={colors.textSecondary} />
@@ -382,7 +396,7 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
         <View style={styles.center}>
           <Ionicons name="walk-outline" size={48} color={colors.textSecondary} />
           <Text style={styles.emptyTitle}>No Runs Yet</Text>
-          <Text style={styles.emptySubtitle}>Log a run to see how your pace ranks. Every run also scores the shorter distances inside it.</Text>
+          <Text style={styles.emptySubtitle}>Log a run to see how your pace ranks.</Text>
         </View>
       ) : data ? (
         <ScrollView
@@ -470,11 +484,13 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
             </TouchableOpacity>
           </Reanimated.View>
 
+          {!detailReady && <ScoreRowsSkeleton label="Loading your distances" />}
+          {detailReady && (
           <PremiumTeaser
             locked={!isPremium}
             source="endurance_score"
             title="See what's behind your score"
-            body="Your rank at every distance from 400 m to the marathon, how endurance and speed each count, and how your score has moved over time."
+            body="Every distance, and your score over time."
           >
           {/* Tier split */}
           <Reanimated.View entering={FadeInDown.delay(100).duration(400)}>
@@ -519,7 +535,7 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
               <SectionRule label="Speed Distances" style={{ marginBottom: spacing.sm }} fontSize={typography.fontSize.sm} />
               <View style={styles.card}>{speedRows.map(renderDistanceRow)}</View>
               <Text style={styles.editHint}>
-                Shorter distances are taken from your longer runs unless you log intervals as separate sets, so they read slower than an all-out effort.
+                Short distances come from your longer runs, so they read slower than an all-out effort.
               </Text>
             </Reanimated.View>
           )}
@@ -601,6 +617,7 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
             );
           })()}
           </PremiumTeaser>
+          )}
 
           <View style={{ height: spacing.xl * 2 }} />
         </ScrollView>

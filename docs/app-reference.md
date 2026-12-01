@@ -119,6 +119,7 @@ A tracked run (`GPSCardioScreen`) lives in `context/GpsRunContext.tsx`, mounted 
 | `workout_show_rpe_${uid}` | false | Show RPE input per set |
 | `workout_show_plate_calc_${uid}` | true | Show plate calculator in workout |
 | `workout_repeat_last_set_${uid}` | false | Add Set pre-fills the new set with the last set's values |
+| `workout_weight_steps_${uid}` | 5 lbs / 2.5 kg each | JSON `{ lbs: { barbell, dumbbell, machine }, kg: {...} }`, the smallest weight jump per equipment group (`WEIGHT_STEPS_KEY`, read and written only by `utils/weightSteps.ts`). Kept per unit, never converted. Drives the keyboard −/+ buttons and Today's Target, and is sent to the AI insights and weekly review once set |
 | `workout_prefill_previous_sets_${uid}` | true | Adding an exercise pre-fills its sets with last session's reps/weight for that exercise |
 | `onboarding_complete_${uid}` | — | This account finished or skipped onboarding on this phone (`utils/onboarding.ts`). Checked after the preload: an account with logged workouts skips onboarding and gets the flag. The unsuffixed `onboarding_complete` from older builds was one flag for the whole phone, which let a second account skip onboarding; it's handed to whichever account is signed in when the update lands, then deleted |
 | `profile_frame_rank_${uid}` | 'Neophyte' | Selected avatar frame rank name |

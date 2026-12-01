@@ -142,7 +142,7 @@ describe('GreekRankScreen', () => {
 
     it('asks for gender when the profile has none, with a way to fix it', async () => {
       const { getByText, nav } = await renderNearTopRanks(payload(null, null, { profile_missing: ['gender'] }));
-      expect(getByText(/add those to your profile to start scoring/)).toBeTruthy();
+      expect(getByText(/Add your age and gender to start scoring/)).toBeTruthy();
       fireEvent.press(getByText('Complete Profile'));
       expect(nav.navigate).toHaveBeenCalledWith('EditProfile');
     });
@@ -444,21 +444,21 @@ describe('GreekRankScreen', () => {
       const { getByText, nav } = await renderNearTopRanks(payload(null, null, {
         profile_missing: ['bodyweight'],
       }));
-      expect(getByText(/log your bodyweight to score your lifts/)).toBeTruthy();
+      expect(getByText(/Log your bodyweight to score your lifts/)).toBeTruthy();
       fireEvent.press(getByText('Log Bodyweight'));
       expect(nav.navigate).toHaveBeenCalledWith('Measurements');
     });
 
     it('asks for a qualifying lift or run when the profile is complete', async () => {
       const { getByText, queryByText } = await renderNearTopRanks(payload(null, null));
-      expect(getByText(/Log a lift that counts toward your Strength Score, or a run/)).toBeTruthy();
+      expect(getByText('Log a lift or a run to get a score.')).toBeTruthy();
       expect(queryByText('Complete Profile')).toBeNull();
       expect(queryByText('Log Bodyweight')).toBeNull();
     });
 
     it('drops the prompt once a score exists', async () => {
       const { queryByText } = await renderNearTopRanks(payload(41, null));
-      expect(queryByText(/Log a lift that counts toward/)).toBeNull();
+      expect(queryByText('Log a lift or a run to get a score.')).toBeNull();
     });
   });
   describe('score cards', () => {

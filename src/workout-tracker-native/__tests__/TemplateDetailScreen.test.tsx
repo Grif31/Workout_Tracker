@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import { Alert } from 'react-native';
 import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
 import { mockFetchSequence, createMockNavigation, createMockRoute } from './testUtils';
@@ -158,11 +158,13 @@ describe('TemplateDetailScreen (new template)', () => {
       });
     });
     const navigation = createMockNavigation({ setParams: jest.fn() });
-    const { getByText } = render(
+    const { getByText, findByText } = render(
       <TemplateDetailScreen navigation={navigation as any} route={createMockRoute('TemplateDetail', {}) as any} />,
     );
     await waitFor(() => fireEvent.press(getByText('Save Template')));
-    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Name Already Used', message));
+    // Under the name field it's about, not in a pop-up
+    expect(await findByText(message)).toBeTruthy();
+    expect(alertSpy).not.toHaveBeenCalled();
     expect(navigation.setParams).not.toHaveBeenCalled();
     alertSpy.mockRestore();
   });

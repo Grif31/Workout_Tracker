@@ -211,7 +211,7 @@ export default function OnboardingAboutYouScreen({ navigation }: Props) {
               palette={AUTH_SEGMENTS}
               size="md"
             />
-            <Text style={styles.hint}>Used to compare your lifts with lifters of the same sex in your Strength Score.</Text>
+            <Text style={styles.hint}>Used for score comparisons.</Text>
           </Animated.View>
 
           <Animated.View entering={enter(4)} style={styles.section}>

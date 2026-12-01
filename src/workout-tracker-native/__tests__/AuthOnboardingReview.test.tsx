@@ -63,10 +63,10 @@ describe('SignupScreen checks', () => {
   const nav = createMockNavigation();
   const route = createMockRoute('Signup');
   const fill = (r: any, username: string, email: string) => {
-    fireEvent.changeText(r.getByPlaceholderText('Username'), username);
-    fireEvent.changeText(r.getByPlaceholderText('e.g. john@example.com'), email);
-    fireEvent.changeText(r.getByPlaceholderText('Min. 6 characters'), 'secret1');
-    fireEvent.changeText(r.getByPlaceholderText('Confirm password'), 'secret1');
+    fireEvent.changeText(r.getByLabelText('Username'), username);
+    fireEvent.changeText(r.getByLabelText('Email'), email);
+    fireEvent.changeText(r.getByLabelText('Password'), 'secret1');
+    fireEvent.changeText(r.getByLabelText('Confirm password'), 'secret1');
   };
   const submit = (r: any) => {
     const buttons = r.getAllByText('Create Account');

@@ -11,7 +11,6 @@ type Props = {
   visible: boolean;
   onClose: () => void;
   title: string;
-  subtitle: string;
   muscles: string[];
   selected: string[];
   onToggle: (muscle: string) => void;
@@ -21,7 +20,7 @@ type Props = {
 };
 
 export default function MusclePickerModal({
-  visible, onClose, title, subtitle, muscles, selected, onToggle, buttonLabel, onSubmit, submitDisabled,
+  visible, onClose, title, muscles, selected, onToggle, buttonLabel, onSubmit, submitDisabled,
 }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
@@ -33,7 +32,6 @@ export default function MusclePickerModal({
         <View style={styles.sheet} onStartShouldSetResponder={() => true}>
           <View style={styles.handle} />
           <Text style={styles.title}>{title}</Text>
-          <Text style={styles.subtitle}>{subtitle}</Text>
           <View style={styles.chips}>
             {muscles.map(mg => {
               const on = selected.includes(mg);
@@ -66,8 +64,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
   sheet: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: colors.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: spacing.lg, paddingBottom: spacing.xl },
   handle: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: spacing.md, backgroundColor: colors.border },
-  title: { fontSize: typography.fontSize.lg, fontWeight: '700', marginBottom: spacing.xs, color: colors.textPrimary },
-  subtitle: { fontSize: typography.fontSize.sm, marginBottom: spacing.md, lineHeight: 20, color: colors.textSecondary },
+  title: { fontSize: typography.fontSize.lg, fontWeight: '700', marginBottom: spacing.md, color: colors.textPrimary },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginBottom: spacing.lg },
   chip: { paddingHorizontal: spacing.sm, paddingVertical: 7, borderRadius: radius.full, borderWidth: 1 },
   chipText: { fontSize: typography.fontSize.sm, fontWeight: '600' },

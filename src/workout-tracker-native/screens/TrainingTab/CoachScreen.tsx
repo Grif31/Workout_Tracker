@@ -25,6 +25,7 @@ import { TrainingStackParamsList } from '../../navigation/types';
 import { muscleGroups } from '../../constants/muscleGroups';
 import CoachProfileModal from '../../components/coach/CoachProfileModal';
 import { DEFAULT_PROFILE, loadCoachProfile, syncCoachProfile, type CoachProfile } from '../../utils/coachProfile';
+import { weightStepsForCoach } from '../../utils/weightSteps';
 import SectionRule from '../../components/SectionRule';
 import Collapsible, { useCollapseAnim } from '../../components/Collapsible';
 import PressableScale from '../../components/PressableScale';
@@ -347,13 +348,14 @@ export default function CoachScreen({ navigation }: Props) {
   const fetchInsights = async () => {
     setInsightsLoading(true);
     try {
+      const steps = await weightStepsForCoach(user?.id, user?.weight_unit === 'kg' ? 'kg' : 'lbs');
       const res = await apiFetch('/api/ai/insights', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // Without a profile on the device the server reads its stored one
         body: JSON.stringify(savedProfile
-          ? { experience: savedProfile.experience, goal: savedProfile.goal, avoid: savedProfile.avoid, notes: savedProfile.notes }
-          : {}),
+          ? { experience: savedProfile.experience, goal: savedProfile.goal, avoid: savedProfile.avoid, notes: savedProfile.notes, ...steps }
+          : steps),
       });
       const data = await res.json();
       if (handlePremiumRequired(res, isPremium)) return;
@@ -994,7 +996,6 @@ export default function CoachScreen({ navigation }: Props) {
         visible={musclePickerVisible}
         onClose={() => setMusclePickerVisible(false)}
         title="What muscles are you training?"
-        subtitle="We'll pre-filter your exercise list."
         muscles={muscleGroups}
         selected={selectedMuscles}
         onToggle={mg => setSelectedMuscles(prev => prev.includes(mg) ? prev.filter(m => m !== mg) : [...prev, mg])}
@@ -1007,7 +1008,6 @@ export default function CoachScreen({ navigation }: Props) {
         visible={aiMusclePickerVisible}
         onClose={() => setAiMusclePickerVisible(false)}
         title="Target muscles for this template?"
-        subtitle="Pick the muscles you want to train. Your AI coach will build around them."
         muscles={muscleGroups.filter(mg => mg !== 'Other')}
         selected={aiSelectedMuscles}
         onToggle={mg => setAiSelectedMuscles(prev => prev.includes(mg) ? prev.filter(m => m !== mg) : [...prev, mg])}
@@ -1080,11 +1080,12 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     padding: spacing.md, width: '48%', gap: spacing.sm,
     justifyContent: 'space-between',
   },
+  // Tinted, not solid: Start on the routine card is the screen's one filled button
   logInlineBtn: {
-    backgroundColor: colors.save, borderRadius: spacing.xs, paddingHorizontal: spacing.md, paddingVertical: spacing.xs,
+    backgroundColor: colors.accentTint, borderRadius: spacing.xs, paddingHorizontal: spacing.md, paddingVertical: spacing.xs,
     minHeight: 32, alignItems: 'center', justifyContent: 'center',
   },
-  logInlineBtnText: { color: colors.accentText, fontWeight: '600', fontSize: typography.fontSize.sm },
+  logInlineBtnText: { color: colors.save, fontWeight: '700', fontSize: typography.fontSize.sm },
   showAllBtn: {
     flexDirection: 'row',
     alignItems: 'center',

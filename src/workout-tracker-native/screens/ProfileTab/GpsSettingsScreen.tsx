@@ -39,10 +39,7 @@ export default function GpsSettingsScreen({ navigation }: Props) {
         <View style={styles.row}>
           <View style={styles.rowLeft}>
             <Ionicons name="pause-circle-outline" size={20} color={colors.textSecondary} />
-            <View style={styles.rowText}>
-              <Text style={styles.rowLabel}>Auto-Pause</Text>
-              <Text style={styles.rowHint}>Stops the clock while you're stopped, like at a light</Text>
-            </View>
+            <Text style={styles.rowLabel}>Auto-Pause</Text>
           </View>
           <ThemedSwitch
             value={autoPauseOn}
@@ -59,10 +56,7 @@ export default function GpsSettingsScreen({ navigation }: Props) {
         <View style={styles.row}>
           <View style={styles.rowLeft}>
             <Ionicons name="phone-portrait-outline" size={20} color={colors.textSecondary} />
-            <View style={styles.rowText}>
-              <Text style={styles.rowLabel}>Keep Screen On</Text>
-              <Text style={styles.rowHint}>While the map is open, for a phone on a mount</Text>
-            </View>
+            <Text style={styles.rowLabel}>Keep Screen On</Text>
           </View>
           <ThemedSwitch
             value={keepScreenOn}

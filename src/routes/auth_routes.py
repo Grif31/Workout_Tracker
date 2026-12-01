@@ -293,7 +293,7 @@ def _send_otp_email(recipient: str, otp: str) -> None:
     # Fire-and-forget in a daemon thread so the route returns immediately.
     app = current_app._get_current_object()
     api_key = os.environ.get('RESEND_API_KEY', '')
-    sender  = os.environ.get('RESEND_FROM', 'Arete <support@aretefitnessapp.com>')
+    sender  = os.environ.get('RESEND_FROM', 'Aretē <support@aretefitnessapp.com>')
     if not api_key:
         app.logger.error('RESEND_API_KEY not set — OTP email not sent to %s', recipient)
         return

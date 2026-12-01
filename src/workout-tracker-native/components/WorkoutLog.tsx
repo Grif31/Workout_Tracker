@@ -71,6 +71,7 @@ import WorkoutHeader from './workout/WorkoutHeader';
 import ExerciseBlock from './workout/ExerciseBlock';
 import SwapExerciseModal from './workout/SwapExerciseModal';
 import SupersetPickerModal from './workout/SupersetPickerModal';
+import { defaultSteps, loadWeightSteps, stepFor, type WeightSteps } from '../utils/weightSteps';
 import NextTargetModal, { targetFor } from './workout/NextTargetModal';
 import DraggableList from './DraggableList';
 import { animateNextLayout, animateNextRowChange } from '../utils/layoutAnimation';
@@ -178,6 +179,12 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
   const [clientId, setClientId] = useState(newClientId);
 
   const [workoutName, setWorkoutName] = useState('');
+  const [nameError, setNameError] = useState('');
+  // Stable, so the memoized header doesn't re-render on every keystroke elsewhere
+  const onWorkoutNameChange = useCallback((v: string) => {
+    setWorkoutName(v);
+    setNameError('');
+  }, []);
   const [notes, setNotes] = useState('');
   // Edits aren't queued offline (a delayed PATCH can overwrite newer changes),
   // so tell the user up front instead of only failing when they tap Update.
@@ -231,10 +238,11 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
   const [autoFocusNoteIdx, setAutoFocusNoteIdx] = useState<number | null>(null);
   const [selectedDate, setSelectedDate] = useState(new Date());
 
-  const [elapsed, setElapsed] = useState(0);
   const [timerPaused, setTimerPaused] = useState(false);
+  const [timerResets, setTimerResets] = useState(0);
   // startRef = wall-clock moment the current segment began; baseRef = seconds accumulated before this segment.
   // elapsed = baseRef + (now - startRef), so the timer survives minimize/resume without resetting.
+  // Not state: the header's clock ticks on its own, so the log doesn't re-render every second.
   const startRef = useRef<Date>(new Date());
   const baseRef = useRef(0);
 
@@ -536,29 +544,28 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
   useEffect(() => {
     if (editMode || timerPaused) return;
     startRef.current = new Date();
-    const id = setInterval(() => {
-      setElapsed(baseRef.current + Math.floor((Date.now() - startRef.current.getTime()) / 1000));
-    }, 1000);
-    return () => clearInterval(id);
   }, [editMode, timerPaused]);
+
+  const getElapsed = useCallback(() => {
+    if (editMode) return 0;
+    if (timerPausedRef.current) return baseRef.current;
+    return baseRef.current + Math.floor((Date.now() - startRef.current.getTime()) / 1000);
+  }, [editMode]);
 
   const resetTimer = useCallback(() => {
     baseRef.current = 0;
     startRef.current = new Date();
     setTimerPaused(false);
-    setElapsed(0);
+    setTimerResets(n => n + 1);
   }, []);
 
   const toggleTimer = useCallback(() => {
     if (timerPausedRef.current) {
       setTimerPaused(false);
     } else {
-      // Equivalent to reading the current `elapsed` state (that's exactly how
-      // the ticking effect computes it), but via refs so this stays stable
-      // across renders instead of depending on `elapsed` (which changes every
-      // second, and would recreate this callback — and break WorkoutHeader's
-      // memoization — that often).
       baseRef.current = baseRef.current + Math.floor((Date.now() - startRef.current.getTime()) / 1000);
+      // Set now, not on the re-render: getElapsed would otherwise add the running segment twice
+      timerPausedRef.current = true;
       setTimerPaused(true);
     }
   }, []);
@@ -849,7 +856,13 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
     } catch (err) { if (!isNetworkError(err)) Alert.alert("Couldn't Add Exercise", 'Try again in a moment.'); }
   };
 
-  const weightDelta = weightUnit === 'kg' ? 2.5 : 5;
+  const [weightSteps, setWeightSteps] = useState<WeightSteps>(() => defaultSteps(weightUnit));
+  useEffect(() => {
+    let cancelled = false;
+    loadWeightSteps(uid, weightUnit).then(steps => { if (!cancelled) setWeightSteps(steps); });
+    return () => { cancelled = true; };
+  }, [uid, weightUnit]);
+  const weightDelta = stepFor(focusedInput ? exercises[focusedInput.exIdx]?.equipment : undefined, weightSteps, weightUnit);
 
   // Advance focus: reps → weight (same set) → reps of the next set in logging
   // order, which runs across a superset's members round by round. Skips done
@@ -1052,8 +1065,9 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
     });
   }, [repeatLastSet]);
 
-  // A swipe deletes without asking, so the set is kept for one Undo
-  const [deletedSet, setDeletedSet] = useState<{ exUid: string; index: number; set: WorkoutSet; message: string } | null>(null);
+  // Removing a set or an exercise happens without asking, and the last removal
+  // is kept for one Undo. One slot, so a second removal replaces the first's bar
+  const [pendingUndo, setPendingUndo] = useState<{ message: string; restore: () => void } | null>(null);
 
   const deleteSet = useCallback((exIndex: number, setIndex: number) => {
     const ex = exercisesRef.current[exIndex];
@@ -1063,25 +1077,22 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
     setExercises(prev => prev.map(e =>
       e.uid === ex.uid ? { ...e, sets: e.sets.filter(s => s.uid !== removed.uid) } : e
     ));
-    setDeletedSet({
-      exUid: ex.uid,
-      index: setIndex,
-      set: removed,
+    setPendingUndo({
       message: `${ex.exercise_type === 'cardio' ? 'Bout' : 'Set'} ${setIndex + 1} removed from ${ex.name}`,
+      restore: () => setExercises(prev => prev.map(e => {
+        if (e.uid !== ex.uid) return e;
+        const sets = [...e.sets];
+        sets.splice(Math.min(setIndex, sets.length), 0, removed);
+        return { ...e, sets };
+      })),
     });
   }, []);
 
-  const undoDeleteSet = () => {
-    if (!deletedSet) return;
-    const { exUid, index, set } = deletedSet;
+  const runUndo = () => {
+    if (!pendingUndo) return;
     animateNextRowChange();
-    setExercises(prev => prev.map(e => {
-      if (e.uid !== exUid) return e;
-      const sets = [...e.sets];
-      sets.splice(Math.min(index, sets.length), 0, set);
-      return { ...e, sets };
-    }));
-    setDeletedSet(null);
+    pendingUndo.restore();
+    setPendingUndo(null);
   };
 
   // Fills a set from the Prev column (last session's set in the same position)
@@ -1110,27 +1121,38 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
     Haptics.selectionAsync();
   }, []);
 
+  // Nothing is saved until Finish, so this is undoable like a set: no confirm, an Undo instead
   const deleteEx = (exIndex: number) => {
     const ex = exercises[exIndex];
-    const hasLoggedData = !!ex && ex.sets.some(s => s.done || s.reps || s.weight || s.cardio_duration || s.distance);
-    // Same present-during-dismiss hazard as the picker: an Alert raised while
-    // the menu Modal is still going away gets torn down with it.
-    queueAfterMenuDismiss(() => Alert.alert(
-      'Remove Exercise',
-      `Remove ${ex?.name ?? 'this exercise'} and all its sets from this workout?${hasLoggedData ? ' Any sets you\'ve logged for it will be lost.' : ''}`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () => {
-            // Same row fade and sibling slide as removing a set.
-            animateNextRowChange();
-            setExercises(prev => normalizeSupersets(prev.filter((_, i) => i !== exIndex)));
-          },
-        },
-      ]
-    ));
+    if (!ex) return;
+    // Its superset partners: removing one of a pair dissolves the superset, and Undo rebuilds it
+    const mates = ex.superset_group == null ? [] : exercises
+      .filter(e => e.uid !== ex.uid && e.superset_group === ex.superset_group)
+      .map(e => e.uid);
+    // After the menu Modal is gone, so the row's fade isn't hidden behind it
+    queueAfterMenuDismiss(() => {
+      animateNextRowChange();
+      setExercises(prev => normalizeSupersets(prev.filter(e => e.uid !== ex.uid)));
+      setPendingUndo({
+        message: `Removed ${ex.name}`,
+        restore: () => setExercises(prev => {
+          if (prev.some(e => e.uid === ex.uid)) return prev;
+          const next = [...prev];
+          let back = ex;
+          if (mates.length) {
+            const mateNow = next.find(e => mates.includes(e.uid));
+            const group = mateNow?.superset_group
+              ?? Math.max(0, ...next.map(e => e.superset_group ?? 0)) + 1;
+            back = { ...ex, superset_group: group };
+            for (let i = 0; i < next.length; i++) {
+              if (mates.includes(next[i].uid) && next[i].superset_group == null) next[i] = { ...next[i], superset_group: group };
+            }
+          }
+          next.splice(Math.min(exIndex, next.length), 0, back);
+          return normalizeSupersets(next);
+        }),
+      });
+    });
   };
 
   const moveExercise = (exIndex: number, direction: 'up' | 'down') => {
@@ -1156,7 +1178,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
 
   // Stable references for DraggableList (React.memo'd) — an inline function
   // here would give it a "new" prop on every WorkoutLog render, including the
-  // once-a-second elapsed-timer tick, defeating the memo and recreating every
+  // once-a-second rest-timer tick, defeating the memo and recreating every
   // row's PanResponder mid-drag.
   const reorderKeyExtractor = useCallback((item: ExerciseEntry) => item.uid, []);
   const handleReorderExercises = useCallback((from: number, to: number) => {
@@ -1529,11 +1551,11 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
     workoutName,
     notes,
     date: toLocalDateStr(selectedDate),
-    duration: editMode ? undefined : Math.floor(elapsed / 60),
+    duration: editMode ? undefined : Math.floor(getElapsed() / 60),
     // For the Eos badge (before 6 AM). Only a workout dated today started at a
     // time the phone knows; the server's own clock is UTC
     ...(!editMode && toLocalDateStr(selectedDate) === toLocalDateStr(new Date())
-      ? { local_start_hour: new Date(Date.now() - elapsed * 1000).getHours() }
+      ? { local_start_hour: new Date(Date.now() - getElapsed() * 1000).getHours() }
       : {}),
     exercises: normalizeSupersets(exercisesToSave).map((ex, exIndex) => ({
       id: ex.id,
@@ -1611,7 +1633,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
       const endedAt = new Date();
       await enqueueWorkout(payload, {
         type: workoutType,
-        startedAt: new Date(endedAt.getTime() - elapsed * 1000).toISOString(),
+        startedAt: new Date(endedAt.getTime() - getElapsed() * 1000).toISOString(),
         endedAt: endedAt.toISOString(),
       });
       cancelLiveWorkoutNotification();
@@ -1658,7 +1680,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
         AsyncStorage.removeItem(WORKOUT_BACKUP_KEY);
       }
       const endDate = new Date();
-      const startDate = new Date(endDate.getTime() - elapsed * 1000);
+      const startDate = new Date(endDate.getTime() - getElapsed() * 1000);
       // Not awaited: Health and heart rate must not hold up the summary screen
       syncFinishedWorkout({
         type: workoutType, startDate, endDate, userId: uid, workoutId: isEditing ? workoutId : data.id,
@@ -1694,7 +1716,10 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
   const submitWorkout = () => {
     if (savingRef.current) return;
     if (!workoutName.trim()) {
-      Alert.alert('Workout Name Required', 'Please add a name for your workout before saving.');
+      // The field is at the top of the list and Finish usually isn't, so go to it
+      setNameError('Name this workout to save it.');
+      listRef.current?.scrollToOffset({ offset: 0, animated: true });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       return;
     }
     const hasUnchecked = exercises.some(
@@ -1858,6 +1883,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
       <NextTargetModal
         exercise={targetExIndex !== null ? exercises[targetExIndex] ?? null : null}
         weightUnit={weightUnit}
+        steps={weightSteps}
         onClose={() => setTargetExIndex(null)}
       />
       <SwapExerciseModal
@@ -1934,13 +1960,15 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
         ListHeaderComponent={(
           <WorkoutHeader
             workoutName={workoutName}
-            onWorkoutNameChange={setWorkoutName}
+            onWorkoutNameChange={onWorkoutNameChange}
+            nameError={nameError}
             notes={notes}
             onNotesChange={setNotes}
             selectedDate={selectedDate}
             onDateChange={setSelectedDate}
-            elapsed={elapsed}
+            getElapsed={getElapsed}
             timerPaused={timerPaused}
+            timerResets={timerResets}
             onToggleTimer={toggleTimer}
             onResetTimer={resetTimer}
             editMode={editMode}
@@ -2120,7 +2148,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
                 </TouchableOpacity>
               </>
             )}
-            {isPremium && targetFor(exercises[renderedMenuIdx], weightUnit) && (
+            {isPremium && targetFor(exercises[renderedMenuIdx], weightUnit, weightSteps) && (
               <>
                 <View style={[styles.exMenuDivider, { backgroundColor: colors.border }]} />
                 <TouchableOpacity style={styles.exMenuItem} onPress={() => showNextTarget(renderedMenuIdx!)}>
@@ -2370,10 +2398,10 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
       </Modal>
 
       <UndoBar
-        visible={deletedSet !== null}
-        message={deletedSet?.message ?? ''}
-        onUndo={undoDeleteSet}
-        onDismiss={() => setDeletedSet(null)}
+        visible={pendingUndo !== null}
+        message={pendingUndo?.message ?? ''}
+        onUndo={runUndo}
+        onDismiss={() => setPendingUndo(null)}
         bottomOffset={insets.bottom}
       />
 

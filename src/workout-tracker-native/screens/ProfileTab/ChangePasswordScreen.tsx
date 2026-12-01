@@ -189,8 +189,7 @@ export default function ChangePasswordScreen({ navigation }: Props) {
       {socialOnly ? (
         <>
           <Text style={styles.hint}>
-            You sign in with Apple or Google, so this account has no password yet. Set one to also sign in with
-            your email{user?.email ? ` (${user.email})` : ''}. We'll email you a 6-digit code to confirm it's you.
+            This account has no password yet. Set one to also sign in with {user?.email ?? 'your email'}. We'll send a code to confirm it's you.
           </Text>
 
           {codeSent && (

@@ -479,7 +479,6 @@ export default function ImportScreen({ navigation, route }: Props) {
       </Animated.View>
       <Animated.View entering={FadeInDown.delay(120).duration(280)} style={styles.resultBody}>
         <Text style={styles.resultTitle}>Imported {plural(r.imported, 'workout')}</Text>
-        <Text style={styles.resultSub}>They're in your history, scores and progress charts now.</Text>
         {(r.prs > 0 || r.badges > 0) && (
           <View style={[styles.statRow, styles.resultStats]}>
             {r.prs > 0 && stat(r.prs, r.prs === 1 ? 'PR' : 'PRs')}

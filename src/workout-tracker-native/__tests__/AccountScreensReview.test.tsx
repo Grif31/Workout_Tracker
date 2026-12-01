@@ -93,7 +93,7 @@ describe('EditProfileScreen', () => {
   it('clears gender with "Rather not say", and warns what that turns off', async () => {
     const r = renderScreen();
     fireEvent.press(r.getByText('Rather not say'));
-    expect(r.getByText(/Strength Score and Endurance Score need this/)).toBeTruthy();
+    expect(r.getByText(/Used for score comparisons/)).toBeTruthy();
     fireEvent.press(r.getByText('Save Changes'));
     await waitFor(() => expect(callTo('/api/me')).toBeTruthy());
     expect(bodyOf('/api/me').gender).toBeNull();

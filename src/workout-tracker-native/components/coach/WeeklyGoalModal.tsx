@@ -79,10 +79,7 @@ export default function WeeklyGoalModal({
         <View style={styles.modalBox}>
           <Text style={styles.modalTitle}>Weekly Goal</Text>
 
-          <Text style={styles.sectionTitle}>Workouts</Text>
-          <Text style={styles.modalDesc}>
-            Set how many workouts you want to complete each week.
-          </Text>
+          <Text style={[styles.sectionTitle, { marginBottom: spacing.md }]}>Workouts</Text>
           <View style={styles.controls}>
             <TouchableOpacity style={styles.btn} onPress={() => onChangeGoal(-1)} accessibilityLabel="Fewer workouts">
               <Text style={styles.btnText}>−</Text>
@@ -97,10 +94,7 @@ export default function WeeklyGoalModal({
 
           <View style={styles.distanceHeader}>
             <View style={styles.distanceHeaderText}>
-              <Text style={styles.sectionTitle}>Distance</Text>
-              <Text style={styles.distanceDesc}>
-                Track how far you run, walk or ride each week.
-              </Text>
+              <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>Distance</Text>
             </View>
             <ThemedSwitch
               testID="distance-goal-switch"
@@ -167,7 +161,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   modalBox: { backgroundColor: colors.surface, borderTopLeftRadius: spacing.lg, borderTopRightRadius: spacing.lg, padding: spacing.lg, paddingBottom: spacing.xl },
   modalTitle: { fontSize: typography.fontSize.lg, fontWeight: '700', color: colors.textPrimary, marginBottom: spacing.md },
   sectionTitle: { fontSize: typography.fontSize.md, fontWeight: '700', color: colors.textPrimary, marginBottom: spacing.xs },
-  modalDesc: { fontSize: typography.fontSize.sm, color: colors.textSecondary, lineHeight: 20, marginBottom: spacing.lg },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.lg, marginBottom: spacing.lg },
   btn: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   btnText: { fontSize: 24, color: colors.accent, fontWeight: '600', lineHeight: 28 },
@@ -175,7 +168,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   divider: { height: 1, backgroundColor: colors.border, marginBottom: spacing.lg },
   distanceHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.lg },
   distanceHeaderText: { flex: 1 },
-  distanceDesc: { fontSize: typography.fontSize.sm, color: colors.textSecondary, lineHeight: 20 },
   distanceControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, marginBottom: spacing.lg },
   stepBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, borderColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   stepBtnText: { fontSize: typography.fontSize.sm, color: colors.accent, fontWeight: '700' },
