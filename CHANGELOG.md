@@ -69,6 +69,18 @@
 - Regenerating an AI template keeps the muscles it was built around.
 - Saving a workout no longer closes the app when Apple Health turns the workout down; the workout still saves to Aretē.
 
+## Server (2026-12-01)
+
+Backend only; the app side ships with the next app release.
+
+### Improved: Coach
+- An insight type with three or more not-helpful votes and no helpful one goes after the rest, so the cap on insights drops it first. Deload and rest are exempt, since they carry the overtraining warnings.
+- The weekly review sees your recent insight votes and doesn't repeat a suggestion you marked not helpful.
+- Insights and the weekly review take your smallest weight jumps (`weight_steps`) and suggest load changes in multiples of them. Jumps sent in the wrong unit are ignored.
+
+### Improved: Email
+- Password reset emails come from "Aretē", with the macron.
+
 ## Server (2026-11-18)
 
 Backend only; the app side ships with the next app release.
