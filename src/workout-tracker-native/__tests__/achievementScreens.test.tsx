@@ -531,6 +531,18 @@ describe('achievement climb', () => {
     expect(climbValue({ ...prs, current: 3 }, 4)).toBe(3);
   });
 
+  it('stands a broken streak where its current run reaches, below badges a longer run earned', () => {
+    // Best 439 earned four badges, but the run going now is 60: 35 into the 25 to 100 rung
+    const broken = { ...prs, current: 60 };
+    expect(climbPosition(broken)).toBeCloseTo(2 + 35 / 75);
+    expect(climbValue(broken, climbPosition(broken))).toBeCloseTo(60);
+    expect(climbPosition({ ...prs, current: 0 })).toBe(0);
+    // A streak still going is where its best is
+    expect(climbPosition({ ...prs, current: 439 })).toBeCloseTo(climbPosition(prs));
+    // A finished ladder broken since stands on its run, not on the top
+    expect(climbPosition({ ...prs, value: 6000, next: null, current: 100 })).toBe(3);
+  });
+
   const renderClimb = (track = workouts) => {
     const r = render(<AchievementClimb track={track} weightUnit="lbs" distanceUnit="mi" onOpen={jest.fn()} />);
     const scroll = r.UNSAFE_getByType(ScrollView);
