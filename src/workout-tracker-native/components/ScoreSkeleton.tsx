@@ -18,10 +18,10 @@ function Rows({ styles }: { styles: ReturnType<typeof createStyles> }) {
         {Array.from({ length: ROWS }, (_, i) => (
           <View key={i} style={[styles.row, i > 0 && styles.rowDivider]}>
             <View style={styles.rowLeft}>
-              <Bone on="card" width="45%" height={14} />
-              <Bone on="card" height={4} radius={2} />
+              <Bone width="45%" height={14} />
+              <Bone height={4} radius={2} />
             </View>
-            <Bone on="card" width={64} height={20} />
+            <Bone width={64} height={20} />
           </View>
         ))}
       </View>
@@ -37,14 +37,14 @@ export default function ScoreSkeleton({ label }: { label: string }) {
     <SkeletonPulse label={label} style={styles.scroll}>
       <View style={styles.heroCard}>
         <View style={styles.heroTopRow}>
-          <Bone on="card" width={RING} height={RING} radius={RING / 2} />
+          <Bone width={RING} height={RING} radius={RING / 2} />
           <View style={styles.heroTextCol}>
-            <Bone on="card" width={84} height={22} />
-            <Bone on="card" width="90%" height={18} />
-            <Bone on="card" width="60%" height={18} />
+            <Bone width={84} height={22} />
+            <Bone width="90%" height={18} />
+            <Bone width="60%" height={18} />
           </View>
         </View>
-        <Bone on="card" width="75%" height={12} />
+        <Bone width="75%" height={12} />
       </View>
       <Rows styles={styles} />
     </SkeletonPulse>

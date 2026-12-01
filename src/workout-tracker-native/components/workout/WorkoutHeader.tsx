@@ -399,7 +399,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     borderLeftWidth: 20,
     borderTopColor: 'transparent',
     borderBottomColor: 'transparent',
-    borderLeftColor: colors.accentText,
+    borderLeftColor: colors.accent,
   },
   timerResetText: { fontSize: typography.fontSize.xs, color: colors.textSecondary },
 

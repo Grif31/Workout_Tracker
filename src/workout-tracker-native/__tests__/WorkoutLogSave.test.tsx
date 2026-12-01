@@ -28,8 +28,13 @@ jest.mock('@react-native-community/netinfo', () => ({
     addEventListener: (cb: any) => { mockNetInfoListener = cb; return () => { mockNetInfoListener = null; }; },
   },
 }));
-const mockEnqueueWorkout = jest.fn((_payload: any) => Promise.resolve());
-jest.mock('../utils/offlineQueue', () => ({ enqueueWorkout: (p: any) => mockEnqueueWorkout(p) }));
+const mockEnqueueWorkout = jest.fn((_payload: any, _meta?: any) => Promise.resolve());
+jest.mock('../utils/offlineQueue', () => ({ enqueueWorkout: (p: any, meta: any) => mockEnqueueWorkout(p, meta) }));
+const mockSyncFinished = jest.fn();
+jest.mock('../utils/healthSync', () => ({
+  ...jest.requireActual('../utils/healthSync'),
+  syncFinishedWorkout: (w: any) => mockSyncFinished(w),
+}));
 const mockClearSession = jest.fn();
 jest.mock('../context/WorkoutSessionContext', () => ({
   useWorkoutSession: () => ({
@@ -380,5 +385,81 @@ describe('WorkoutLog save', () => {
       render(<WorkoutLog prefill={prefill as any} onSubmit={jest.fn()} onCancel={jest.fn()} />);
       expect(mockNetInfoListener).toBeNull();
     });
+  });
+});
+
+describe('WorkoutLog saved timing', () => {
+  const MIN = 60_000;
+  const START = new Date('2026-09-17T09:00:00');
+  const { date: _date, ...today } = prefill;
+  let alertSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    // Only the clock is faked: the save awaits real promises and timers
+    jest.useFakeTimers({
+      now: START,
+      doNotFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate',
+        'nextTick', 'queueMicrotask', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'],
+    });
+    mockNetInfoFetch.mockResolvedValue({ isConnected: true, isInternetReachable: true });
+    mockServer({ status: 201, body: { id: 42 } });
+    alertSpy = answerAlertsWith('Check Off & Save');
+  });
+  afterEach(() => { alertSpy.mockRestore(); jest.useRealTimers(); });
+
+  const wait = (min: number) => jest.setSystemTime(Date.now() + min * MIN);
+  const press = (r: ReturnType<typeof render>, label: string) => fireEvent.press(r.getByText(label));
+  const start = () => render(<WorkoutLog prefill={today as any} onSubmit={jest.fn()} onCancel={jest.fn()} />);
+
+  // 40 min, a 30 min pause, 25 min: ends 10:35, so 65 counted minutes put the start at 9:30
+  const trainWithPause = () => {
+    const r = start();
+    wait(40); press(r, 'Duration');
+    wait(30); press(r, 'Duration');
+    wait(25);
+    return r;
+  };
+  const END = START.getTime() + 95 * MIN;
+
+  it('posts the running time without the pause, and the hour it started', async () => {
+    press(trainWithPause(), 'Save');
+    await waitFor(() => expect(saveCalls()).toHaveLength(1));
+    expect(JSON.parse(saveCalls()[0][1].body)).toMatchObject({ duration: 65, local_start_hour: 9 });
+  });
+
+  it('gives Health the same start and end', async () => {
+    press(trainWithPause(), 'Save');
+    await waitFor(() => expect(mockSyncFinished).toHaveBeenCalledTimes(1));
+    const { startDate, endDate } = mockSyncFinished.mock.calls[0][0];
+    expect(endDate.getTime()).toBe(END);
+    expect(startDate.getTime()).toBe(END - 65 * MIN);
+  });
+
+  it('queues the same times offline', async () => {
+    mockNetInfoFetch.mockResolvedValue({ isConnected: false, isInternetReachable: false });
+    press(trainWithPause(), 'Save');
+    await waitFor(() => expect(mockEnqueueWorkout).toHaveBeenCalledTimes(1));
+    const [payload, meta] = mockEnqueueWorkout.mock.calls[0];
+    expect(payload).toMatchObject({ duration: 65, local_start_hour: 9 });
+    expect(meta).toMatchObject({
+      startedAt: new Date(END - 65 * MIN).toISOString(), endedAt: new Date(END).toISOString(),
+    });
+  });
+
+  it('does not count the pause when saved while paused', async () => {
+    const r = start();
+    wait(40); press(r, 'Duration');
+    wait(30); press(r, 'Save');
+    await waitFor(() => expect(saveCalls()).toHaveLength(1));
+    expect(JSON.parse(saveCalls()[0][1].body).duration).toBe(40);
+  });
+
+  it('counts from the reset', async () => {
+    const r = start();
+    wait(40); press(r, 'Reset');
+    wait(15); press(r, 'Save');
+    await waitFor(() => expect(saveCalls()).toHaveLength(1));
+    expect(JSON.parse(saveCalls()[0][1].body).duration).toBe(15);
   });
 });

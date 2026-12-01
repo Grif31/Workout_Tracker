@@ -101,7 +101,7 @@ jest.mock('./context/ThemeContext', () => ({
       background: '#000', surface: '#1C1C1E', border: '#333', switchTrack: '#333', inputBorder: '#6E6E73', prGold: '#f9de73', prGoldBorder: '#f9de73',
       textPrimary: '#FFF', textSecondary: '#AAA', placeholder: '#666',
       accent: '#30D158', accentText: '#000', accentDark: '#30D158', save: '#30D158', danger: '#FF453A', dangerText: '#000000',
-      warmup: '#FF9500',
+      warmup: '#FF9500', skeleton: '#3E3E41',
     },
     mode: 'dark',
     accentPreset: { name: 'Green', value: '#30D158', text: '#000' },
