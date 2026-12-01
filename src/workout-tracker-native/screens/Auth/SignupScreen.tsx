@@ -71,10 +71,12 @@ export default function SignupScreen({ navigation }: Props) {
   const passwordRef = useRef<TextInput>(null);
   const confirmRef  = useRef<TextInput>(null);
 
-  // Editing a field clears its own error, not the others'
+  // Editing a field clears its own error, not the others', except that a password
+  // mismatch is about both fields
   const edit = (field: Field, set: (v: string) => void) => (v: string) => {
     set(v);
     if (errors[field]) setErrors(prev => ({ ...prev, [field]: undefined }));
+    if (field === 'password' && confirmPassword && errors.confirm) setErrors(prev => ({ ...prev, confirm: undefined }));
   };
 
   const handleSignup = async () => {

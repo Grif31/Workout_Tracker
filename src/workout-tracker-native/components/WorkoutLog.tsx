@@ -81,7 +81,7 @@ import PlateCalculatorModal from './PlateCalculatorModal';
 import UndoBar from './UndoBar';
 import { syncFinishedWorkout } from '../utils/healthSync';
 import type { NewAchievement } from '../utils/achievements';
-import { normalizeSupersets, pairExercises, removeFromSuperset, supersetPositions, completesRound, nextInRound, canJoinSuperset, logOrder } from '../utils/supersets';
+import { normalizeSupersets, restoreExercise, pairExercises, removeFromSuperset, supersetPositions, completesRound, nextInRound, canJoinSuperset, logOrder } from '../utils/supersets';
 
 type EditableSetField = 'reps' | 'weight';
 
@@ -561,6 +561,8 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
 
   const toggleTimer = useCallback(() => {
     if (timerPausedRef.current) {
+      // Set now, not in the effect: the clock mounts and reads getElapsed before it runs
+      startRef.current = new Date();
       setTimerPaused(false);
     } else {
       baseRef.current = baseRef.current + Math.floor((Date.now() - startRef.current.getTime()) / 1000);
@@ -1137,19 +1139,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
         message: `Removed ${ex.name}`,
         restore: () => setExercises(prev => {
           if (prev.some(e => e.uid === ex.uid)) return prev;
-          const next = [...prev];
-          let back = ex;
-          if (mates.length) {
-            const mateNow = next.find(e => mates.includes(e.uid));
-            const group = mateNow?.superset_group
-              ?? Math.max(0, ...next.map(e => e.superset_group ?? 0)) + 1;
-            back = { ...ex, superset_group: group };
-            for (let i = 0; i < next.length; i++) {
-              if (mates.includes(next[i].uid) && next[i].superset_group == null) next[i] = { ...next[i], superset_group: group };
-            }
-          }
-          next.splice(Math.min(exIndex, next.length), 0, back);
-          return normalizeSupersets(next);
+          return restoreExercise(prev, ex, exIndex, e => mates.includes(e.uid), mates.length);
         }),
       });
     });
@@ -2399,6 +2389,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
 
       <UndoBar
         visible={pendingUndo !== null}
+        undoKey={pendingUndo}
         message={pendingUndo?.message ?? ''}
         onUndo={runUndo}
         onDismiss={() => setPendingUndo(null)}

@@ -93,6 +93,34 @@ describe('ResetPasswordScreen', () => {
       expect(url).toContain('/api/forgot-password');
     });
 
+    it('drops the old code and its error when a new one is sent', async () => {
+      mockFetch({ message: 'Invalid or expired code.' }, false, 400);
+      const { getByText, getByPlaceholderText, queryByText } = render(
+        <ResetPasswordScreen navigation={nav as any} route={route as any} />
+      );
+      fireEvent.changeText(getByPlaceholderText('6-digit code'), '000000');
+      fireEvent.press(getByText('Verify Code'));
+      await waitFor(() => expect(getByText('Invalid or expired code.')).toBeTruthy());
+      mockFetch({ message: 'ok' }, true);
+      fireEvent.press(getByText('Resend'));
+      await waitFor(() => expect(getByText('Sent. Check your email')).toBeTruthy());
+      expect(queryByText('Invalid or expired code.')).toBeNull();
+      expect(getByPlaceholderText('6-digit code').props.value).toBe('');
+    });
+
+    it('clears a mismatch when the new password is the one corrected', async () => {
+      const { getByText, getByPlaceholderText, getByLabelText, queryByText } = render(
+        <ResetPasswordScreen navigation={nav as any} route={route as any} />
+      );
+      await getToStep2(getByText, getByPlaceholderText);
+      fireEvent.changeText(getByLabelText('New password'), 'abcdeg');
+      fireEvent.changeText(getByLabelText('Confirm new password'), 'abcdef');
+      fireEvent.press(getByText('Reset Password'));
+      expect(getByText('Passwords do not match.')).toBeTruthy();
+      fireEvent.changeText(getByLabelText('New password'), 'abcdef');
+      expect(queryByText('Passwords do not match.')).toBeNull();
+    });
+
     it('shows a connection error if resend fails', async () => {
       (global.fetch as jest.Mock) = jest.fn(() => Promise.reject(new Error('down')));
       const { getByText } = render(<ResetPasswordScreen navigation={nav as any} route={route as any} />);

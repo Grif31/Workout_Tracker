@@ -7,6 +7,8 @@ import { motionTiming } from '../utils/motion';
 
 type Props = {
   visible: boolean;
+  /** Identifies what is being undone: two removals can share a message, and the second needs its own full window. */
+  undoKey?: unknown;
   message: string;
   onUndo: () => void;
   onDismiss: () => void;
@@ -20,7 +22,7 @@ type Props = {
 
 const AUTO_DISMISS_MS = 4000;
 
-export default function UndoBar({ visible, message, onUndo, onDismiss, actionLabel = 'Undo', prominent = false, bottomOffset = 0 }: Props) {
+export default function UndoBar({ visible, undoKey, message, onUndo, onDismiss, actionLabel = 'Undo', prominent = false, bottomOffset = 0 }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const anim = useRef(new Animated.Value(0)).current;
@@ -36,7 +38,7 @@ export default function UndoBar({ visible, message, onUndo, onDismiss, actionLab
       timer.current = setTimeout(() => onDismissRef.current(), AUTO_DISMISS_MS);
     }
     return () => { if (timer.current) clearTimeout(timer.current); };
-  }, [visible, message]);
+  }, [visible, message, undoKey]);
 
   if (!visible) return null;
 

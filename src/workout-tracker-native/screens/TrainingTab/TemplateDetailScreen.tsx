@@ -27,12 +27,12 @@ import { useDiscardGuard } from '../../utils/useDiscardGuard';
 import { captureAndShare } from '../../utils/shareCapture';
 import TemplateShareCard from '../../components/share/TemplateShareCard';
 import SupersetPickerModal from '../../components/workout/SupersetPickerModal';
-import { normalizeSupersets, pairExercises, removeFromSuperset, supersetPositions, canJoinSuperset } from '../../utils/supersets';
+import { normalizeSupersets, restoreExercise, pairExercises, removeFromSuperset, supersetPositions, canJoinSuperset } from '../../utils/supersets';
 
 type Props = NativeStackScreenProps<TrainingStackParamsList, 'TemplateDetail'>;
 type Exercise = TemplateExercise;
 type Template = { id: number; name: string; exercises: Exercise[]; programming_json?: string | null };
-type RemovedState = { index: number; exercise: Exercise } | null;
+type RemovedState = { index: number; exercise: Exercise; mates: number[] } | null;
 
 // What the user can change, for spotting unsaved edits
 const snapshot = (name: string, exercises: Exercise[], prog: Record<number, ProgrammingEntry>) =>
@@ -133,18 +133,19 @@ export default function TemplateDetailScreen({ route, navigation }: Props) {
     const index = exercises.findIndex(e => e.id === id);
     if (index < 0) return;
     const exercise = exercises[index];
+    const mates = exercise.superset_group == null ? [] : exercises
+      .filter(e => e.id !== id && e.superset_group === exercise.superset_group)
+      .map(e => e.id);
     setExercises(prev => normalizeSupersets(prev.filter(e => e.id !== id)));
-    setRemoved({ index, exercise });
+    setRemoved({ index, exercise, mates });
   };
 
   const undoRemove = () => {
     if (!removed) return;
-    const { index, exercise } = removed;
+    const { index, exercise, mates } = removed;
     setExercises(prev => {
       if (prev.some(e => e.id === exercise.id)) return prev;
-      const next = [...prev];
-      next.splice(Math.min(index, next.length), 0, exercise);
-      return normalizeSupersets(next);
+      return restoreExercise(prev, exercise, index, e => mates.includes(e.id), mates.length);
     });
     setRemoved(null);
   };
@@ -393,6 +394,7 @@ export default function TemplateDetailScreen({ route, navigation }: Props) {
 
       <UndoBar
         visible={removed !== null}
+        undoKey={removed}
         message={removed ? `Removed ${removed.exercise.name}` : ''}
         onUndo={undoRemove}
         onDismiss={() => setRemoved(null)}

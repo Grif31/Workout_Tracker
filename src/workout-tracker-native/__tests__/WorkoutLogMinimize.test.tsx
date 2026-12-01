@@ -85,6 +85,17 @@ describe('WorkoutLog minimize and resume timer', () => {
     expect(mockSaveSession.mock.calls[0][0].baseElapsed).toBe(360);
   });
 
+  it('shows the paused time the moment it resumes', () => {
+    const r = render(<WorkoutLog onSubmit={jest.fn()} onCancel={jest.fn()} />);
+    advance(10 * MIN);
+    toggleTimer(r);
+    advance(5 * MIN);
+    toggleTimer(r);
+    expect(r.getByText('10:00')).toBeTruthy();
+    advance(1000);
+    expect(r.getByText('10:01')).toBeTruthy();
+  });
+
   it('keeps a paused timer paused and frozen when minimized', () => {
     const r = render(<WorkoutLog onSubmit={jest.fn()} onCancel={jest.fn()} />);
     advance(5 * MIN);

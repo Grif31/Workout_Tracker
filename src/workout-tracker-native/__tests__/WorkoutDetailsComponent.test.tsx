@@ -83,3 +83,77 @@ describe('WorkoutDetails save as template', () => {
     });
   });
 });
+
+describe('WorkoutDetails save as template dialog', () => {
+  const { Alert, Modal } = require('react-native');
+  const { fireEvent, act } = require('@testing-library/react-native');
+  const workout = { ...mockWorkout, exercises: [{ id: 2, name: 'Bench Press', exercise_template_id: 10, sets: [] }] };
+  let answer: (res: any) => void;
+  let alert: jest.SpyInstance;
+
+  const openDialog = async () => {
+    let choose: any = null;
+    let options: string[] = [];
+    jest.spyOn(require('@expo/react-native-action-sheet'), 'useActionSheet').mockReturnValue({
+      showActionSheetWithOptions: (o: any, cb: any) => { options = o.options; choose = cb; },
+    });
+    (global.fetch as jest.Mock) = jest.fn((_url, init) => init?.method === 'POST'
+      ? new Promise(resolve => { answer = resolve; })
+      : Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(workout) }));
+    const r = render(<WorkoutDetailsComponent workoutId={1} onSaveAsTemplate={jest.fn()} />);
+    await waitFor(() => expect(r.getByLabelText('Workout options')).toBeTruthy());
+    fireEvent.press(r.getByLabelText('Workout options'));
+    act(() => choose(options.indexOf('Save as Template')));
+    return r;
+  };
+  const posts = () => (global.fetch as jest.Mock).mock.calls.filter(([, init]) => init?.method === 'POST').length;
+  const reply = (status: number, body = {}) =>
+    act(async () => { answer({ ok: status < 300, status, json: async () => body }); });
+  const dismissed = (r: any) => act(() => { r.UNSAFE_getAllByType(Modal).find((m: any) => m.props.onDismiss).props.onDismiss(); });
+
+  beforeEach(() => { alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {}); });
+  afterEach(() => { alert.mockRestore(); jest.useRealTimers(); });
+
+  it('sends one request however often Save is tapped', async () => {
+    const r = await openDialog();
+    const press = r.getByText('Save');
+    act(() => { fireEvent.press(press); fireEvent.press(press); });
+    fireEvent.press(r.getByText('Saving…'));
+    await act(async () => {});
+    expect(posts()).toBe(1);
+  });
+
+  it('can save again after the name was taken', async () => {
+    const r = await openDialog();
+    fireEvent.press(r.getByText('Save'));
+    await act(async () => {});
+    await reply(409, { message: 'You already have a template with this name.' });
+    expect(r.getByText('You already have a template with this name.')).toBeTruthy();
+    fireEvent.press(r.getByText('Save'));
+    await act(async () => {});
+    expect(posts()).toBe(2);
+  });
+
+  it.each([[201, 'Template Saved'], [500, "Couldn't Save Template"]])('on a %s, alerts only once the dialog is gone', async (status, title) => {
+    const r = await openDialog();
+    fireEvent.press(r.getByText('Save'));
+    await act(async () => {});
+    await reply(status as number);
+    expect(alert).not.toHaveBeenCalled();
+    dismissed(r);
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(alert.mock.calls[0][0]).toBe(title);
+  });
+
+  it('alerts anyway if iOS never reports the dismissal', async () => {
+    const r = await openDialog();
+    fireEvent.press(r.getByText('Save'));
+    await act(async () => {});
+    jest.useFakeTimers();
+    await reply(201);
+    expect(alert).not.toHaveBeenCalled();
+    act(() => { jest.advanceTimersByTime(800); });
+    expect(alert).toHaveBeenCalledTimes(1);
+    r.unmount();
+  });
+});

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -45,18 +45,23 @@ export default function PlateauNudge({ isPremium, onOpenLift }: Props) {
     setLiftState(next);
   }, [cacheKey]);
 
+  // A dismissal whose write to storage may not have landed when the list is read
+  const justDismissed = useRef(new Set<number>());
+
   useEffect(() => {
     if (!isPremium || !user?.id) return;
     let cancelled = false;
     (async () => {
       try {
-        const [res, raw] = await Promise.all([apiFetch('/api/stats/pr-velocity'), AsyncStorage.getItem(storageKey)]);
+        const res = await apiFetch('/api/stats/pr-velocity');
         if (!res.ok || cancelled) return;
+        const data = await res.json();
+        // Read last: the cached card can be dismissed while the request is out
+        const raw = await AsyncStorage.getItem(storageKey);
         let dismissed: Record<string, number> = {};
         try { dismissed = raw ? JSON.parse(raw) : {}; } catch { }
-        const data = await res.json();
         const next = (data.exercises as LiftVelocity[] | undefined)?.find(e =>
-          e.status === 'plateau' && e.exercise_name
+          e.status === 'plateau' && e.exercise_name && !justDismissed.current.has(e.exercise_template_id)
           && Date.now() - (dismissed[String(e.exercise_template_id)] ?? 0) > REMIND_AFTER_DAYS * DAY_MS);
         if (!cancelled) setLift(next ?? null);
       } catch { }
@@ -66,6 +71,7 @@ export default function PlateauNudge({ isPremium, onOpenLift }: Props) {
 
   const dismiss = useCallback(async () => {
     if (!lift) return;
+    justDismissed.current.add(lift.exercise_template_id);
     setLift(null);
     try {
       const raw = await AsyncStorage.getItem(storageKey);

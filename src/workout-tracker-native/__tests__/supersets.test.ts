@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import {
   normalizeSupersets, pairExercises, removeFromSuperset, supersetPositions,
-  completesRound, nextInRound, currentExerciseIndex, logOrder, type SupersetMember,
+  completesRound, nextInRound, currentExerciseIndex, logOrder, restoreExercise, type SupersetMember,
 } from '../utils/supersets';
 
 type Kind = 'strength' | 'cardio' | 'duration' | 'Cardio';
@@ -204,5 +204,29 @@ describe('logOrder', () => {
       ex('strength', null, [set()]),
     ];
     expect(pairs(list)).toEqual(['0:0', '1:0', '1:1', '2:0', '1:2', '2:1', '2:2', '3:0']);
+  });
+});
+
+describe('restoreExercise', () => {
+  type Item = { id: string; superset_group: number | null };
+  const list = (spec: string): Item[] => spec.split(' ').map(s => ({ id: s[0], superset_group: s[1] ? Number(s[1]) : null }));
+  const show = (items: Item[]) => items.map(i => `${i.id}${i.superset_group ?? ''}`).join(' ');
+  const restore = (now: string, removed: string, at: number, mates = '') =>
+    show(restoreExercise(list(now), list(removed)[0], at, e => mates.includes(e.id), mates.length));
+
+  it.each([
+    ['goes back to its index', 'A B', 'X', 1, '', 'A X B'],
+    ['goes to the end when the list got shorter', 'A', 'X', 3, '', 'A X'],
+    ['does not split a superset made since', 'A1 B1', 'X', 1, '', 'X A1 B1'],
+    ['goes to the nearer edge of a longer one', 'A1 B1 C1', 'X', 2, '', 'A1 B1 C1 X'],
+    ['fits between two supersets', 'A1 B1 C2 D2', 'X', 2, '', 'A1 B1 X C2 D2'],
+    ['rebuilds the pair its removal dissolved', 'B C', 'A1', 0, 'B', 'A1 B1 C'],
+    ['rejoins its tri-set in its old place', 'A1 C1', 'B1', 1, 'AC', 'A1 B1 C1'],
+    ['follows its superset when that moved', 'X Y A1 B1', 'C1', 0, 'AB', 'X Y C1 A1 B1'],
+    ['stays out of a superset taken apart since', 'A Y B', 'C1', 0, 'AB', 'C A Y B'],
+    ['does not join a stranger that now has its old key', 'C1 D1', 'A1', 1, '', 'A C1 D1'],
+  ])('%s', (_name, now, removed, at, mates, want) => {
+    // A removed member with no partners left comes back on its own
+    expect(restore(now, removed, at, mates)).toBe(want);
   });
 });

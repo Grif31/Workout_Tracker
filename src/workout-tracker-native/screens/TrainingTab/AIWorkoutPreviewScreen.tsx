@@ -400,6 +400,7 @@ export default function AIWorkoutPreviewScreen({ route, navigation }: Props) {
 
       <UndoBar
         visible={removed !== null}
+        undoKey={removed}
         message={removed ? `Removed ${removed.exercise.name}` : ''}
         onUndo={undoRemove}
         onDismiss={() => setRemoved(null)}

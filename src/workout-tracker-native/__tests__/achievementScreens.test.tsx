@@ -442,6 +442,28 @@ describe('BadgeDetailModal', () => {
   });
 });
 
+describe('BadgeDetailModal strip offset', () => {
+  const track = fixture().tracks[0];
+  const offset = (badges: typeof track.badges, i: number) => {
+    const b = badges[i];
+    const r = render(
+      <BadgeDetailModal weightUnit="lbs" distanceUnit="mi" onClose={jest.fn()}
+        detail={{ key: b.key, title: b.title, threshold: b.threshold, unit: track.unit, value: track.value, state: b, track: { ...track, badges } }} />,
+    );
+    const strip = r.UNSAFE_getAllByType(ScrollView).find(s => s.props.contentOffset)!;
+    return strip.props.contentOffset.x;
+  };
+
+  it('never opens past the end of the strip', () => {
+    jest.spyOn(require('react-native'), 'useWindowDimensions').mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 1 });
+    // Four badges fit on the card, so there is nowhere to scroll
+    expect(offset(track.badges.slice(0, 4), 3)).toBe(0);
+    const n = track.badges.length;
+    expect(offset(track.badges, n - 1)).toBe(Math.max(0, n * 56 - (390 - 32 - 48)));
+    jest.restoreAllMocks();
+  });
+});
+
 describe('BadgeDetailModal spin and strip', () => {
   const props = { weightUnit: 'lbs', distanceUnit: 'mi' as const, onClose: jest.fn() };
   const track = fixture().tracks[0];

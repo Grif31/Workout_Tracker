@@ -86,6 +86,8 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [data, setData] = useState<EnduranceData | null>(null);
+  const shownRef = useRef<EnduranceData | null>(null);
+  const show = (next: EnduranceData) => { shownRef.current = next; setData(next); };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [missingGender, setMissingGender] = useState(false);
@@ -147,15 +149,15 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
         return;
       }
       const next: EnduranceData = await res.json();
-      // An unchanged refetch would re-render the whole screen mid-sweep for nothing
-      const cached = appCache.get<EnduranceData>('endurance_score');
-      if (cached && JSON.stringify(cached) === JSON.stringify(next)) {
+      // An unchanged refetch would re-render the whole screen mid-sweep for nothing.
+      // Compared with what's on screen, not the cache: Progress writes that key too
+      if (shownRef.current && JSON.stringify(shownRef.current) === JSON.stringify(next)) {
         setMissingGender(false);
         setError(false);
         checkRankUp(next);
         return;
       }
-      setData(next);
+      show(next);
       setMissingGender(false);
       setError(false);
       appCache.set('endurance_score', next);
@@ -178,7 +180,7 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
 
     const cached = appCache.get<EnduranceData>('endurance_score');
     if (cached) {
-      setData(cached);
+      show(cached);
       setLoading(false);
     } else {
       setLoading(true);

@@ -88,6 +88,16 @@ describe('EnduranceScoreScreen', () => {
       await waitFor(() => expect(getByText('No Runs Yet')).toBeTruthy());
     });
 
+    it('shows a score Progress cached while this request was out', async () => {
+      (global.fetch as jest.Mock) = jest.fn(async () => {
+        appCache.set('endurance_score', payload());
+        return { ok: true, status: 200, json: async () => payload() };
+      });
+      const { getByText, queryByText } = await renderScreen();
+      expect(queryByText('No Runs Yet')).toBeNull();
+      expect(getByText('5K')).toBeTruthy();
+    });
+
     it('says so when the score cannot be loaded', async () => {
       mockResponse({}, 500);
       const { getByText } = await renderScreen();

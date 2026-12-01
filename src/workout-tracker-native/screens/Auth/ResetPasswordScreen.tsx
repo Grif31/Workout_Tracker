@@ -84,6 +84,7 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
 
   const handleResend = async () => {
     setError('');
+    setCodeError('');
     setResent(false);
     setResending(true);
     try {
@@ -94,6 +95,8 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
       });
       if (res.ok) {
         setResent(true);
+        // The code in the field was from the previous email
+        setOtp('');
       } else {
         // e.g. the rate limit: saying "sent" would leave them waiting for nothing
         const data = await res.json().catch(() => null);
@@ -238,7 +241,7 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
                 </Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.resendRow} onPress={handleResend} disabled={resending}>
+              <TouchableOpacity style={styles.resendRow} onPress={handleResend} disabled={resending || loading || otpVerified}>
                 <Text style={styles.resendText}>Didn't receive a code? </Text>
                 <Text style={[styles.resendText, { color: AUTH.accent }]}>
                   {resending ? 'Sending…' : resent ? 'Sent. Check your email' : 'Resend'}
@@ -261,7 +264,12 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
                 submitBehavior="submit"
                 onSubmitEditing={() => confirmRef.current?.focus()}
                 value={newPassword}
-                onChangeText={v => { setNewPassword(v); if (pwError) setPwError(''); }}
+                onChangeText={v => {
+                  setNewPassword(v);
+                  if (pwError) setPwError('');
+                  // A mismatch is about both fields
+                  if (confirmPw && confirmError) setConfirmError('');
+                }}
                 autoFocus
               />
 

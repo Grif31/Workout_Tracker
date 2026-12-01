@@ -96,6 +96,36 @@ export function removeFromSuperset<E extends SupersetItem>(exercises: E[], idx: 
   return normalizeSupersets(list);
 }
 
+/**
+ * Undoes a removal, whatever happened to the list since. `isMate` picks out its
+ * `mateCount` partners from before: it rejoins the superset they're in, or
+ * rebuilds the pair its removal dissolved. It goes back to index `at`, nudged as
+ * far as needed to sit with its own superset and not split anyone else's.
+ */
+export function restoreExercise<E extends SupersetItem>(
+  exercises: E[], ex: E, at: number, isMate: (e: E) => boolean, mateCount: number,
+): E[] {
+  const list = exercises.slice();
+  let mateIdx = list.findIndex(e => isMate(e) && e.superset_group != null);
+  // An ungrouped lone partner lost its superset to the removal. Two or more
+  // keep theirs, so if those are ungrouped the user took it apart
+  if (mateIdx < 0 && mateCount === 1) mateIdx = list.findIndex(isMate);
+
+  let index = Math.min(at, list.length);
+  let group: number | null = null;
+  if (mateIdx >= 0) {
+    group = list[mateIdx].superset_group ?? Math.max(0, ...list.map(e => e.superset_group ?? 0)) + 1;
+    list[mateIdx] = withGroup(list[mateIdx], group);
+    const [start, end] = groupBounds(list, mateIdx);
+    index = Math.min(Math.max(index, start), end + 1);
+  } else if (index < list.length) {
+    const [start, end] = groupBounds(list, index);
+    if (index > start) index = index - start <= end + 1 - index ? start : end + 1;
+  }
+  list.splice(index, 0, withGroup(ex, group));
+  return normalizeSupersets(list);
+}
+
 /** Per exercise, where it sits in its superset; null when it isn't in one. */
 export function supersetPositions(exercises: SupersetItem[]): (SupersetPosition | null)[] {
   const out: (SupersetPosition | null)[] = exercises.map(() => null);

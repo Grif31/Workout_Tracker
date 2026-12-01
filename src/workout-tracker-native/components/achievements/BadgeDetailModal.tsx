@@ -54,7 +54,8 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { width } = useWindowDimensions();
-  const size = Math.min(MAX_BADGE, width - spacing.md * 2 - spacing.lg * 2);
+  const cardInner = width - spacing.md * 2 - spacing.lg * 2;
+  const size = Math.min(MAX_BADGE, cardInner);
   const [flipped, setFlipped] = useState(false);
   const shareRef = useRef<View>(null);
   const flipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -126,6 +127,8 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
   const backShape = fitBack(look.art, backLines({ badgeKey: detail.key, title: detail.title, earned: earnedBack, progress }))?.shape ?? look.art;
   const strip = opened?.track && opened.track.badges.length > 1 ? opened.track.badges : null;
   const openedAt = strip ? strip.findIndex(b => b.key === opened!.key) : 0;
+  // Clamped here: a native scroll view doesn't reliably clamp its initial offset
+  const stripMax = strip ? Math.max(0, strip.length * STRIP_ITEM - cardInner) : 0;
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
@@ -188,7 +191,7 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
             <ScrollView
               horizontal showsHorizontalScrollIndicator={false} style={styles.strip}
               contentContainerStyle={styles.stripContent}
-              contentOffset={{ x: Math.max(0, (openedAt - 1.5) * STRIP_ITEM), y: 0 }}
+              contentOffset={{ x: Math.min(stripMax, Math.max(0, (openedAt - 1.5) * STRIP_ITEM)), y: 0 }}
             >
               {strip.map(b => {
                 const selected = b.key === detail.key;

@@ -103,6 +103,18 @@ describe('PlateauNudge', () => {
     expect(render(<PlateauNudge isPremium onOpenLift={jest.fn()} />).toJSON()).toBeNull();
   });
 
+  it('does not bring back a lift dismissed while the refetch is out', async () => {
+    installServer([lift({ status: 'plateau' })]);
+    (await renderNudge()).unmount();
+    let answer: (res: any) => void = () => {};
+    (global.fetch as jest.Mock) = jest.fn(() => new Promise(resolve => { answer = resolve; }));
+    const r = await renderNudge();
+    await act(async () => { fireEvent.press(r.getByText('Not now')); });
+    await act(async () => { answer({ ok: true, status: 200, json: async () => ({ exercises: [lift({ status: 'plateau' })] }) }); });
+    expect(r.toJSON()).toBeNull();
+    expect(appCache.get(`plateau_lift_${mockUser.id}`)).toBeNull();
+  });
+
   it('names the most-trained lift that has plateaued with its equipment, and opens it with all it knows', async () => {
     installServer([lift({ status: 'gaining', exercise_name: 'Squat', exercise_template_id: 9 }),
       lift({ status: 'plateau', equipment: 'Barbell', muscle_group: 'Chest, Triceps', image_url: '/static/b.gif', is_custom: false }),

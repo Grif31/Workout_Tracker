@@ -107,6 +107,22 @@ export default function WorkoutDetailsScreen({
   const [templateModal, setTemplateModal] = useState<{ visible: boolean; name: string; excluded: number; error?: string }>({
     visible: false, name: '', excluded: 0,
   });
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const savingTemplateRef = useRef(false);
+  // An alert raised while iOS is still dismissing the dialog goes down with it,
+  // so the outcome waits for onDismiss. Android has no onDismiss and no such
+  // problem; the iOS timer is for an onDismiss that never arrives.
+  const afterTemplateModal = useRef<(() => void) | null>(null);
+  const runAfterTemplateModal = useCallback(() => {
+    const queued = afterTemplateModal.current;
+    afterTemplateModal.current = null;
+    queued?.();
+  }, []);
+  useEffect(() => {
+    if (templateModal.visible) return;
+    const t = setTimeout(runAfterTemplateModal, Platform.OS === 'ios' ? 800 : 0);
+    return () => clearTimeout(t);
+  }, [templateModal.visible, runAfterTemplateModal]);
   const [distanceUnit, setDistanceUnit] = useState<'km' | 'mi'>('mi');
 
   useEffect(() => {
@@ -190,12 +206,18 @@ export default function WorkoutDetailsScreen({
   };
 
   const doSaveTemplate = async () => {
+    if (savingTemplateRef.current) return;
+    savingTemplateRef.current = true;
+    setSavingTemplate(true);
     const name = templateModal.name.trim() || workout!.name;
     // Groups ride alongside the ids, so filter the exercises, not the ids
     const kept = workout!.exercises.filter(e => e.exercise_template_id != null);
     const ids = kept.map(e => e.exercise_template_id);
     const supersetGroups = kept.map(e => e.superset_group ?? null);
-    const close = () => setTemplateModal(m => ({ ...m, visible: false, error: undefined }));
+    const closeThen = (after?: () => void) => {
+      afterTemplateModal.current = after ?? null;
+      setTemplateModal(m => ({ ...m, visible: false, error: undefined }));
+    };
     try {
       const res = await apiFetch('/api/workout-templates', {
         method: 'POST',
@@ -203,21 +225,27 @@ export default function WorkoutDetailsScreen({
         body: JSON.stringify({ name, exercise_template_ids: ids, superset_groups: supersetGroups }),
       });
       if (res.ok) {
-        close();
-        Alert.alert('Template Saved', `"${name}" saved as a template.`);
+        closeThen(() => Alert.alert('Template Saved', `"${name}" saved as a template.`));
         onSaveAsTemplate?.();
       } else if (res.status === 409) {
         // The dialog stays open with the reason under the name, so a new one is a keystroke away
         const data = await res.json();
         setTemplateModal(m => ({ ...m, error: data.message || 'You already have a template with this name.' }));
       } else {
-        close();
-        Alert.alert("Couldn't Save Template", 'Try again in a moment.');
+        closeThen(() => Alert.alert("Couldn't Save Template", 'Try again in a moment.'));
       }
     } catch (err) {
-      close();
-      if (!isNetworkError(err)) Alert.alert("Couldn't Save Template", 'Try again in a moment.');
+      closeThen(isNetworkError(err) ? undefined : () => Alert.alert("Couldn't Save Template", 'Try again in a moment.'));
+    } finally {
+      savingTemplateRef.current = false;
+      setSavingTemplate(false);
     }
+  };
+
+  // Held open while a save is out: its outcome decides whether the dialog closes
+  const cancelTemplate = () => {
+    if (savingTemplateRef.current) return;
+    setTemplateModal(m => ({ ...m, visible: false, error: undefined }));
   };
 
   const handleShare = async () => {
@@ -823,7 +851,8 @@ export default function WorkoutDetailsScreen({
       visible={templateModal.visible}
       transparent
       animationType="fade"
-      onRequestClose={() => setTemplateModal(m => ({ ...m, visible: false, error: undefined }))}
+      onRequestClose={cancelTemplate}
+      onDismiss={runAfterTemplateModal}
     >
       <KeyboardAvoidingView
         style={styles.modalBackdrop}
@@ -850,12 +879,17 @@ export default function WorkoutDetailsScreen({
           <View style={styles.modalBtns}>
             <TouchableOpacity
               style={styles.modalCancelBtn}
-              onPress={() => setTemplateModal(m => ({ ...m, visible: false, error: undefined }))}
+              onPress={cancelTemplate}
+              disabled={savingTemplate}
             >
               <Text style={styles.modalCancelText}>Cancel</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.modalSaveBtn} onPress={doSaveTemplate}>
-              <Text style={styles.modalSaveText}>Save</Text>
+            <TouchableOpacity
+              style={[styles.modalSaveBtn, savingTemplate && { opacity: 0.6 }]}
+              onPress={doSaveTemplate}
+              disabled={savingTemplate}
+            >
+              <Text style={styles.modalSaveText}>{savingTemplate ? 'Saving…' : 'Save'}</Text>
             </TouchableOpacity>
           </View>
         </View>

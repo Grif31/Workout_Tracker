@@ -49,6 +49,18 @@ describe('SignupScreen', () => {
     expect(getByText('Passwords do not match.')).toBeTruthy();
   });
 
+  it('clears a mismatch when the password is the one corrected', () => {
+    const { getAllByText, getByText, getByLabelText, queryByText } = render(
+      <SignupScreen navigation={nav as any} route={route as any} />
+    );
+    fireEvent.changeText(getByLabelText('Password'), 'abcdeg');
+    fireEvent.changeText(getByLabelText('Confirm password'), 'abcdef');
+    fireEvent.press(getAllByText('Create Account')[getAllByText('Create Account').length - 1]);
+    expect(getByText('Passwords do not match.')).toBeTruthy();
+    fireEvent.changeText(getByLabelText('Password'), 'abcdef');
+    expect(queryByText('Passwords do not match.')).toBeNull();
+  });
+
   it('shows error when password is too short', () => {
     const { getAllByText, getByText, getByPlaceholderText, getByLabelText } = render(
       <SignupScreen navigation={nav as any} route={route as any} />
