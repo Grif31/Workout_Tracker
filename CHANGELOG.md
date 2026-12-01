@@ -53,6 +53,7 @@
 - Swiping back from Home no longer returns you to a finished workout's summary.
 - Typing in a workout stays smooth on long workouts.
 - Regenerating an AI template keeps the muscles it was built around.
+- Saving a workout no longer closes the app when Apple Health turns the workout down; the workout still saves to Aretē.
 
 ## Server (2026-11-18)
 
