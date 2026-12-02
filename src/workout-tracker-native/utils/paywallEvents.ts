@@ -1,4 +1,5 @@
 import { apiFetch } from './api';
+import { isPaywallPreview } from './paywallPreview';
 import type { PurchaseOutcome, RestoreOutcome } from '../context/PurchaseContext';
 
 export type PaywallPlan = 'annual' | 'monthly' | 'lifetime';
@@ -22,6 +23,9 @@ export function planOf(packageType?: string): PaywallPlan | null {
  * purchase must never wait on it or fail because of it.
  */
 export async function trackPaywall(e: PaywallEvent): Promise<void> {
+  // A dev build can talk to the production server, and its pretend purchases
+  // would land in the real funnel
+  if (isPaywallPreview()) return;
   try {
     await apiFetch('/api/paywall/events', {
       method: 'POST',

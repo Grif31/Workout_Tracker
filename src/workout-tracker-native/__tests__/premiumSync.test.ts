@@ -9,13 +9,18 @@ describe('syncServerPremium', () => {
 
   it('posts to the sync route', async () => {
     (apiFetch as jest.Mock).mockResolvedValue({ ok: true });
-    await syncServerPremium();
+    await expect(syncServerPremium()).resolves.toBe(true);
     expect(apiFetch).toHaveBeenCalledWith('/api/premium/sync', { method: 'POST' });
   });
 
   it('never throws, even offline', async () => {
     (apiFetch as jest.Mock).mockRejectedValue(new Error('Network request failed'));
-    await expect(syncServerPremium()).resolves.toBeUndefined();
+    await expect(syncServerPremium()).resolves.toBe(false);
+  });
+
+  it('says when the server could not check with RevenueCat', async () => {
+    (apiFetch as jest.Mock).mockResolvedValue({ ok: false, status: 503 });
+    await expect(syncServerPremium()).resolves.toBe(false);
   });
 });
 
