@@ -1,15 +1,17 @@
 import React, { memo, useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Reanimated, {
-  Easing, ReduceMotion, cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue,
+  Easing, ReduceMotion, SensorType, cancelAnimation, useAnimatedProps, useAnimatedReaction,
+  useAnimatedSensor, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
-import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { ClipPath, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { BADGE_ART, BADGE_METALS, type BadgeArtKey, type BadgeMetal } from '../../constants/badgeArt';
 import { reduceMotion } from '../../utils/motion';
 import { BADGE_VIEWBOX } from './AchievementBadge';
+import { BACK_MIRROR } from './BadgeBack';
 import { badgeRestAngle, showsBack } from './badgeSpin';
 
 interface Props {
@@ -17,93 +19,193 @@ interface Props {
   back: React.ReactNode;
   flipped: boolean;
   size: number;
-  /** The outlines and metal, for the edge and the light; they can differ (BadgeBack's round plate) */
-  frontShape: BadgeArtKey;
-  backShape: BadgeArtKey;
+  /** The outline and metal, for the edge and the light */
+  shape: BadgeArtKey;
   metal: BadgeMetal;
   onDragStart: () => void;
   /** A drag came to rest: whether the back is showing */
   onDragEnd: (flipped: boolean) => void;
 }
 
-const FLIP_MS = 420;
 const FADE_MS = 200;
+// A tap's turn settles like a drag let go, so the two feel like the same object
+const SETTLE = { duration: 500, dampingRatio: 0.8 };
+// Picked up under the finger
+const LIFT = 1.04;
 const PERSPECTIVE = 800;
-const EDGE_LAYERS = 5;
 const THICKNESS = 0.045;
+// One slice of the edge about every this many px through the thickness: any
+// sparser and the gaps between them show as the badge turns side on
+const SLICE_PX = 1.25;
+const MAX_SLICES = 16;
 // Past a tap's wobble, so a tap still flips
 const DRAG_SLOP = 8;
+// The glint: a soft bright band, in badge units, that crosses the face
+const GLINT_WIDTH = 18;
+const GLINT_PARK = 1.7;
+const GLINT_TILT = 20;
+// Tilting the phone about 25 degrees from how it's held carries the glint across
+const PHONE_GAIN = 2.8;
+// How fast "how it's held" catches up with the phone, per reading every
+// PHONE_MS: held still, the glint slides off the face in a second or two
+const PHONE_MS = 16;
+const PHONE_SETTLE = 0.012;
+// How dark a face gets turned side on, away from the light
+const SHADE = 0.55;
+
+const AnimatedRect = Reanimated.createAnimatedComponent(Rect);
 
 // RN has no translateZ, so a layer's depth is faked by moving it sideways by
-// depth * sin(angle). Layers behind the face show past its side as the edge.
-function Layer({ angle, turned, depth, edge, children }: {
-  angle: SharedValue<number>; turned: number; depth: number;
-  edge?: boolean; children: React.ReactNode;
+// depth * sin(angle).
+const sinOf = (deg: number) => {
+  'worklet';
+  return Math.sin((deg * Math.PI) / 180);
+};
+
+/** A face: drawn only while it faces the viewer */
+function Face({ angle, turned, depth, children }: {
+  angle: SharedValue<number>; turned: number; depth: number; children: React.ReactNode;
 }) {
   const style = useAnimatedStyle(() => {
     const deg = angle.get() + turned;
-    const rad = (deg * Math.PI) / 180;
-    const sin = Math.sin(rad);
-    const facing = Math.cos(rad) > 0;
     return {
-      // Nothing of the edge shows face on, so it isn't drawn at rest
-      opacity: facing && !(edge && Math.abs(sin) < 0.02) ? 1 : 0,
-      transform: [{ perspective: PERSPECTIVE }, { translateX: depth * sin }, { rotateY: `${deg}deg` }],
+      opacity: Math.cos((deg * Math.PI) / 180) > 0 ? 1 : 0,
+      transform: [{ perspective: PERSPECTIVE }, { translateX: depth * sinOf(deg) }, { rotateY: `${deg}deg` }],
     };
   });
   return <Reanimated.View style={[styles.face, style]} pointerEvents="none">{children}</Reanimated.View>;
 }
 
-/** Brightens as the badge turns one way. Inside the face's layer: a sibling in the same plane could flicker against it. */
-function Lit({ angle, turned, sign, children }: { angle: SharedValue<number>; turned: number; sign: 1 | -1; children: React.ReactNode }) {
-  const style = useAnimatedStyle(() => ({
-    opacity: Math.max(0, sign * Math.sin(((angle.get() + turned) * Math.PI) / 180)),
-  }));
+/** A slice of the edge. Seen from either side, so the edge is solid all the way round; nothing of it shows face on */
+function Slice({ angle, depth, children }: { angle: SharedValue<number>; depth: number; children: React.ReactNode }) {
+  const style = useAnimatedStyle(() => {
+    const sin = sinOf(angle.get());
+    return {
+      opacity: Math.abs(sin) > 0.02 ? 1 : 0,
+      transform: [{ perspective: PERSPECTIVE }, { translateX: depth * sin }, { rotateY: `${angle.get()}deg` }],
+    };
+  });
   return <Reanimated.View style={[styles.face, style]} pointerEvents="none">{children}</Reanimated.View>;
 }
 
-const Silhouette = memo(function Silhouette({ shape, color, size }: { shape: BadgeArtKey; color: string; size: number }) {
-  return (
-    <Svg width={size} height={size} viewBox={BADGE_VIEWBOX}>
-      <Path d={BADGE_ART[shape].shape} fill={color} stroke={color} strokeWidth={3} strokeLinejoin="round" />
-    </Svg>
-  );
-});
-
-const Light = memo(function Light({ shape, size, fromLeft }: { shape: BadgeArtKey; size: number; fromLeft: boolean }) {
-  return (
-    <Svg width={size} height={size} viewBox={BADGE_VIEWBOX}>
-      <Defs>
-        <LinearGradient id="light" x1={fromLeft ? '0' : '1'} y1="0" x2={fromLeft ? '1' : '0'} y2="0.35">
-          <Stop offset={0} stopColor="#fff" stopOpacity={0} />
-          <Stop offset={0.3} stopColor="#fff" stopOpacity={0.4} />
-          <Stop offset={0.6} stopColor="#fff" stopOpacity={0} />
-        </LinearGradient>
-      </Defs>
-      <Path d={BADGE_ART[shape].shape} fill="url(#light)" />
-    </Svg>
-  );
-});
-
-function Side({ angle, turned, shape, metal, size, children }: {
-  angle: SharedValue<number>; turned: number; shape: BadgeArtKey; metal: BadgeMetal; size: number; children: React.ReactNode;
+/**
+ * The edge as seen side on: flat slices are only lines there, so this band,
+ * square to the faces, fills the thickness. Side on, any outline is its
+ * thickness by its height.
+ */
+function EdgeBand({ angle, size, top, height, color }: {
+  angle: SharedValue<number>; size: number; top: number; height: number; color: string;
 }) {
-  const half = (size * THICKNESS) / 2;
-  const rim = BADGE_METALS[metal].rim;
+  const width = size * THICKNESS;
+  const style = useAnimatedStyle(() => ({
+    opacity: Math.abs(sinOf(angle.get())) > 0.5 ? 1 : 0,
+    transform: [{ perspective: PERSPECTIVE }, { rotateY: `${angle.get() + 90}deg` }],
+  }));
   return (
-    <>
-      {Array.from({ length: EDGE_LAYERS }, (_, i) => (
-        // The far side first, in the rim's darkest tone so the edge reads against the face
-        <Layer key={i} angle={angle} turned={turned} edge depth={-half + (i * 2 * half) / EDGE_LAYERS}>
-          <Silhouette shape={shape} color={rim[i === 0 ? 1 : 2][1]} size={size} />
-        </Layer>
-      ))}
-      <Layer angle={angle} turned={turned} depth={half}>
-        {children}
-        <Lit angle={angle} turned={turned} sign={1}><Light shape={shape} size={size} fromLeft /></Lit>
-        <Lit angle={angle} turned={turned} sign={-1}><Light shape={shape} size={size} fromLeft={false} /></Lit>
-      </Layer>
-    </>
+    <Reanimated.View
+      style={[styles.band, { left: (size - width) / 2, top, width, height, backgroundColor: color }, style]}
+      pointerEvents="none"
+    />
+  );
+}
+
+/** One slice: the outline and its fittings, in one tone of the rim metal */
+const Silhouette = memo(function Silhouette({ shape, color, size }: { shape: BadgeArtKey; color: string; size: number }) {
+  const art = BADGE_ART[shape];
+  return (
+    <Svg width={size} height={size} viewBox={BADGE_VIEWBOX}>
+      {!!art.extra && <Path d={art.extra} fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" />}
+      <Path d={art.shape} fill={color} stroke={color} strokeWidth={3} strokeLinejoin="round" />
+    </Svg>
+  );
+});
+
+/** Darkens the face as it turns away from the light */
+function Shade({ angle, turned, shape, size, mirrored }: {
+  angle: SharedValue<number>; turned: number; shape: BadgeArtKey; size: number; mirrored: boolean;
+}) {
+  const style = useAnimatedStyle(() => ({
+    opacity: SHADE * (1 - Math.abs(Math.cos(((angle.get() + turned) * Math.PI) / 180))),
+  }));
+  return (
+    <Reanimated.View style={[styles.face, style]} pointerEvents="none">
+      <Svg width={size} height={size} viewBox={BADGE_VIEWBOX}>
+        <Path d={BADGE_ART[shape].shape} fill="#000" stroke="#000" strokeWidth={3} strokeLinejoin="round" transform={mirrored ? BACK_MIRROR : undefined} />
+      </Svg>
+    </Reanimated.View>
+  );
+}
+
+/**
+ * Writes how far the phone is tilted from how it's being held, so the glint
+ * moves when the phone does. Mounted only without Reduce Motion: unmounting
+ * stops the sensor.
+ */
+function PhoneTilt({ tilt }: { tilt: SharedValue<number> }) {
+  const gravity = useAnimatedSensor(SensorType.GRAVITY, { interval: PHONE_MS });
+  const held = useSharedValue<{ x: number; y: number } | null>(null);
+  useAnimatedReaction(() => gravity.sensor.get(), g => {
+    const len = Math.hypot(g.x, g.y, g.z);
+    if (!len) return;
+    const x = g.x / len;
+    const y = g.y / len;
+    const h = held.get();
+    if (!h) { held.set({ x, y }); return; }
+    const next = { x: h.x + (x - h.x) * PHONE_SETTLE, y: h.y + (y - h.y) * PHONE_SETTLE };
+    held.set(next);
+    // Side to side, and a little of toward and away
+    tilt.set(PHONE_GAIN * ((x - next.x) + 0.5 * (y - next.y)));
+  });
+  return null;
+}
+
+/**
+ * The glint: a bright band across the metal, clipped to the outline. Turning
+ * the badge or tilting the phone carries it across, from the side it tilts
+ * toward; still, it rests off the face.
+ */
+function Glint({ angle, turned, phone, shape, size, mirrored, strength }: {
+  angle: SharedValue<number>; turned: number; phone: SharedValue<number>;
+  shape: BadgeArtKey; size: number; mirrored: boolean; strength: number;
+}) {
+  const props = useAnimatedProps(() => {
+    const t = sinOf(angle.get() + turned) + phone.get();
+    const at = t === 0 ? -GLINT_PARK : Math.sign(t) * (-GLINT_PARK + 2.8 * Math.min(1.25, Math.abs(t)));
+    return { x: 32 + at * 44 - GLINT_WIDTH / 2 };
+  });
+  return (
+    <View style={styles.face} pointerEvents="none">
+      <Svg width={size} height={size} viewBox={BADGE_VIEWBOX}>
+        <Defs>
+          <ClipPath id="outline">
+            <Path d={BADGE_ART[shape].shape} strokeWidth={3} transform={mirrored ? BACK_MIRROR : undefined} />
+          </ClipPath>
+          <LinearGradient id="glint" x1="0" y1="0" x2="1" y2="0">
+            <Stop offset={0} stopColor="#fff" stopOpacity={0} />
+            <Stop offset={0.5} stopColor="#fff" stopOpacity={strength} />
+            <Stop offset={1} stopColor="#fff" stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <G clipPath="url(#outline)">
+          <G transform={`rotate(${GLINT_TILT} 32 32)`}>
+            <AnimatedRect y={-40} width={GLINT_WIDTH} height={150} fill="url(#glint)" animatedProps={props} />
+          </G>
+        </G>
+      </Svg>
+    </View>
+  );
+}
+
+function Side({ angle, turned, phone, shape, size, mirrored, strength, children }: {
+  angle: SharedValue<number>; turned: number; phone: SharedValue<number>; shape: BadgeArtKey; size: number;
+  mirrored: boolean; strength: number; children: React.ReactNode;
+}) {
+  return (
+    <Face angle={angle} turned={turned} depth={(size * THICKNESS) / 2}>
+      {children}
+      <Shade angle={angle} turned={turned} shape={shape} size={size} mirrored={mirrored} />
+      <Glint angle={angle} turned={turned} phone={phone} shape={shape} size={size} mirrored={mirrored} strength={strength} />
+    </Face>
   );
 }
 
@@ -120,23 +222,24 @@ function Faded({ angle, back, children }: { angle: SharedValue<number>; back: bo
  * changes, or under the finger. With Reduce Motion on it crossfades and can't
  * be dragged.
  */
-export default function FlipBadge({ front, back, flipped, size, frontShape, backShape, metal, onDragStart, onDragEnd }: Props) {
+export default function FlipBadge({ front, back, flipped, size, shape, metal, onDragStart, onDragEnd }: Props) {
   const fade = useRef(reduceMotion()).current;
   const angle = useSharedValue(flipped ? 180 : 0);
   // Where the badge rests, or is heading: a drag can leave it any number of turns round
   const rest = useSharedValue(flipped ? 180 : 0);
   const startAngle = useSharedValue(0);
+  const lift = useSharedValue(1);
+  // The phone's tilt from how it's held, for the glint
+  const phone = useSharedValue(0);
 
   useEffect(() => {
     if (showsBack(rest.get()) === flipped) return;
     const to = rest.get() + (flipped ? 180 : -180);
     rest.set(to);
-    angle.set(withTiming(to, {
-      duration: fade ? FADE_MS : FLIP_MS,
-      easing: Easing.inOut(Easing.cubic),
+    angle.set(fade
       // The fade is the Reduce Motion version, so it must not be skipped by it
-      reduceMotion: ReduceMotion.Never,
-    }));
+      ? withTiming(to, { duration: FADE_MS, easing: Easing.inOut(Easing.cubic), reduceMotion: ReduceMotion.Never })
+      : withSpring(to, SETTLE));
   }, [flipped, fade, angle, rest]);
 
   // Through a ref, so a parent's new closures don't rebuild the gesture mid-drag
@@ -156,6 +259,7 @@ export default function FlipBadge({ front, back, flipped, size, frontShape, back
       .onStart(() => {
         cancelAnimation(angle);
         startAngle.set(angle.get());
+        lift.set(withSpring(LIFT, { duration: 250, dampingRatio: 1 }));
         scheduleOnRN(started);
       })
       .onUpdate(e => {
@@ -164,10 +268,25 @@ export default function FlipBadge({ front, back, flipped, size, frontShape, back
       .onEnd(e => {
         const to = badgeRestAngle(angle.get(), e.velocityX * degPerPx);
         rest.set(to);
-        angle.set(withSpring(to, { duration: 500, dampingRatio: 0.8, velocity: e.velocityX * degPerPx }));
+        angle.set(withSpring(to, { ...SETTLE, velocity: e.velocityX * degPerPx }));
         scheduleOnRN(ended, showsBack(to));
+      })
+      .onFinalize(() => {
+        lift.set(withSpring(1, SETTLE));
       });
-  }, [size, fade, angle, rest, startAngle]);
+  }, [size, fade, angle, rest, startAngle, lift]);
+
+  const half = (size * THICKNESS) / 2;
+  const slices = Math.min(MAX_SLICES, Math.max(3, Math.ceil((half * 2) / SLICE_PX)));
+  // One tone through the edge: slices of different tones would stack in the wrong order seen from behind
+  const edgeTone = BADGE_METALS[metal].rim[2][1];
+  // Side on, the edge spans the taller outline, its stroke included
+  const unit = size / 80;
+  const spanTop = BADGE_ART[shape].span[0] - 1.5;
+  const spanBottom = BADGE_ART[shape].span[1] + 1.5;
+  const strength = metal === 'locked' ? 0.22 : 0.55;
+
+  const lifted = useAnimatedStyle(() => ({ transform: [{ scale: lift.get() }] }));
 
   const faceProps = (hidden: boolean) => ({
     style: { width: size, height: size },
@@ -179,7 +298,7 @@ export default function FlipBadge({ front, back, flipped, size, frontShape, back
 
   return (
     <GestureDetector gesture={gesture}>
-      <Reanimated.View style={{ width: size, height: size }} collapsable={false}>
+      <Reanimated.View style={[{ width: size, height: size }, lifted]} collapsable={false}>
         {fade ? (
           <>
             <Faded angle={angle} back={false}>{frontFace}</Faded>
@@ -187,8 +306,22 @@ export default function FlipBadge({ front, back, flipped, size, frontShape, back
           </>
         ) : (
           <>
-            <Side angle={angle} turned={0} shape={frontShape} metal={metal} size={size}>{frontFace}</Side>
-            <Side angle={angle} turned={180} shape={backShape} metal={metal} size={size}>{backFace}</Side>
+            <PhoneTilt tilt={phone} />
+            <EdgeBand
+              angle={angle} size={size} color={edgeTone}
+              top={(spanTop + 8) * unit} height={(spanBottom - spanTop) * unit}
+            />
+            {Array.from({ length: slices }, (_, i) => (
+              <Slice key={i} angle={angle} depth={-half + ((i + 0.5) / slices) * 2 * half}>
+                <Silhouette shape={shape} color={edgeTone} size={size} />
+              </Slice>
+            ))}
+            <Side angle={angle} turned={0} phone={phone} shape={shape} size={size} mirrored={false} strength={strength}>
+              {frontFace}
+            </Side>
+            <Side angle={angle} turned={180} phone={phone} shape={shape} size={size} mirrored strength={strength}>
+              {backFace}
+            </Side>
           </>
         )}
       </Reanimated.View>
@@ -198,4 +331,5 @@ export default function FlipBadge({ front, back, flipped, size, frontShape, back
 
 const styles = StyleSheet.create({
   face: { ...StyleSheet.absoluteFill },
+  band: { position: 'absolute' },
 });

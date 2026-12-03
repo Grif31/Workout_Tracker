@@ -62,6 +62,12 @@ function backRows(d) {
   return rows;
 }
 
+// The outline's top and bottom: a badge seen edge on is its thickness by this
+function span(d) {
+  const ys = sample(d).map((p) => p[1]);
+  return [Math.floor(Math.min(...ys) * 10) / 10, Math.ceil(Math.max(...ys) * 10) / 10];
+}
+
 const keys = Object.keys(S.SH);
 const art = {};
 for (const k of keys) {
@@ -75,6 +81,7 @@ for (const k of keys) {
     detail: S.DETAIL[k] || '',
     crown: S.SHAPED_CROWNS[k] || null,
     backRows: backRows(S.SH[k]),
+    span: span(S.SH[k]),
   };
 }
 
@@ -110,6 +117,8 @@ export interface BadgeArt {
   crown: string | null;
   /** By whole y (0 to 64): [centre x, half-width] of the widest span a back line may use there */
   backRows: [number, number][];
+  /** The outline's top and bottom y, for the badge's edge seen side on */
+  span: [number, number];
 }
 
 export const BADGE_ART: Record<BadgeArtKey, BadgeArt> = {

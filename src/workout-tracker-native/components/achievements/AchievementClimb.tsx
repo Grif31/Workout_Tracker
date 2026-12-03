@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, Easing, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, type Colors } from '../../context/ThemeContext';
 import { spacing, radius } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 import { amountText, badgeDate, goalText, rungProgress, towardNext, type LadderBadge, type Track } from '../../utils/achievements';
 import { climbPosition, climbValue } from '../../utils/achievementClimb';
-import { EASE_IN_OUT, motionTiming, reduceMotion } from '../../utils/motion';
+import { motionTiming, reduceMotion } from '../../utils/motion';
 import { badgeAccessibilityLabel } from '../../constants/achievements';
 import type { DistanceUnit } from '../../utils/units';
 import AchievementBadge from './AchievementBadge';
@@ -26,8 +26,13 @@ const RAIL_WIDTH = 44;
 const LINE = 4;
 const DOT = 12;
 const MARKER_HEIGHT = 22;
-const START_DELAY_MS = 250;
-const CLIMB_MS = 1600;
+const START_DELAY_MS = 200;
+// Paced by the rungs climbed, so one rung doesn't crawl and a long ladder doesn't drag
+const CLIMB_BASE_MS = 500;
+const CLIMB_PER_RUNG_MS = 160;
+const CLIMB_MAX_MS = 1600;
+// Gentler than EASE_IN_OUT, whose slow first quarter read as a stall after the delay
+const CLIMB_EASE = Easing.bezier(0.4, 0, 0.2, 1);
 
 /** Split out so the count can tick without re-rendering the ladder */
 function ClimbCount({ progress, track, unit, distanceUnit, style }: {
@@ -67,6 +72,9 @@ export default function AchievementClimb({ track, weightUnit, distanceUnit, note
   const climbed = position * ROW_HEIGHT;
   const climbedRef = useRef(climbed);
   climbedRef.current = climbed;
+  const climbMs = Math.min(CLIMB_MAX_MS, CLIMB_BASE_MS + position * CLIMB_PER_RUNG_MS);
+  const climbMsRef = useRef(climbMs);
+  climbMsRef.current = climbMs;
 
   const scrollFor = (p: number) => {
     const { viewport, content } = layout.current;
@@ -89,7 +97,7 @@ export default function AchievementClimb({ track, weightUnit, distanceUnit, note
     });
     // Not the native driver: the count and the scroll read every frame in JS, and the line must match them
     const anim = motionTiming(progress, {
-      toValue: 1, duration: CLIMB_MS, delay: START_DELAY_MS, easing: EASE_IN_OUT, useNativeDriver: false,
+      toValue: 1, duration: climbMsRef.current, delay: START_DELAY_MS, easing: CLIMB_EASE, useNativeDriver: false,
     });
     anim.start(({ finished }) => { if (finished) following.current = false; });
     return () => { anim.stop(); progress.removeListener(id); };
