@@ -224,9 +224,8 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
       sets += ex.sets.length;
       for (const set of ex.sets) {
         // Prefilled-but-unlogged sets aren't volume yet, or a workout would open
-        // showing last session's total. Edits load every set unchecked, so
-        // there a filled set counts.
-        if (!set.done && !editMode) continue;
+        // showing last session's total.
+        if (!set.done) continue;
         const r = parseFloat(set.reps);
         const w = parseFloat(set.weight);
         if (isNaN(r) || isNaN(w)) continue;
@@ -234,7 +233,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
       }
     }
     return { totalVolume: volume, totalSets: sets };
-  }, [exercises, user?.bodyweight, editMode]);
+  }, [exercises, user?.bodyweight]);
   const [autoFocusNoteIdx, setAutoFocusNoteIdx] = useState<number | null>(null);
   const [selectedDate, setSelectedDate] = useState(new Date());
 
@@ -816,7 +815,13 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
         const d = new Date(prefill.date);
         if (!isNaN(d.getTime())) setSelectedDate(d);
       }
-      const initialExercises = prefillToEntries(prefill);
+      const entries = prefillToEntries(prefill);
+      // A saved workout's filled sets were logged; opening them unchecked sent
+      // Update through the unchecked-sets prompt, where "Save Completed Sets"
+      // would delete them. Blank sets stay unchecked so they never save as 0 x 0.
+      const initialExercises = editMode
+        ? entries.map(ex => ({ ...ex, sets: ex.sets.map(s => ({ ...s, done: isSetFilled(ex, s) })) }))
+        : entries;
       setExercises(initialExercises);
       if (!editMode) enrichWithHistory(initialExercises);
     }

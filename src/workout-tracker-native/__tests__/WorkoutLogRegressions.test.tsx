@@ -115,6 +115,20 @@ describe('WorkoutLog regressions', () => {
     });
   });
 
+  it('opens an edit with its saved sets checked, so Update saves them all without asking', async () => {
+    const titles: string[] = [];
+    alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(title => { titles.push(title); });
+    mockServer(url => (url.endsWith('/api/workouts/3') ? {} : undefined));
+    const onSubmit = jest.fn();
+    const prefill = { name: 'Push', notes: '', exercises: [bench([{ reps: 5, weight: 225, set_type: 'N' }, { reps: 3, weight: 245, set_type: 'N' }])] };
+    const { getByText } = render(<WorkoutLog prefill={prefill as any} editMode workoutId={3} onSubmit={onSubmit} onCancel={jest.fn()} />);
+
+    fireEvent.press(getByText('Update'));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(titles).not.toContain('Unchecked Sets');
+    expect(JSON.parse(saveCalls()[0][1].body).exercises[0].sets).toHaveLength(2);
+  });
+
   describe('Check Off & Save', () => {
     it('drops blank sets instead of saving them as 0 x 0', async () => {
       alertSpy = answerAlertsWith('Check Off & Save');
