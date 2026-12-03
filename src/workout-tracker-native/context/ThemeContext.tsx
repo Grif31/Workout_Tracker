@@ -42,6 +42,7 @@ export type Colors = {
   accentDark: string; // accent for surfaces that stay dark in both themes (share cards)
   save: string;       // alias for accent (backwards compat)
   accentTint: string; // pale accent fill for a secondary button with accent text; mixed per theme to keep that text at 4.5:1
+  skeleton: string;   // loading-placeholder blocks, on the page or a card; border and surface both vanish on the page
   danger: string;
   dangerText: string; // text on a danger-colored background; accentText follows the accent, and some presets' fail on red
   warmup: string;     // warm-up set indicator
@@ -110,6 +111,7 @@ export function buildColors(mode: 'light' | 'dark', preset: AccentPreset): Color
     // in light (worst 4.62, Blue), 10% over the darker background in dark (worst 4.55, Blue),
     // which also keeps the fill from washing the text out against the card
     accentTint: mode === 'light' ? mixHex(base.surface, accent, 0.06) : mixHex(base.background, accent, 0.10),
+    skeleton:   mixHex(mode === 'light' ? base.background : base.surface, base.textSecondary, 0.30),
   };
 }
 

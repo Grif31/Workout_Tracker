@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import WorkoutLog from '../components/WorkoutLog';
@@ -94,6 +94,15 @@ describe('WorkoutLog minimize and resume timer', () => {
     expect(r.getByText('10:00')).toBeTruthy();
     advance(1000);
     expect(r.getByText('10:01')).toBeTruthy();
+  });
+
+  it('draws the paused triangle in the accent, which shows on the page', () => {
+    const r = render(<WorkoutLog onSubmit={jest.fn()} onCancel={jest.fn()} />);
+    toggleTimer(r);
+    const triangles = r.UNSAFE_root.findAll(n => StyleSheet.flatten(n.props.style)?.borderLeftWidth === 20);
+    expect(triangles.length).toBeGreaterThan(0);
+    // The mocked theme's accent, in jest.setup.ts
+    expect(StyleSheet.flatten(triangles[0].props.style).borderLeftColor).toBe('#30D158');
   });
 
   it('keeps a paused timer paused and frozen when minimized', () => {

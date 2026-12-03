@@ -409,16 +409,16 @@ export default function WeeklySummaryScreen({ navigation, route }: Props) {
             <View style={styles.statsRow}>
               {[0, 1, 2].map(i => (
                 <View key={i} style={[styles.statBox, styles.skeletonStat]}>
-                  <Bone on="card" width="70%" height={22} />
-                  <Bone on="card" width="50%" height={10} />
+                  <Bone width="70%" height={22} />
+                  <Bone width="50%" height={10} />
                 </View>
               ))}
             </View>
             <View style={styles.statsRow}>
               {[0, 1].map(i => (
                 <View key={i} style={[styles.statBox, styles.skeletonStat]}>
-                  <Bone on="card" width="55%" height={22} />
-                  <Bone on="card" width="45%" height={10} />
+                  <Bone width="55%" height={22} />
+                  <Bone width="45%" height={10} />
                 </View>
               ))}
             </View>

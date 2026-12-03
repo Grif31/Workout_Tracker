@@ -103,7 +103,7 @@ describe('PurchaseContext', () => {
       expect(result.current.isPremium).toBe(true);
     });
 
-    it('sets isPremium false and reports failed when the returned entitlement is not active', async () => {
+    it('reports failed when the returned entitlement is not active, without taking beta premium away', async () => {
       mockPurchases.purchasePackage.mockResolvedValue({
         customerInfo: { entitlements: { active: {} } },
       });
@@ -115,7 +115,7 @@ describe('PurchaseContext', () => {
       });
 
       expect(purchaseResult).toBe('failed');
-      expect(result.current.isPremium).toBe(false);
+      expect(result.current.isPremium).toBe(true);
     });
 
     it('reports failed and leaves isPremium unchanged when the purchase throws an unknown error', async () => {
@@ -167,7 +167,7 @@ describe('PurchaseContext', () => {
       expect(result.current.isPremium).toBe(true);
     });
 
-    it('sets isPremium false and reports none when there is no active entitlement to restore', async () => {
+    it('reports none when there is nothing to restore, without taking beta premium away', async () => {
       mockPurchases.restorePurchases.mockResolvedValue({ entitlements: { active: {} } });
       const { result } = renderPurchase();
 
@@ -177,7 +177,7 @@ describe('PurchaseContext', () => {
       });
 
       expect(restoreResult).toBe('none');
-      expect(result.current.isPremium).toBe(false);
+      expect(result.current.isPremium).toBe(true);
     });
 
     it('reports failed, not none, and leaves isPremium unchanged when restore throws', async () => {

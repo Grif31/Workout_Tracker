@@ -1,12 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState } from 'react-native';
 import Purchases, {
   INTRO_ELIGIBILITY_STATUS, type CustomerInfo, type PurchasesOfferings, type PurchasesPackage,
 } from 'react-native-purchases';
 import { useAuth } from './AuthContext';
 import { syncServerPremium } from '../utils/premiumSync';
 import { REVENUECAT_IOS_KEY, BETA_PREMIUM } from '../constants/purchaseConfig';
-import { PAYWALL_PREVIEW } from '../constants/featureFlags';
+import { isPaywallPreview, purchasesEnabled } from '../utils/paywallPreview';
 import { PREVIEW_OFFERINGS } from '../constants/paywallPreview';
 import { cancelTrialReminder } from '../utils/notifications';
 
@@ -90,9 +90,9 @@ export function PurchaseProvider({ children }: { children: React.ReactNode }) {
   // Fail closed: with no key (or on Android, where IAP isn't configured)
   // RevenueCat is never touched and only dev/beta builds unlock premium. A
   // production build with a missing key must NOT hand out premium for free.
-  const enabled = !!REVENUECAT_IOS_KEY && Platform.OS === 'ios';
+  const enabled = purchasesEnabled();
   // Dev only: a free account and sample plans, to see the paywall without a store
-  const preview = !enabled && PAYWALL_PREVIEW;
+  const preview = isPaywallPreview();
   const [isPremium, setIsPremium] = useState(false);
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
   const [offerings, setOfferings] = useState<PurchasesOfferings | null>(null);
@@ -109,13 +109,60 @@ export function PurchaseProvider({ children }: { children: React.ReactNode }) {
     // A failed lookup (null) isn't an answer, so it never reaches the server
     if (info && syncedPremium.current !== premium) {
       syncedPremium.current = premium;
-      syncServerPremium();
+      syncServerPremium().then(synced => {
+        // Not heard: the next refresh tells it again
+        if (!synced && syncedPremium.current === premium) syncedPremium.current = null;
+      });
     }
     setIsPremium(premium);
     setSubscription(subscriptionOf(info));
     // A trial that was cancelled or lapsed has nothing left to be reminded about
     if (!premium) cancelTrialReminder();
   }, []);
+
+  const userId = useRef(user?.id);
+  userId.current = user?.id;
+  const signingIn = useRef<{ id: number; done: Promise<boolean> } | null>(null);
+
+  // Signs in to RevenueCat unless it already is; false when it can't. Calls for
+  // the same account share one attempt.
+  const identify = useCallback((): Promise<boolean> => {
+    const id = userId.current;
+    if (!id) return Promise.resolve(false);
+    if (identified.current) return Promise.resolve(true);
+    const pending = signingIn.current;
+    if (pending && pending.id === id) return pending.done;
+    const done = (async () => {
+      try {
+        // Premium is read from what logIn returns. Reading customer info
+        // without waiting for it could answer for the anonymous user.
+        const { customerInfo } = await Purchases.logIn(String(id));
+        if (userId.current !== id) return false;
+        identified.current = true;
+        applyInfo(customerInfo);
+        return true;
+      } catch (e) {
+        console.error('[RC] logIn error:', e);
+        return false;
+      }
+    })();
+    const attempt = { id, done };
+    signingIn.current = attempt;
+    done.then(() => { if (signingIn.current === attempt) signingIn.current = null; });
+    return done;
+  }, [applyInfo]);
+
+  const applyStoreResult = useCallback((info: CustomerInfo) => {
+    if (!enabled) {
+      setIsPremium(hasPremium(info));
+      setSubscription(subscriptionOf(info));
+      return;
+    }
+    // Always tell the server about a purchase or restore that found Premium,
+    // even when the answer is one it was told before
+    if (entitlementOf(info)) syncedPremium.current = null;
+    applyInfo(info);
+  }, [enabled, applyInfo]);
 
   useEffect(() => {
     if (preview) {
@@ -138,7 +185,10 @@ export function PurchaseProvider({ children }: { children: React.ReactNode }) {
     Purchases.addCustomerInfoUpdateListener(onUpdate);
     // The SDK refreshes on foreground; asking for it makes the listener fire promptly
     const appState = AppState.addEventListener('change', state => {
-      if (state === 'active' && identified.current) Purchases.getCustomerInfo().then(onUpdate).catch(() => {});
+      if (state !== 'active') return;
+      // A sign-in that failed (offline at launch) gets another try
+      if (identified.current) Purchases.getCustomerInfo().then(onUpdate).catch(() => {});
+      else identify();
     });
     return () => {
       Purchases.removeCustomerInfoUpdateListener(onUpdate);
@@ -173,21 +223,15 @@ export function PurchaseProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     let cancelled = false;
+    // Straight from one account to another: the last one's status isn't this one's
+    identified.current = false;
+    syncedPremium.current = null;
     setLoading(true);
-    (async () => {
-      try {
-        // Premium is read from what logIn returns. Reading customer info
-        // without waiting for it could answer for the anonymous user.
-        const { customerInfo } = await Purchases.logIn(String(user.id));
-        if (cancelled) return;
-        identified.current = true;
-        applyInfo(customerInfo);
-      } catch (e) {
-        console.error('[RC] logIn error:', e);
-        if (!cancelled) applyInfo(null);
-      }
-      if (!cancelled) setLoading(false);
-    })();
+    identify().then(ok => {
+      if (cancelled) return;
+      if (!ok) applyInfo(null);
+      setLoading(false);
+    });
     reloadOfferings();
     return () => { cancelled = true; };
   }, [user?.id]);
@@ -210,29 +254,31 @@ export function PurchaseProvider({ children }: { children: React.ReactNode }) {
       setIsPremium(true);
       return 'purchased';
     }
+    // Never charge while RevenueCat doesn't know the account: the purchase would
+    // belong to an anonymous customer the server can't match to anyone
+    if (enabled && !(await identify())) return 'network';
     try {
       const { customerInfo } = await Purchases.purchasePackage(pkg);
       const active = !!entitlementOf(customerInfo);
-      setIsPremium(active);
-      setSubscription(subscriptionOf(customerInfo));
+      applyStoreResult(customerInfo);
       return active ? 'purchased' : 'failed';
     } catch (e) {
       return purchaseFailure(e);
     }
-  }, [preview]);
+  }, [preview, enabled, identify, applyStoreResult]);
 
   const restorePurchases = useCallback(async (): Promise<RestoreOutcome> => {
     if (preview) return 'none';
+    if (enabled && !(await identify())) return 'failed';
     try {
       const info: CustomerInfo = await Purchases.restorePurchases();
       const active = !!entitlementOf(info);
-      setIsPremium(active);
-      setSubscription(subscriptionOf(info));
+      applyStoreResult(info);
       return active ? 'restored' : 'none';
     } catch {
       return 'failed';
     }
-  }, [preview]);
+  }, [preview, enabled, identify, applyStoreResult]);
 
   // Memoized because this provider re-renders on every Auth change (it reads
   // useAuth), and a fresh value would re-render every usePurchase screen with it

@@ -68,6 +68,7 @@
 - Typing in a workout stays smooth on long workouts.
 - Regenerating an AI template keeps the muscles it was built around.
 - Saving a workout no longer closes the app when Apple Health turns the workout down; the workout still saves to Aretē.
+- Editing a workout opens with your sets checked off, so Update saves them without asking.
 
 ## Server (2026-12-01)
 
