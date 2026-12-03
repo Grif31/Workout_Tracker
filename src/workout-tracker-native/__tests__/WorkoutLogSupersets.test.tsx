@@ -25,9 +25,14 @@ jest.mock('../utils/layoutAnimation', () => ({ animateNextRowChange: jest.fn(), 
 jest.mock('constants/muscleGroups', () => ({ muscleGroups: ['Chest', 'Back', 'Quads'] }), { virtual: true });
 jest.mock('../theme/spacing', () => ({ spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 }, radius: { sm: 8, md: 12, lg: 16, full: 9999 } }));
 jest.mock('../theme/typography', () => ({ typography: { fontSize: { xs: 11, sm: 14, md: 16, lg: 20 }, fontWeight: { regular: '400', bold: 'bold' }, title: {}, body: {}, button: {} } }));
+// The props WorkoutLog last gave the rest timer, for driving its handlers
+const mockRestProps: { current: any } = { current: null };
 jest.mock('../components/workout/RestTimer', () => {
   const { View } = require('react-native');
-  return ({ restTotal }: any) => <View testID="rest-timer" accessibilityLabel={`rest ${restTotal}`} />;
+  return (props: any) => {
+    mockRestProps.current = props;
+    return <View testID="rest-timer" accessibilityLabel={`rest ${props.restTotal}`} />;
+  };
 });
 jest.mock('@react-native-community/netinfo', () => ({
   __esModule: true,
@@ -191,9 +196,10 @@ describe('WorkoutLog supersets: rest once per round', () => {
     fireEvent.press(doneButtons(utils)[0]);
     expect(utils.getByTestId('rest-timer')).toBeTruthy();
 
-    // A suspended app: the clock jumps past the end, then one late tick fires
+    // A suspended app: the clock jumps past the end, then the overdue finish
+    // timer fires late
     jest.setSystemTime(Date.now() + 60_000);
-    act(() => { jest.advanceTimersByTime(1000); });
+    act(() => { jest.advanceTimersByTime(30_000); });
     act(() => { jest.advanceTimersByTime(5000); });
 
     expect(utils.queryByTestId('rest-timer')).toBeNull();
@@ -210,6 +216,42 @@ describe('WorkoutLog supersets: rest once per round', () => {
     await act(async () => {});
     fireEvent.press(doneButtons(utils)[0]);
     expect(utils.queryByTestId('rest-timer')).not.toBeNull();
+  });
+  it('pauses, adjusts and resumes the rest from the time left, not the time it started with', async () => {
+    (AsyncStorage.getItem as jest.Mock).mockImplementation(async (key: string) => {
+      if (key.startsWith('workout_auto_rest')) return 'true';
+      if (key.startsWith('default_rest_timer')) return '60';
+      return null;
+    });
+    const utils = render(
+      <WorkoutLog prefill={prefill(strength('Bench Press', 1)) as any} onSubmit={jest.fn()} onCancel={jest.fn()} />,
+    );
+    await act(async () => {});
+    fireEvent.press(doneButtons(utils)[0]);
+    const started = Date.now();
+    expect(mockRestProps.current.endsAt).toBe(started + 60_000);
+
+    act(() => { jest.advanceTimersByTime(20_000); });
+    act(() => { mockRestProps.current.onPause(); });
+    expect(mockRestProps.current).toMatchObject({ endsAt: null, pausedLeft: 40, restPaused: true });
+
+    await act(async () => { await mockRestProps.current.onAdjust(30); });
+    expect(mockRestProps.current).toMatchObject({ endsAt: null, pausedLeft: 70, restTotal: 70 });
+
+    // Paused time doesn't count down
+    act(() => { jest.advanceTimersByTime(100_000); });
+    expect(utils.queryByTestId('rest-timer')).not.toBeNull();
+
+    await act(async () => { await mockRestProps.current.onResume(); });
+    expect(mockRestProps.current.endsAt).toBe(Date.now() + 70_000);
+
+    await act(async () => { await mockRestProps.current.onAdjust(-30); });
+    expect(mockRestProps.current.endsAt).toBe(Date.now() + 40_000);
+
+    act(() => { jest.advanceTimersByTime(39_000); });
+    expect(utils.queryByTestId('rest-timer')).not.toBeNull();
+    act(() => { jest.advanceTimersByTime(1_000); });
+    expect(utils.queryByTestId('rest-timer')).toBeNull();
   });
 });
 

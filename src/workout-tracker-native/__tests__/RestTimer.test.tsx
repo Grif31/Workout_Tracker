@@ -1,5 +1,6 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
+import { View } from 'react-native';
 import RestTimer from '../components/workout/RestTimer';
 import { BUBBLE_SIZE, bubbleBounds, bubbleRestPoint, rubberBand } from '../components/workout/restBubble';
 
@@ -22,7 +23,7 @@ jest.mock('../context/ThemeContext', () => ({
 }));
 
 const props = {
-  restRemaining: 90, restTotal: 120, restPaused: false,
+  endsAt: null, pausedLeft: 90, restTotal: 120, restPaused: false,
   onStop: jest.fn(), onPause: jest.fn(), onResume: jest.fn(), onAdjust: jest.fn(),
 };
 
@@ -41,6 +42,69 @@ describe('RestTimer bubble', () => {
     const { getByLabelText } = render(<RestTimer {...props} restPaused />);
     fireEvent.press(getByLabelText('Minimize rest timer'));
     expect(getByLabelText('Rest timer, 1:30 left, paused. Expand')).toBeTruthy();
+  });
+});
+
+describe('RestTimer ring', () => {
+  // The track and the arc must be one geometry: an SVG transform on the arc alone shifted it off the track
+  const expectAligned = (found: any[]) => {
+    // Every SVG element is a View in tests (jest.setup.ts): the circles are the ones with a radius
+    const circles = found.filter(c => c.props.r != null);
+    expect(circles).toHaveLength(2);
+    const [track, arc] = circles.map(c => c.props);
+    expect([arc.cx, arc.cy, arc.r]).toEqual([track.cx, track.cy, track.r]);
+    expect(arc.transform).toBeUndefined();
+    expect(track.transform).toBeUndefined();
+  };
+
+  it('draws the arc on the track, in the card and in the bubble', () => {
+    const { UNSAFE_getAllByType, getByLabelText } = render(<RestTimer {...props} />);
+    expectAligned(UNSAFE_getAllByType(View));
+    fireEvent.press(getByLabelText('Minimize rest timer'));
+    expectAligned(UNSAFE_getAllByType(View));
+  });
+});
+
+describe('RestTimer countdown', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-03T12:00:00Z'));
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it('ticks itself from the finish time, turning over as each second ends', () => {
+    const { getByText } = render(<RestTimer {...props} endsAt={Date.now() + 90_000} />);
+    expect(getByText('1:30')).toBeTruthy();
+    act(() => { jest.advanceTimersByTime(999); });
+    expect(getByText('1:30')).toBeTruthy();
+    act(() => { jest.advanceTimersByTime(20); });
+    expect(getByText('1:29')).toBeTruthy();
+    act(() => { jest.advanceTimersByTime(29_000); });
+    expect(getByText('1:00')).toBeTruthy();
+  });
+
+  it('starts part way through a second without showing it late', () => {
+    const { getByText } = render(<RestTimer {...props} endsAt={Date.now() + 60_400} />);
+    expect(getByText('1:01')).toBeTruthy();
+    act(() => { jest.advanceTimersByTime(420); });
+    expect(getByText('1:00')).toBeTruthy();
+  });
+
+  it('holds still while paused and picks up from a new finish time', () => {
+    const { getByText, rerender } = render(<RestTimer {...props} endsAt={null} pausedLeft={42} restPaused />);
+    act(() => { jest.advanceTimersByTime(5000); });
+    expect(getByText('0:42')).toBeTruthy();
+    rerender(<RestTimer {...props} endsAt={Date.now() + 42_000} pausedLeft={42} />);
+    act(() => { jest.advanceTimersByTime(2010); });
+    expect(getByText('0:40')).toBeTruthy();
+  });
+
+  it('stops at zero', () => {
+    const { getByText } = render(<RestTimer {...props} endsAt={Date.now() + 2000} />);
+    act(() => { jest.advanceTimersByTime(10_000); });
+    expect(getByText('0:00')).toBeTruthy();
+    act(() => { jest.advanceTimersByTime(5000); });
+    expect(getByText('0:00')).toBeTruthy();
   });
 });
 

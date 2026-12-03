@@ -1937,13 +1937,13 @@ Leave out anything that rewards skipping rest or training through illness (no "w
 
 ### Motion
 - [ ] Workout summary cascades (audit #5): the summary's staggered entrances run long; tighten or cut them so the result shows at once
-- [ ] Rest timer: the overlay fades in rather than appearing, and minimizing morphs it into the bubble (and back on expand) instead of swapping
+- [x] (2026-12-03) Rest timer: the overlay fades in rather than appearing, and minimizing morphs it into the bubble (and back on expand) instead of swapping
 
 ### Accessibility (feeds §26)
 - [ ] Label the 40 icon-only buttons still in `ICON_ONLY_ALLOWED` (17 files) in `codeGuardrails.test.ts`, shrinking the baseline as each file is fixed
 - [ ] Check WorkoutLog at the largest accessibility Dynamic Type sizes (AX1 to AX5) and fix what clips or overlaps
 - [x] (2026-11-25: `ElapsedClock` in WorkoutHeader ticks itself; WorkoutLog reads `getElapsed()` from refs) Isolate WorkoutLog's per-second clock so its tick doesn't re-render the whole log (audit finding)
-  - [ ] The rest timer's countdown (`restRemaining`) is still WorkoutLog state, so the log re-renders each second while resting. Same fix: let `RestTimer` tick from `restEndsAtRef`
+  - [x] (2026-12-03: `RestTimer` ticks itself from the finish time; WorkoutLog arms one timeout for the end) The rest timer's countdown (`restRemaining`) is still WorkoutLog state, so the log re-renders each second while resting. Same fix: let `RestTimer` tick from `restEndsAtRef`
 
 ### Housekeeping
 - [x] Commit Emil's 11 animation skills in `.claude/skills/` (MIT): emil-design-eng, animate-expo, review-animations, improve-animations, find-animation-opportunities, remove-animations, choreograph, animation-performance, animation-vocabulary, break-ui, apple-design

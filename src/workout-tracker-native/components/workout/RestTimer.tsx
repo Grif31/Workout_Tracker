@@ -1,6 +1,9 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Dimensions } from 'react-native';
-import Reanimated, { useSharedValue, useAnimatedStyle, withSpring, type SharedValue } from 'react-native-reanimated';
+import Reanimated, {
+  Easing, FadeIn, FadeOut, ReduceMotion, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming,
+  type EntryAnimationsValues, type ExitAnimationsValues, type LayoutAnimation, type SharedValue,
+} from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
@@ -9,19 +12,46 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme, type Colors } from '../../context/ThemeContext';
 import { spacing } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
+import { reduceMotion } from '../../utils/motion';
 import { fmtCountdown } from './types';
 import { BUBBLE_SIZE, bubbleBounds, bubbleRestPoint, rubberBand } from './restBubble';
 
-const RING_CIRCUMFERENCE = 2 * Math.PI * 85;
+const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
 
+const RING_SIZE = 200;
+const RING_STROKE = 10;
 // Minimized floating bubble
-const BUBBLE_RING_R = 31; // (72 - strokeWidth 5) / 2 - inset
-const BUBBLE_CIRCUMFERENCE = 2 * Math.PI * BUBBLE_RING_R;
+// Outer edge 31.5 from center, 3.5 inside the bubble's 35: an even gap to its border
+const BUBBLE_RING_R = 29;
+const BUBBLE_STROKE = 5;
 const TAP_SLOP = 6;
 const lightImpact = () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); };
 
+// Reanimated's own Easing: these run in layout-animation worklets
+const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+const EASE_MORPH = Easing.bezier(0.32, 0.72, 0, 1);
+const OPEN_MS = 240;
+const CLOSE_MS = 160;
+const MORPH_MS = 320;
+// Each second's step of the ring eases over this long, then rests: see ProgressRing
+const TICK_MS = 220;
+const BACKDROP_IN = FadeIn.duration(OPEN_MS);
+const BACKDROP_OUT = FadeOut.duration(CLOSE_MS);
+
+// With Reduce Motion the card and bubble only crossfade
+const fadeOnly = (from: number, to: number, ms: number, delay = 0): LayoutAnimation => {
+  'worklet';
+  return {
+    initialValues: { opacity: from },
+    animations: { opacity: withDelay(delay, withTiming(to, { duration: ms, reduceMotion: ReduceMotion.Never })) },
+  };
+};
+
 type Props = {
-  restRemaining: number;
+  /** Wall-clock finish while running; null while paused */
+  endsAt: number | null;
+  /** Seconds left while paused */
+  pausedLeft: number;
   restTotal: number;
   restPaused: boolean;
   onStop: () => void;
@@ -30,8 +60,38 @@ type Props = {
   onAdjust: (delta: number) => void;
 };
 
+/**
+ * Seconds left, re-rendering only this component: once at each second
+ * boundary of the finish time, so the display turns over exactly when a
+ * second ends rather than up to a second late.
+ */
+function useCountdown(endsAt: number | null, pausedLeft: number): number {
+  const read = useCallback(
+    () => (endsAt == null ? pausedLeft : Math.max(0, Math.ceil((endsAt - Date.now()) / 1000))),
+    [endsAt, pausedLeft],
+  );
+  const [left, setLeft] = useState(read);
+  useEffect(() => {
+    setLeft(read());
+    if (endsAt == null) return;
+    let id: ReturnType<typeof setTimeout>;
+    const next = () => {
+      const ms = (endsAt - Date.now()) % 1000;
+      // A few ms past the boundary, so ceil has already turned over
+      id = setTimeout(() => {
+        setLeft(read());
+        if (Date.now() < endsAt) next();
+      }, (ms > 0 ? ms : 1000) + 10);
+    };
+    next();
+    return () => clearTimeout(id);
+  }, [endsAt, read]);
+  return left;
+}
+
 export default function RestTimer({
-  restRemaining,
+  endsAt,
+  pausedLeft,
   restTotal,
   restPaused,
   onStop,
@@ -41,16 +101,10 @@ export default function RestTimer({
 }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const restRemaining = useCountdown(endsAt, pausedLeft);
   const progress = restTotal > 0 ? Math.min(1, restRemaining / restTotal) : 0;
 
   const [minimized, setMinimized] = useState(false);
-
-  // The ring steps once a second with restRemaining rather than gliding. A
-  // glide has to be a JS-driven Animated (SVG stroke can't use the native
-  // driver), and on Fabric every JS-driven frame commits and lays out the
-  // whole WorkoutLog tree. That ran ~60 commits a second for the length of
-  // every rest: 57% CPU on an iPhone 13 in 1.1.8, and a main thread too busy
-  // mounting to exit within 5s once backgrounded, so iOS killed it (0x8badf00d).
 
   // Bubble position lives here, not in RestBubble, so it survives expanding
   // and minimizing again during the same rest.
@@ -60,7 +114,101 @@ export default function RestTimer({
   });
   const bubbleX = useSharedValue(bounds.maxX);
   const bubbleY = useSharedValue(Math.max(bounds.minY, bounds.maxY - 100));
-  const expand = useCallback(() => setMinimized(false), []);
+
+  // Read by the card's and bubble's enter/exit worklets, which run after the
+  // swap: whether the card is leaving for the bubble (or the bubble for the
+  // card) rather than the whole timer closing, and whether the card is coming
+  // back from the bubble rather than opening for the first time.
+  const toBubble = useSharedValue(0);
+  const fromBubble = useSharedValue(0);
+  const minimize = useCallback(() => { toBubble.set(1); setMinimized(true); }, [toBubble]);
+  const expand = useCallback(() => { toBubble.set(0); fromBubble.set(1); setMinimized(false); }, [toBubble, fromBubble]);
+
+  const [fade] = useState(reduceMotion);
+  const anim = useMemo(() => {
+    // The card's center to the bubble's, and the card's scale at bubble size
+    const toward = (x: number, y: number, w: number, h: number) => {
+      'worklet';
+      return {
+        tx: bubbleX.get() + BUBBLE_SIZE / 2 - (x + w / 2),
+        ty: bubbleY.get() + BUBBLE_SIZE / 2 - (y + h / 2),
+        s: BUBBLE_SIZE / w,
+      };
+    };
+    const morph = { duration: MORPH_MS, easing: EASE_MORPH };
+    const cardIn = (v: EntryAnimationsValues): LayoutAnimation => {
+      'worklet';
+      if (fade) return fadeOnly(0, 1, OPEN_MS);
+      if (fromBubble.get()) {
+        const { tx, ty, s } = toward(v.targetOriginX, v.targetOriginY, v.targetWidth, v.targetHeight);
+        return {
+          initialValues: { opacity: 0, transform: [{ translateX: tx }, { translateY: ty }, { scale: s }] },
+          animations: {
+            opacity: withTiming(1, { duration: MORPH_MS * 0.6, easing: EASE_OUT }),
+            transform: [{ translateX: withTiming(0, morph) }, { translateY: withTiming(0, morph) }, { scale: withTiming(1, morph) }],
+          },
+        };
+      }
+      return {
+        initialValues: { opacity: 0, transform: [{ scale: 0.94 }] },
+        animations: {
+          opacity: withTiming(1, { duration: OPEN_MS, easing: EASE_OUT }),
+          transform: [{ scale: withTiming(1, { duration: OPEN_MS, easing: EASE_OUT }) }],
+        },
+      };
+    };
+    const cardOut = (v: ExitAnimationsValues): LayoutAnimation => {
+      'worklet';
+      if (fade) return fadeOnly(1, 0, CLOSE_MS);
+      if (toBubble.get()) {
+        const { tx, ty, s } = toward(v.currentOriginX, v.currentOriginY, v.currentWidth, v.currentHeight);
+        return {
+          initialValues: { opacity: 1, transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] },
+          animations: {
+            opacity: withTiming(0, { duration: MORPH_MS * 0.8, easing: EASE_OUT }),
+            transform: [
+              { translateX: withTiming(tx, morph) },
+              { translateY: withTiming(ty, morph) },
+              { scale: withTiming(s, morph) },
+            ],
+          },
+        };
+      }
+      return {
+        initialValues: { opacity: 1, transform: [{ scale: 1 }] },
+        animations: {
+          opacity: withTiming(0, { duration: CLOSE_MS, easing: EASE_OUT }),
+          transform: [{ scale: withTiming(0.96, { duration: CLOSE_MS, easing: EASE_OUT }) }],
+        },
+      };
+    };
+    // The bubble shows up as the shrinking card reaches it
+    const bubbleIn = (): LayoutAnimation => {
+      'worklet';
+      if (fade) return fadeOnly(0, 1, CLOSE_MS);
+      const delay = MORPH_MS * 0.45;
+      const cfg = { duration: MORPH_MS * 0.55, easing: EASE_OUT };
+      return {
+        initialValues: { opacity: 0, transform: [{ scale: 0.85 }] },
+        animations: {
+          opacity: withDelay(delay, withTiming(1, cfg)),
+          transform: [{ scale: withDelay(delay, withTiming(1, cfg)) }],
+        },
+      };
+    };
+    const bubbleOut = (): LayoutAnimation => {
+      'worklet';
+      if (fade) return fadeOnly(1, 0, CLOSE_MS);
+      // Expanding: it swells into the card. Closing: it drops away
+      const scale = toBubble.get() ? 0.8 : 1.25;
+      const cfg = { duration: CLOSE_MS, easing: EASE_OUT };
+      return {
+        initialValues: { opacity: 1, transform: [{ scale: 1 }] },
+        animations: { opacity: withTiming(0, cfg), transform: [{ scale: withTiming(scale, cfg) }] },
+      };
+    };
+    return { cardIn, cardOut, bubbleIn, bubbleOut };
+  }, [fade, bubbleX, bubbleY, toBubble, fromBubble]);
 
   const ringColor = restPaused ? colors.textSecondary : colors.accent;
 
@@ -73,29 +221,20 @@ export default function RestTimer({
           bounds={bounds}
           onExpand={expand}
           accessibilityLabel={`Rest timer, ${fmtCountdown(restRemaining)} left${restPaused ? ', paused' : ''}. Expand`}
-          style={[styles.bubble, { backgroundColor: colors.surface, borderColor: colors.border }]}
         >
-          <Svg width={BUBBLE_SIZE} height={BUBBLE_SIZE} viewBox={`0 0 ${BUBBLE_SIZE} ${BUBBLE_SIZE}`} style={StyleSheet.absoluteFill}>
-            <Circle
-              cx={BUBBLE_SIZE / 2} cy={BUBBLE_SIZE / 2} r={BUBBLE_RING_R}
-              stroke={colors.border}
-              strokeWidth={5}
-              fill="none"
+          <Reanimated.View
+            entering={anim.bubbleIn}
+            exiting={anim.bubbleOut}
+            style={[styles.bubble, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <ProgressRing
+              size={BUBBLE_SIZE} r={BUBBLE_RING_R} stroke={BUBBLE_STROKE} progress={progress}
+              color={ringColor} track={colors.border}
             />
-            <Circle
-              cx={BUBBLE_SIZE / 2} cy={BUBBLE_SIZE / 2} r={BUBBLE_RING_R}
-              stroke={ringColor}
-              strokeWidth={5}
-              fill="none"
-              strokeDasharray={`${BUBBLE_CIRCUMFERENCE}`}
-              strokeDashoffset={BUBBLE_CIRCUMFERENCE * (1 - progress)}
-              strokeLinecap="round"
-              transform={`rotate(-90 ${BUBBLE_SIZE / 2} ${BUBBLE_SIZE / 2})`}
-            />
-          </Svg>
-          <Text style={[styles.bubbleTime, { color: colors.textPrimary }]}>
-            {fmtCountdown(restRemaining)}
-          </Text>
+            <Text style={[styles.bubbleTime, { color: colors.textPrimary }]}>
+              {fmtCountdown(restRemaining)}
+            </Text>
+          </Reanimated.View>
         </RestBubble>
       </View>
     );
@@ -103,11 +242,15 @@ export default function RestTimer({
 
   return (
     <View style={styles.restOverlay}>
-      <View style={styles.restBackdrop} />
-      <View style={[styles.restModal, { backgroundColor: colors.surface }]}>
+      <Reanimated.View style={styles.restBackdrop} entering={BACKDROP_IN} exiting={BACKDROP_OUT} />
+      <Reanimated.View
+        style={[styles.restModal, { backgroundColor: colors.surface }]}
+        entering={anim.cardIn}
+        exiting={anim.cardOut}
+      >
         <TouchableOpacity
           style={styles.restMinimizeBtn}
-          onPress={() => setMinimized(true)}
+          onPress={minimize}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel="Minimize rest timer"
@@ -127,26 +270,12 @@ export default function RestTimer({
         <Text style={[styles.restLabel, { color: colors.textSecondary }]}>Rest</Text>
 
         <View style={styles.restCircleContainer}>
-          <Svg width={200} height={200} viewBox="0 0 200 200">
-            <Circle
-              cx={100} cy={100} r={85}
-              stroke={colors.border}
-              strokeWidth={10}
-              fill="none"
-            />
-            <Circle
-              cx={100} cy={100} r={85}
-              stroke={ringColor}
-              strokeWidth={10}
-              fill="none"
-              strokeDasharray={`${RING_CIRCUMFERENCE}`}
-              strokeDashoffset={RING_CIRCUMFERENCE * (1 - progress)}
-              strokeLinecap="round"
-              transform="rotate(-90 100 100)"
-            />
-          </Svg>
+          <ProgressRing
+            size={RING_SIZE} r={(RING_SIZE - RING_STROKE) / 2 - 10} stroke={RING_STROKE} progress={progress}
+            color={ringColor} track={colors.border}
+          />
           <View style={styles.restTimeCenter}>
-            <Text style={[styles.restCountdown, { color: colors.textPrimary }]}>
+            <Text style={[styles.restCountdown, { color: restPaused ? colors.textSecondary : colors.textPrimary }]}>
               {fmtCountdown(restRemaining)}
             </Text>
           </View>
@@ -154,7 +283,7 @@ export default function RestTimer({
 
         <View style={styles.restControls}>
           <TouchableOpacity
-            style={[styles.restAdjBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            style={[styles.restAdjBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
             onPress={() => onAdjust(-30)}
             accessibilityRole="button"
             accessibilityLabel="Subtract 30 seconds"
@@ -172,7 +301,7 @@ export default function RestTimer({
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.restAdjBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            style={[styles.restAdjBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
             onPress={() => onAdjust(30)}
             accessibilityRole="button"
             accessibilityLabel="Add 30 seconds"
@@ -180,22 +309,66 @@ export default function RestTimer({
             <Text style={[styles.restAdjText, { color: colors.textPrimary }]}>+30s</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </Reanimated.View>
     </View>
   );
 }
+
+// The countdown's ring. Each second's step eases over TICK_MS on the UI thread
+// and then rests, rather than gliding continuously or jumping. A continuous
+// glide was once a JS-driven Animated (SVG stroke can't use the native driver),
+// and on Fabric every JS-driven frame committed and laid out the whole
+// WorkoutLog tree: 57% CPU on an iPhone 13 in 1.1.8, and a main thread too busy
+// to exit within 5s once backgrounded, so iOS killed it (0x8badf00d). This
+// animates for about a fifth of each second, from the UI thread, and not at all
+// in the background, where frames stop.
+function ProgressRing({ size, r, stroke, progress, color, track }: {
+  size: number; r: number; stroke: number; progress: number; color: string; track: string;
+}) {
+  const circumference = 2 * Math.PI * r;
+  const shown = useSharedValue(progress);
+  useEffect(() => {
+    shown.set(withTiming(progress, { duration: TICK_MS, easing: EASE_OUT }));
+  }, [progress, shown]);
+  const animatedProps = useAnimatedProps(() => ({ strokeDashoffset: circumference * (1 - shown.get()) }));
+  const c = size / 2;
+  // Centered rather than pinned to a corner: inside the bubble's border an
+  // absoluteFill corner sits 1px off, which set the ring off-center. The start
+  // at 12 o'clock comes from turning the whole view, not an SVG transform on
+  // the animated arc alone, so the track and the arc share one geometry.
+  return (
+    <View style={ringStyles.center} pointerEvents="none">
+      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={ringStyles.turned}>
+        <Circle cx={c} cy={c} r={r} stroke={track} strokeWidth={stroke} fill="none" />
+        <AnimatedCircle
+          cx={c} cy={c} r={r}
+          stroke={color}
+          strokeWidth={stroke}
+          fill="none"
+          strokeDasharray={`${circumference} ${circumference}`}
+          animatedProps={animatedProps}
+          strokeLinecap="round"
+        />
+      </Svg>
+    </View>
+  );
+}
+
+const ringStyles = StyleSheet.create({
+  center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  turned: { transform: [{ rotate: '-90deg' }] },
+});
 
 // The minimized bubble. Drag runs on the UI thread, so it stays smooth while
 // WorkoutLog re-renders every second for its clock. On release it springs to
 // the side the flick was heading for, carrying the flick's speed; a tap
 // expands it. withSpring follows the system Reduce Motion setting by default.
-function RestBubble({ x, y, bounds, onExpand, accessibilityLabel, style, children }: {
+function RestBubble({ x, y, bounds, onExpand, accessibilityLabel, children }: {
   x: SharedValue<number>;
   y: SharedValue<number>;
   bounds: ReturnType<typeof bubbleBounds>;
   onExpand: () => void;
   accessibilityLabel: string;
-  style: React.ComponentProps<typeof View>['style'];
   children: React.ReactNode;
 }) {
   const startX = useSharedValue(0);
@@ -235,7 +408,7 @@ function RestBubble({ x, y, bounds, onExpand, accessibilityLabel, style, childre
   return (
     <GestureDetector gesture={gesture}>
       <Reanimated.View
-        style={[style, position]}
+        style={[slotStyles.bubbleSlot, position]}
         accessible
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
@@ -246,6 +419,10 @@ function RestBubble({ x, y, bounds, onExpand, accessibilityLabel, style, childre
     </GestureDetector>
   );
 }
+
+const slotStyles = StyleSheet.create({
+  bubbleSlot: { position: 'absolute', width: BUBBLE_SIZE, height: BUBBLE_SIZE },
+});
 
 const createStyles = (colors: Colors) => StyleSheet.create({
   restOverlay: {
@@ -309,6 +486,9 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   restCountdown: {
     fontSize: 48,
     fontWeight: '700',
+    // Fixed-width digits, so the time doesn't shuffle sideways every second
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -1,
   },
   restControls: {
     flexDirection: 'row',
@@ -337,7 +517,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   },
 
   bubble: {
-    position: 'absolute',
     width: BUBBLE_SIZE,
     height: BUBBLE_SIZE,
     borderRadius: BUBBLE_SIZE / 2,
@@ -353,5 +532,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   bubbleTime: {
     fontSize: typography.fontSize.md,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
 });

@@ -248,9 +248,14 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
   const [defaultRest, setDefaultRest] = useState(90);
   const [restActive, setRestActive] = useState(false);
   const [restPaused, setRestPaused] = useState(false);
-  const [restRemaining, setRestRemaining] = useState(90);
   const [restTotal, setRestTotal] = useState(90);
-  const restRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // The countdown itself ticks inside RestTimer, from these: the wall-clock
+  // finish while running, the seconds left while paused. Holding the
+  // per-second count here re-rendered the whole log every second of a rest.
+  const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
+  const [restPausedLeft, setRestPausedLeft] = useState(0);
+  // Fires once, at the finish, for the alert and to close the timer
+  const restRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Bumped whenever the rest timer's finish time changes without restActive or
   // restPaused flipping (restart, adjust), so the Live Activity gets the new time
   const [liveTick, setLiveTick] = useState(0);
@@ -440,7 +445,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
       const between = supersetRestVal ? parseInt(supersetRestVal, 10) : 0;
       if (between > 0) setSupersetRest(between);
       const n = timerVal ? parseInt(timerVal, 10) : NaN;
-      if (!isNaN(n)) { setDefaultRest(n); setRestRemaining(n); setRestTotal(n); }
+      if (!isNaN(n)) { setDefaultRest(n); setRestTotal(n); }
       if (autoRestVal !== null) setAutoStartRest(autoRestVal === 'true');
       if (vibrateVal !== null) setVibrateOnComplete(vibrateVal !== 'false');
       if (rpeVal !== null) setShowRpe(rpeVal === 'true');
@@ -572,75 +577,84 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
   }, []);
 
   // Wall-clock finish time of the running rest timer (null = not running or
-  // paused). The setInterval is suspended while the app is backgrounded, so
-  // this is the source of truth to resync from on foreground.
+  // paused), mirrored from restEndsAt for handlers that must read it now. JS
+  // timers are suspended while the app is backgrounded, so this is the source
+  // of truth to resync from on foreground.
   const restEndsAtRef = useRef<number | null>(null);
+  const setRestFinish = (endsAt: number | null) => {
+    restEndsAtRef.current = endsAt;
+    setRestEndsAt(endsAt);
+  };
+  const clearRestFinish = () => {
+    if (restRef.current) clearTimeout(restRef.current);
+    restRef.current = null;
+  };
+  // Seconds left right now, running or paused
+  const restLeftNow = () => restEndsAtRef.current == null
+    ? restPausedLeft
+    : Math.max(0, Math.ceil((restEndsAtRef.current - Date.now()) / 1000));
 
-  // Separated from startRest so resumeRest can restart the tick without resetting restRemaining.
-  // Ticks count down from the wall-clock finish time, and the side effects stay
-  // out of state updaters: React may run an updater during render (it did on
-  // returning from the background), and the toast's setState there throws
+  const endRest = () => {
+    clearRestFinish();
+    setRestFinish(null);
+    setRestActive(false);
+    setRestPaused(false);
+  };
+
+  // One timeout for the finish rather than a tick a second. The side effects
+  // stay out of state updaters: React may run an updater during render (it did
+  // on returning from the background), and the toast's setState there throws
   // "Cannot update a component while rendering a different component".
-  const _runRestInterval = useCallback(() => {
-    restRef.current = setInterval(() => {
-      const endsAt = restEndsAtRef.current;
-      if (endsAt == null) {
-        clearInterval(restRef.current!);
-        return;
-      }
-      const remaining = Math.ceil((endsAt - Date.now()) / 1000);
-      if (remaining > 0) {
-        setRestRemaining(remaining);
-        return;
-      }
-      clearInterval(restRef.current!);
+  const _armRestFinish = useCallback(() => {
+    if (restRef.current) clearTimeout(restRef.current);
+    const endsAt = restEndsAtRef.current;
+    if (endsAt == null) return;
+    restRef.current = setTimeout(() => {
+      restRef.current = null;
+      if (restEndsAtRef.current !== endsAt) return;
+      // A timer can fire a little early; wait out the rest
+      if (Date.now() < endsAt) { _armRestFinish(); return; }
       restEndsAtRef.current = null;
-      setRestRemaining(0);
+      setRestEndsAt(null);
       setRestActive(false);
       setRestPaused(false);
       if (vibrateRef.current) Vibration.vibrate([0, 300, 100, 300]);
-      // Only reached while the JS interval is alive, i.e. the app is
-      // foregrounded, where the scheduled OS notification is suppressed
+      // Only reached while JS timers run, i.e. the app is foregrounded, where
+      // the scheduled OS notification is suppressed
       showToast('Rest over. Time for your next set.');
-    }, 1000);
+    }, Math.max(0, endsAt - Date.now()));
   }, []);
 
-  // JS timers freeze during app suspension — recompute remaining from the
+  // JS timers freeze during app suspension: settle the rest from the
   // wall-clock finish time when the app returns to the foreground.
   const resyncRestTimer = () => {
     if (restEndsAtRef.current == null) return;
-    if (restRef.current) clearInterval(restRef.current);
-    const remaining = Math.ceil((restEndsAtRef.current - Date.now()) / 1000);
-    if (remaining <= 0) {
-      // Finished while backgrounded — the OS notification already alerted
-      restEndsAtRef.current = null;
-      setRestRemaining(0);
-      setRestActive(false);
-      setRestPaused(false);
+    if (restEndsAtRef.current <= Date.now()) {
+      // Finished while backgrounded: the OS notification already alerted
+      endRest();
     } else {
-      setRestRemaining(remaining);
-      _runRestInterval();
+      _armRestFinish();
     }
   };
 
   const beginRest = useCallback(async (duration: number) => {
-    if (restRef.current) clearInterval(restRef.current);
     setRestTotal(duration);
-    setRestRemaining(duration);
     setRestActive(true);
     setRestPaused(false);
     restEndsAtRef.current = Date.now() + duration * 1000;
+    setRestEndsAt(restEndsAtRef.current);
     setLiveTick(t => t + 1);
-    _runRestInterval();
+    _armRestFinish();
     const alertsOff = await AsyncStorage.getItem(REST_ALERTS_KEY);
     if (alertsOff !== 'false') scheduleRestTimerAlert(duration);
-  }, [_runRestInterval]);
+  }, [_armRestFinish]);
 
   const startRest = useCallback(() => beginRest(defaultRest), [beginRest, defaultRest]);
 
   const pauseRest = () => {
-    if (restRef.current) clearInterval(restRef.current);
-    restEndsAtRef.current = null;
+    setRestPausedLeft(restLeftNow());
+    clearRestFinish();
+    setRestFinish(null);
     setRestPaused(true);
     // The OS alert would still fire at the original wall-clock time — cancel
     // while paused; resumeRest re-schedules from the frozen remaining.
@@ -648,39 +662,40 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
   };
 
   const resumeRest = async () => {
+    const left = restPausedLeft;
     setRestPaused(false);
-    restEndsAtRef.current = Date.now() + restRemaining * 1000;
+    setRestFinish(Date.now() + left * 1000);
     setLiveTick(t => t + 1);
-    _runRestInterval();
+    _armRestFinish();
     const alertsOff = await AsyncStorage.getItem(REST_ALERTS_KEY);
-    if (alertsOff !== 'false') scheduleRestTimerAlert(restRemaining);
+    if (alertsOff !== 'false') scheduleRestTimerAlert(left);
   };
 
   const adjustRest = async (delta: number) => {
-    const next = delta < 0 ? Math.max(5, restRemaining + delta) : restRemaining + delta;
-    setRestRemaining(next);
+    const left = restLeftNow();
+    const next = delta < 0 ? Math.max(5, left + delta) : left + delta;
     // Keep the ring's denominator in sync when time is added past the original
     // total, so progress never exceeds the full circle
     if (next > restTotal) setRestTotal(next);
     setLiveTick(t => t + 1);
+    if (restPaused) {
+      setRestPausedLeft(next);
+      return;
+    }
+    setRestFinish(Date.now() + next * 1000);
+    _armRestFinish();
     // Re-schedule the OS alert to the adjusted finish time (paused timers have
     // no alert scheduled; resumeRest handles them)
-    if (!restPaused) {
-      restEndsAtRef.current = Date.now() + next * 1000;
-      const alertsOff = await AsyncStorage.getItem(REST_ALERTS_KEY);
-      if (alertsOff !== 'false') scheduleRestTimerAlert(next);
-    }
+    const alertsOff = await AsyncStorage.getItem(REST_ALERTS_KEY);
+    if (alertsOff !== 'false') scheduleRestTimerAlert(next);
   };
 
   const stopRest = () => {
-    if (restRef.current) clearInterval(restRef.current);
-    restEndsAtRef.current = null;
-    setRestActive(false);
-    setRestPaused(false);
+    endRest();
     cancelRestTimerAlert();
   };
 
-  useEffect(() => () => { if (restRef.current) clearInterval(restRef.current); }, []);
+  useEffect(() => () => { if (restRef.current) clearTimeout(restRef.current); }, []);
 
   useEffect(() => {
     if (editMode) return;
@@ -755,7 +770,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
       if ((await AsyncStorage.getItem(LIVE_WORKOUT_NOTIF_KEY)) === 'false') { endLiveActivity(); return; }
       if (cancelled) return;
       const rest: LiveRest = !restActive ? null
-        : restPaused ? { pausedLeft: restRemaining }
+        : restPaused ? { pausedLeft: restPausedLeft }
         : restEndsAtRef.current != null ? { endsAt: restEndsAtRef.current } : null;
       startOrUpdateLiveActivity(liveActivityProps({
         workoutName,
@@ -2052,7 +2067,8 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
       {/* Rest timer overlay */}
       {restActive && (
         <RestTimer
-          restRemaining={restRemaining}
+          endsAt={restEndsAt}
+          pausedLeft={restPausedLeft}
           restTotal={restTotal}
           restPaused={restPaused}
           onStop={stopRest}
