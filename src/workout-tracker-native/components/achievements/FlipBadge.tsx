@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useMemo, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { PixelRatio, StyleSheet, View } from 'react-native';
 import Reanimated, {
   Easing, ReduceMotion, SensorType, cancelAnimation, useAnimatedProps, useAnimatedReaction,
   useAnimatedSensor, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue,
@@ -34,10 +34,11 @@ const SETTLE = { duration: 500, dampingRatio: 0.8 };
 const LIFT = 1.04;
 const PERSPECTIVE = 800;
 const THICKNESS = 0.045;
-// One slice of the edge about every this many px through the thickness: any
-// sparser and the gaps between them show as the badge turns side on
-const SLICE_PX = 1.25;
-const MAX_SLICES = 16;
+// One slice of the edge about every this many screen pixels through the
+// thickness. Spaced in points (1.25) they were near 4 pixels apart on a 3x
+// screen, and each step showed along the slanted sides of the rim
+const SLICE_DEVICE_PX = 2;
+const MAX_SLICES = 24;
 // The band shows only this close to side on (cos 0.03 is about 1.7 degrees)
 const BAND_COS = 0.03;
 // Past a tap's wobble, so a tap still flips
@@ -281,7 +282,7 @@ export default function FlipBadge({ front, back, flipped, size, shape, metal, on
   }, [size, fade, angle, rest, startAngle, lift]);
 
   const half = (size * THICKNESS) / 2;
-  const slices = Math.min(MAX_SLICES, Math.max(3, Math.ceil((half * 2) / SLICE_PX)));
+  const slices = Math.min(MAX_SLICES, Math.max(3, Math.ceil((half * 2 * PixelRatio.get()) / SLICE_DEVICE_PX)));
   // One tone through the edge: slices of different tones would stack in the wrong order seen from behind
   const edgeTone = BADGE_METALS[metal].rim[2][1];
   // Side on, the edge spans the taller outline, its stroke included

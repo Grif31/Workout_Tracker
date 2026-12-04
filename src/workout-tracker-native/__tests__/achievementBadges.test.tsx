@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
+import { PixelRatio } from 'react-native';
 import { render } from '@testing-library/react-native';
 import {
   LADDER_ART, ONE_OFF_ART, badgeAccessibilityLabel, badgeLook, metalFor, stampFor,
@@ -303,8 +304,8 @@ describe('FlipBadge', () => {
   it('gives the edge its fittings and enough slices to look solid', () => {
     const { UNSAFE_root } = render(<FlipBadge {...flipProps} shape="hours" size={300} flipped={false} front={<></>} back={<></>} />);
     const hangers = UNSAFE_root.findAll(n => n.props.d === BADGE_ART.hours.extra && typeof n.type !== 'string');
-    // 300 * 0.045 = 13.5 px thick: a slice at least every 1.25 px
-    expect(hangers.length).toBeGreaterThanOrEqual(11);
+    // 300 * 0.045 = 13.5 pt thick: a slice at least every 2 screen pixels
+    expect(hangers.length).toBeGreaterThanOrEqual(Math.ceil((13.5 * PixelRatio.get()) / 2));
   });
 
   // The glint follows the phone; with Reduce Motion the sensor isn't even started
