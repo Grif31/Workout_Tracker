@@ -38,6 +38,8 @@ const THICKNESS = 0.045;
 // sparser and the gaps between them show as the badge turns side on
 const SLICE_PX = 1.25;
 const MAX_SLICES = 16;
+// The band shows only this close to side on (cos 0.03 is about 1.7 degrees)
+const BAND_COS = 0.03;
 // Past a tap's wobble, so a tap still flips
 const DRAG_SLOP = 8;
 // The glint: a soft bright band, in badge units, that crosses the face
@@ -91,14 +93,16 @@ function Slice({ angle, depth, children }: { angle: SharedValue<number>; depth: 
 /**
  * The edge as seen side on: flat slices are only lines there, so this band,
  * square to the faces, fills the thickness. Side on, any outline is its
- * thickness by its height.
+ * thickness by its height. Only within a degree or two of side on: iOS draws
+ * it through the face where they cross, as a stripe down the middle, and
+ * until then the slices fill the edge by themselves.
  */
 function EdgeBand({ angle, size, top, height, color }: {
   angle: SharedValue<number>; size: number; top: number; height: number; color: string;
 }) {
   const width = size * THICKNESS;
   const style = useAnimatedStyle(() => ({
-    opacity: Math.abs(sinOf(angle.get())) > 0.5 ? 1 : 0,
+    opacity: Math.abs(Math.cos((angle.get() * Math.PI) / 180)) < BAND_COS ? 1 : 0,
     transform: [{ perspective: PERSPECTIVE }, { rotateY: `${angle.get() + 90}deg` }],
   }));
   return (
