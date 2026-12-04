@@ -3,7 +3,7 @@ import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Modal,
   ActivityIndicator, Dimensions, RefreshControl, Animated,
 } from 'react-native';
-import Reanimated, { FadeInDown } from 'react-native-reanimated';
+import Reanimated, { FadeInDown, useSharedValue } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -27,7 +27,7 @@ import { fmtPaceForUnit, fmtRaceTime } from '../../utils/cardioFormat';
 import { ProgressStackParamsList } from '../../navigation/types';
 import { STRENGTH_TIERS, SCORE_RANK_COLORS, SCORE_RANK_ICONS, scoreRankTextColor } from '../../constants/strengthRanks';
 import { toLocalDateStr, timeAgo } from '../../utils/date';
-import ScoreRing, { AnimatedPercentText } from '../../components/ScoreRing';
+import ScoreRing, { sweepRing } from '../../components/ScoreRing';
 import PercentileBar from '../../components/PercentileBar';
 import SectionRule from '../../components/SectionRule';
 import SegmentedControl from '../../components/SegmentedControl';
@@ -37,7 +37,7 @@ import { usePurchase } from '../../context/PurchaseContext';
 const RANGE_SEGMENTS = (['1M', '3M', '6M', 'All'] as const).map(r => ({ key: r, label: r }));
 import { writeWidgetScore } from '../../utils/widgetData';
 import { motionTiming, motionSpring, reduceMotion } from '../../utils/motion';
-import ScoreSkeleton, { ScoreRowsSkeleton, SWEEP_DELAY_MS } from '../../components/ScoreSkeleton';
+import ScoreSkeleton, { SWEEP_DELAY_MS } from '../../components/ScoreSkeleton';
 
 type Props = NativeStackScreenProps<ProgressStackParamsList, 'EnduranceScore'>;
 
@@ -103,9 +103,8 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
   const [sharing, setSharing] = useState(false);
   const shareCardRef = useRef<View>(null);
 
-  // Hero ring — the count-up number is its own leaf component so its per-frame
-  // re-render doesn't cascade through the distance rows and chart.
-  const ringAnim = useRef(new Animated.Value(0)).current;
+  // Hero ring, swept on the UI thread
+  const ring = useSharedValue(0);
   const [rankUpVisible, setRankUpVisible] = useState(false);
   const rankUpAnim = useRef(new Animated.Value(0)).current;
 
@@ -194,23 +193,19 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
     : colors.accent;
   const rankText = scoreRankTextColor(data?.overall_rank?.label, mode, colors.accent);
 
-  // Sweep the ring to the score. useNativeDriver is off because SVG stroke
-  // props can't use it; the count-up text drives its own state instead of
-  // this component's, so the sweep doesn't re-render the whole screen.
-  // Mounting the breakdown blocks the app for ~0.7s on a phone and freezes any
-  // animation running then, so the sweep runs first on an idle screen and the
-  // breakdown mounts once it ends. With no score there's no sweep to wait for.
+  // Mounting the breakdown blocks the JS thread for ~0.7s on a phone. The ring
+  // sweeps on the UI thread, so it carries on through that; the breakdown waits
+  // one frame so the hero card paints first.
   const [detailReady, setDetailReady] = useState(false);
   useEffect(() => {
-    if (!data) return;
-    if (overall == null) { setDetailReady(true); return; }
-    motionTiming(ringAnim, {
-      toValue: overall / 100,
-      duration: 1000,
-      delay: SWEEP_DELAY_MS,
-      useNativeDriver: false,
-    }).start(() => setDetailReady(true));
-  }, [overall, !!data]);
+    if (overall == null) return;
+    sweepRing(ring, overall / 100, { delay: SWEEP_DELAY_MS });
+  }, [overall]);
+  useEffect(() => {
+    if (!data || detailReady) return;
+    const id = requestAnimationFrame(() => setDetailReady(true));
+    return () => cancelAnimationFrame(id);
+  }, [!!data, detailReady]);
 
   const handleShare = async () => {
     setSharing(true);
@@ -438,7 +433,7 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
             >
               <LinearGradient colors={[rankColor + '26', colors.surface]} style={StyleSheet.absoluteFill} />
               <View style={styles.heroTopRow}>
-                <ScoreRing anim={ringAnim} color={rankColor} textColor={rankText} trackColor={colors.border} />
+                <ScoreRing progress={ring} color={rankColor} textColor={rankText} trackColor={colors.border} />
                 <View style={styles.heroTextCol}>
                   {data.overall_rank && (
                     <View style={[styles.rankBadge, { backgroundColor: rankColor + '22', borderColor: rankColor }]}>
@@ -447,7 +442,7 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
                     </View>
                   )}
                   <Text style={styles.percentileText}>
-                    Faster than <AnimatedPercentText anim={ringAnim} style={styles.percentileText} />% of runners
+                    Faster than {Math.round(overall ?? 0)}% of runners
                   </Text>
                 </View>
               </View>
@@ -486,7 +481,6 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
             </TouchableOpacity>
           </Reanimated.View>
 
-          {!detailReady && <ScoreRowsSkeleton label="Loading your distances" />}
           {detailReady && (
           <PremiumTeaser
             locked={!isPremium}

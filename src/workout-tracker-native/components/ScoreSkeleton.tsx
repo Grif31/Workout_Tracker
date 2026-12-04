@@ -51,21 +51,8 @@ export default function ScoreSkeleton({ label }: { label: string }) {
   );
 }
 
-/** Just the rows, under a real hero card while the score sweeps and the breakdown waits its turn. */
-export function ScoreRowsSkeleton({ label }: { label: string }) {
-  const { colors } = useTheme();
-  const styles = useMemo(() => createStyles(colors), [colors]);
-  return (
-    <SkeletonPulse label={label} style={styles.rowsOnly}>
-      <Rows styles={styles} />
-    </SkeletonPulse>
-  );
-}
-
 const createStyles = (colors: Colors) => StyleSheet.create({
   scroll: { padding: spacing.md, gap: spacing.md },
-  // Already inside the screen's padded scroll, which supplies the gaps
-  rowsOnly: { gap: spacing.md },
   heroCard: { backgroundColor: colors.surface, borderRadius: 14, padding: spacing.md, gap: spacing.md },
   heroTopRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   heroTextCol: { flex: 1, gap: spacing.sm },

@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Animated } from 'react-native';
+import React, { useEffect, useMemo } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, type Colors } from '../context/ThemeContext';
@@ -7,8 +8,7 @@ import { spacing } from '../theme/spacing';
 import { typography } from '../theme/typography';
 import { SCORE_RANK_COLORS, SCORE_RANK_ICONS, scoreRankTextColor } from '../constants/strengthRanks';
 import { scoreChangeLabel } from '../utils/scoreTrend';
-import ScoreRing from './ScoreRing';
-import { motionTiming } from '../utils/motion';
+import ScoreRing, { sweepRing } from './ScoreRing';
 
 // Smaller than the score screens' 108px hero ring; an empty half matches it, so the layout doesn't shift
 const RING_SIZE = 84;
@@ -70,16 +70,15 @@ function ScoreHalf({ title, score, emptyIcon, emptyText, onPress, styles, colors
   colors: Colors;
 }) {
   const { mode } = useTheme();
-  const anim = useRef(new Animated.Value(0)).current;
+  const ring = useSharedValue(0);
   const { percentile, rank, change } = score;
   const rankColor = rank ? (SCORE_RANK_COLORS[rank] ?? colors.accent) : colors.textSecondary;
   const rankText = rank ? scoreRankTextColor(rank, mode, colors.accent) : colors.textSecondary;
 
-  // strokeDashoffset is an SVG prop, which the native driver can't animate
   useEffect(() => {
     if (percentile == null) return;
-    motionTiming(anim, { toValue: percentile / 100, duration: 900, useNativeDriver: false }).start();
-  }, [percentile, anim]);
+    sweepRing(ring, percentile / 100, { duration: 900 });
+  }, [percentile, ring]);
 
   const label = percentile != null
     ? `${title} Score ${Math.round(percentile)}${rank ? `, ${rank}` : ''}. Open details`
@@ -88,7 +87,7 @@ function ScoreHalf({ title, score, emptyIcon, emptyText, onPress, styles, colors
   return (
     <TouchableOpacity style={styles.half} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
       {percentile != null ? (
-        <ScoreRing anim={anim} color={rankColor} textColor={rankText} trackColor={colors.border} size={RING_SIZE} />
+        <ScoreRing progress={ring} color={rankColor} textColor={rankText} trackColor={colors.border} size={RING_SIZE} />
       ) : (
         <View style={styles.emptyRing}>
           <Svg width={RING_SIZE} height={RING_SIZE}>
