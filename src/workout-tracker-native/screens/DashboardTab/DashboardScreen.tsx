@@ -150,11 +150,11 @@ function WeekCalendar({
   return (
     <View>
       <View style={calStyles.weekNav}>
-        <TouchableOpacity onPress={goBack} hitSlop={8}>
+        <TouchableOpacity onPress={goBack} hitSlop={8} accessibilityRole="button" accessibilityLabel="Previous week">
           <Ionicons name="chevron-back" size={18} color={colors.textSecondary} />
         </TouchableOpacity>
         <Text style={calStyles.weekLabel}>{weekLabel}</Text>
-        <TouchableOpacity onPress={goForward} hitSlop={8} disabled={weekOffset === 0}>
+        <TouchableOpacity onPress={goForward} hitSlop={8} disabled={weekOffset === 0} accessibilityRole="button" accessibilityLabel="Next week">
           <Ionicons name="chevron-forward" size={18} color={weekOffset === 0 ? colors.border : colors.textSecondary} />
         </TouchableOpacity>
       </View>

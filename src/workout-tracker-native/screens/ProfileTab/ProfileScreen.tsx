@@ -846,13 +846,13 @@ export default function ProfileScreen({ navigation }: Props) {
             /* ── Pick PR type ── */
             <>
               <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
-                <TouchableOpacity onPress={() => { setPendingExercise(null); setEditStep('exercise'); }} hitSlop={8}>
+                <TouchableOpacity onPress={() => { setPendingExercise(null); setEditStep('exercise'); }} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back to exercises">
                   <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
                 </TouchableOpacity>
                 <Text style={[styles.modalTitle, { color: colors.textPrimary }]} numberOfLines={1}>
                   {pendingExercise.name}
                 </Text>
-                <TouchableOpacity onPress={closeEditor} hitSlop={8}>
+                <TouchableOpacity onPress={closeEditor} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
                   <Ionicons name="close" size={24} color={colors.textPrimary} />
                 </TouchableOpacity>
               </View>
@@ -910,7 +910,7 @@ export default function ProfileScreen({ navigation }: Props) {
                   <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
                 </TouchableOpacity>
                 <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Choose Exercise</Text>
-                <TouchableOpacity onPress={closeEditor} hitSlop={8}>
+                <TouchableOpacity onPress={closeEditor} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
                   <Ionicons name="close" size={24} color={colors.textPrimary} />
                 </TouchableOpacity>
               </View>

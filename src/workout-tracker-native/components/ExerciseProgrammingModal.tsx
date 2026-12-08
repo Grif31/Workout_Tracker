@@ -58,6 +58,8 @@ export default function ExerciseProgrammingModal({ visible, exerciseName, initia
             <TouchableOpacity
               style={[styles.stepperBtn, sets <= 1 && styles.stepperBtnDisabled]}
               onPress={() => setSets(s => Math.max(1, s - 1))}
+              accessibilityRole="button"
+              accessibilityLabel="Fewer sets"
               disabled={sets <= 1}
             >
               <Ionicons name="remove" size={20} color={sets <= 1 ? colors.border : colors.textPrimary} />
@@ -66,6 +68,8 @@ export default function ExerciseProgrammingModal({ visible, exerciseName, initia
             <TouchableOpacity
               style={[styles.stepperBtn, sets >= MAX_SETS && styles.stepperBtnDisabled]}
               onPress={() => setSets(s => Math.min(MAX_SETS, s + 1))}
+              accessibilityRole="button"
+              accessibilityLabel="More sets"
               disabled={sets >= MAX_SETS}
             >
               <Ionicons name="add" size={20} color={sets >= MAX_SETS ? colors.border : colors.textPrimary} />

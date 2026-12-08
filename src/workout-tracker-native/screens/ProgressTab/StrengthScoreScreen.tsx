@@ -371,13 +371,13 @@ export default function StrengthScoreScreen({ navigation }: Props) {
 
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
           <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Strength Score</Text>
         <View style={styles.headerIcons}>
           {scoreData && isPremium && (
-            <TouchableOpacity onPress={handleShare} disabled={sharing} hitSlop={8}>
+            <TouchableOpacity onPress={handleShare} disabled={sharing} hitSlop={8} accessibilityRole="button" accessibilityLabel="Share your Strength Score">
               {sharing ? (
                 <ActivityIndicator color={colors.textPrimary} size="small" />
               ) : (
@@ -385,7 +385,7 @@ export default function StrengthScoreScreen({ navigation }: Props) {
               )}
             </TouchableOpacity>
           )}
-          <TouchableOpacity onPress={() => setInfoVisible(true)}>
+          <TouchableOpacity onPress={() => setInfoVisible(true)} accessibilityRole="button" accessibilityLabel="About the Strength Score">
             <Ionicons name="information-circle-outline" size={24} color={colors.textSecondary} />
           </TouchableOpacity>
         </View>
@@ -431,7 +431,7 @@ export default function StrengthScoreScreen({ navigation }: Props) {
             >
               <Ionicons name={SCORE_RANK_ICONS[scoreData.overall_rank.label] ?? 'star'} size={18} color={rankText} />
               <Text style={[styles.rankUpText, { color: rankText }]}>{`You've reached ${scoreData.overall_rank.display}`}</Text>
-              <TouchableOpacity onPress={handleShare} disabled={sharing} hitSlop={8} style={styles.rankUpShareBtn}>
+              <TouchableOpacity onPress={handleShare} disabled={sharing} hitSlop={8} style={styles.rankUpShareBtn} accessibilityRole="button" accessibilityLabel="Share your new rank">
                 <Ionicons name="share-outline" size={16} color={rankText} />
               </TouchableOpacity>
             </Animated.View>
@@ -626,7 +626,7 @@ export default function StrengthScoreScreen({ navigation }: Props) {
             <Reanimated.View entering={FadeInDown.delay(300).duration(400)}>
               <View style={styles.moreLiftsTitleRow}>
                 <SectionRule label="More Lifts" style={{ flex: 1, marginBottom: 0 }} fontSize={typography.fontSize.sm} />
-                <TouchableOpacity onPress={() => setCoverageModalVisible(true)} hitSlop={8}>
+                <TouchableOpacity onPress={() => setCoverageModalVisible(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="About More Lifts">
                   <Ionicons name="information-circle-outline" size={22} color={colors.textSecondary} />
                 </TouchableOpacity>
               </View>
@@ -859,7 +859,7 @@ export default function StrengthScoreScreen({ navigation }: Props) {
       >
         <View style={{ flex: 1, backgroundColor: colors.background }}>
           <View style={styles.header}>
-            <TouchableOpacity onPress={() => setCoverageModalVisible(false)} hitSlop={8}>
+            <TouchableOpacity onPress={() => setCoverageModalVisible(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
               <Ionicons name="close" size={24} color={colors.textPrimary} />
             </TouchableOpacity>
             <Text style={styles.headerTitle}>More Lifts Coverage</Text>

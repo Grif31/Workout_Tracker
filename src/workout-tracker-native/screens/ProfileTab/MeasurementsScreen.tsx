@@ -552,7 +552,7 @@ export default function MeasurementsScreen({ navigation }: Props) {
               <Text style={styles.logPrimary}>{roundTenth(item.weight)} {weightUnit}</Text>
               <Text style={styles.logDate}>{new Date(item.date).toLocaleDateString()}</Text>
             </View>
-            <TouchableOpacity onPress={() => handleBwDelete(item.id)} hitSlop={8}>
+            <TouchableOpacity onPress={() => handleBwDelete(item.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Delete weight entry">
               <Ionicons name="trash-outline" size={20} color={colors.danger} />
             </TouchableOpacity>
           </TouchableOpacity>
@@ -669,7 +669,7 @@ export default function MeasurementsScreen({ navigation }: Props) {
                 <Text style={styles.logDate}>{new Date(item.date).toLocaleDateString()}</Text>
                 <Text style={styles.logPrimary} numberOfLines={2}>{parts.join('  ·  ')}</Text>
               </View>
-              <TouchableOpacity onPress={() => handleMDelete(item.id)} hitSlop={8}>
+              <TouchableOpacity onPress={() => handleMDelete(item.id)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Delete measurement entry">
                 <Ionicons name="trash-outline" size={20} color={colors.danger} />
               </TouchableOpacity>
             </TouchableOpacity>
@@ -749,6 +749,8 @@ export default function MeasurementsScreen({ navigation }: Props) {
           <TouchableOpacity
             style={[styles.fab, { backgroundColor: colors.accent }]}
             onPress={handleAddPhoto}
+            accessibilityRole="button"
+            accessibilityLabel="Add progress photo"
             disabled={uploading}
           >
             {uploading

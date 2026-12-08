@@ -454,7 +454,7 @@ export default function WorkoutDetailsScreen({
           {/* Title row */}
           <View style={styles.titleRow}>
             {onBack && (
-              <TouchableOpacity onPress={onBack} style={styles.backBtn} hitSlop={8}>
+              <TouchableOpacity onPress={onBack} style={styles.backBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Go back">
                 <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
               </TouchableOpacity>
             )}

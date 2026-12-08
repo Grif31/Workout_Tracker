@@ -385,7 +385,7 @@ export default function WeeklySummaryScreen({ navigation, route }: Props) {
 
       {data && (
         <View style={styles.weekNavRow}>
-          <TouchableOpacity onPress={goPrevWeek} style={styles.weekNavArrow} hitSlop={8}>
+          <TouchableOpacity onPress={goPrevWeek} style={styles.weekNavArrow} hitSlop={8} accessibilityRole="button" accessibilityLabel="Previous week">
             <Ionicons name="chevron-back" size={20} color={colors.textPrimary} />
           </TouchableOpacity>
           <TouchableOpacity onPress={() => setPickerVisible(true)} style={styles.weekNavLabel}>
@@ -394,6 +394,8 @@ export default function WeeklySummaryScreen({ navigation, route }: Props) {
           </TouchableOpacity>
           <TouchableOpacity
             onPress={goNextWeek}
+            accessibilityRole="button"
+            accessibilityLabel="Next week"
             disabled={isAtLatest}
             style={styles.weekNavArrow}
             hitSlop={8}
@@ -694,7 +696,7 @@ export default function WeeklySummaryScreen({ navigation, route }: Props) {
       >
         <View style={{ flex: 1, backgroundColor: colors.background }}>
           <View style={styles.header}>
-            <TouchableOpacity onPress={() => setPrsModalVisible(false)} hitSlop={8}>
+            <TouchableOpacity onPress={() => setPrsModalVisible(false)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
               <Ionicons name="close" size={24} color={colors.textPrimary} />
             </TouchableOpacity>
             <View style={styles.prSectionTitleRow}>

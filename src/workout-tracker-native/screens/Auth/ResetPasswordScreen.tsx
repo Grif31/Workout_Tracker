@@ -174,6 +174,8 @@ export default function ResetPasswordScreen({ navigation, route }: Props) {
         >
           <TouchableOpacity
             style={styles.backBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
             onPress={() => {
               if (step === 2) {
                 setStep(1);

@@ -189,27 +189,11 @@ describe('code guardrails', () => {
   });
 
   // VoiceOver reads a touchable whose only child is an icon as "button" with no
-  // name (impeccable native audit of WorkoutLog, 2026-11-10). Files that already
-  // had some when this rule landed are allowed that many and no more: label them
-  // and lower the count. A new file gets none.
+  // name (impeccable native audit of WorkoutLog, 2026-11-10). A new file gets none.
   const ICON_ONLY_ALLOWED: Record<string, number> = {
-    'components/ExerciseProgrammingModal.tsx': 2,
-    'components/WorkoutDetails.tsx': 1,
-    'screens/Auth/ForgotPasswordScreen.tsx': 1,
-    'screens/Auth/ResetPasswordScreen.tsx': 3,
-    'screens/DashboardTab/DashboardScreen.tsx': 2,
-    'screens/DashboardTab/WeeklySummaryScreen.tsx': 3,
-    'screens/ProfileTab/MeasurementsScreen.tsx': 3,
-    'screens/ProfileTab/PersonalRecordsScreen.tsx': 3,
-    'screens/ProfileTab/PRDashboardScreen.tsx': 1,
-    'screens/ProfileTab/ProfileScreen.tsx': 3,
-    'screens/ProfileTab/PRProgressionScreen.tsx': 1,
-    'screens/ProgressTab/EnduranceScoreScreen.tsx': 4,
-    'screens/ProgressTab/ExerciseDetailScreen.tsx': 1,
-    'screens/ProgressTab/StrengthScoreScreen.tsx': 6,
-    'screens/TrainingTab/CoachScreen.tsx': 1,
-    'screens/TrainingTab/CreateRoutineScreen.tsx': 3,
-    'screens/TrainingTab/RoutineDetailScreen.tsx': 2,
+    // The PR accordion header's text is passed in as a prop, so the scan can't
+    // see it; VoiceOver reads it, and a label would hide the "Heaviest" line
+    'screens/ProfileTab/PersonalRecordsScreen.tsx': 1,
   };
 
   it('gives every icon-only button a VoiceOver label', () => {

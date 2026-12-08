@@ -65,7 +65,7 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
       >
         <View style={styles.inner}>
           {/* Back */}
-          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
             <Ionicons name="arrow-back" size={24} color={AUTH.text} />
           </TouchableOpacity>
 

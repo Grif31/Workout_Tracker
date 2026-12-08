@@ -351,19 +351,19 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
       )}
 
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
           <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Endurance Score</Text>
         <View style={styles.headerIcons}>
           {overall != null && isPremium && (
-            <TouchableOpacity onPress={handleShare} disabled={sharing} hitSlop={8}>
+            <TouchableOpacity onPress={handleShare} disabled={sharing} hitSlop={8} accessibilityRole="button" accessibilityLabel="Share your Endurance Score">
               {sharing
                 ? <ActivityIndicator size="small" color={colors.textPrimary} />
                 : <Ionicons name="share-outline" size={22} color={colors.textPrimary} />}
             </TouchableOpacity>
           )}
-          <TouchableOpacity onPress={() => setInfoVisible(true)}>
+          <TouchableOpacity onPress={() => setInfoVisible(true)} accessibilityRole="button" accessibilityLabel="About the Endurance Score">
             <Ionicons name="information-circle-outline" size={24} color={colors.textSecondary} />
           </TouchableOpacity>
         </View>
@@ -416,7 +416,7 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
               <Text style={[styles.rankUpText, { color: rankText }]}>
                 {`You've reached ${data.overall_rank.display}`}
               </Text>
-              <TouchableOpacity onPress={handleShare} disabled={sharing} hitSlop={8} style={styles.rankUpShareBtn}>
+              <TouchableOpacity onPress={handleShare} disabled={sharing} hitSlop={8} style={styles.rankUpShareBtn} accessibilityRole="button" accessibilityLabel="Share your new rank">
                 <Ionicons name="share-outline" size={16} color={rankText} />
               </TouchableOpacity>
             </Animated.View>

@@ -1073,7 +1073,7 @@ export default function ExerciseDetailScreen({ route, navigation }: Props) {
   return (
     <View style={styles.container}>
       {/* Close button — fixed overlay, always visible */}
-      <TouchableOpacity style={styles.closeBtn} onPress={() => navigation.goBack()}>
+      <TouchableOpacity style={styles.closeBtn} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Close">
         <Ionicons name="close" size={18} color="#fff" />
       </TouchableOpacity>
 

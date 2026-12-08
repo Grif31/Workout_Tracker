@@ -168,7 +168,7 @@ export default function RoutineDetailScreen({ route, navigation }: Props) {
       )}
 
       <View style={styles.topBar}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={8}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel="Go back">
           <Ionicons name="arrow-back" size={24} color={colors.textPrimary} />
         </TouchableOpacity>
         <View style={styles.topBarActions}>
@@ -181,7 +181,7 @@ export default function RoutineDetailScreen({ route, navigation }: Props) {
               )}
             </TouchableOpacity>
           )}
-          <TouchableOpacity onPress={showMenu} style={styles.menuBtn} hitSlop={8} testID="menu-btn">
+          <TouchableOpacity onPress={showMenu} style={styles.menuBtn} hitSlop={8} testID="menu-btn" accessibilityRole="button" accessibilityLabel="Routine options">
             <Ionicons name="ellipsis-vertical" size={22} color={colors.textPrimary} />
           </TouchableOpacity>
         </View>

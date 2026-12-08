@@ -400,10 +400,10 @@ export default function CreateRoutineScreen({ route, navigation }: Props) {
               {day.exercises.map((ex, exIdx) => (
                 <View key={ex.id} style={styles.exerciseRow}>
                   <View style={styles.reorderBtns}>
-                    <TouchableOpacity onPress={() => moveExerciseInDay(dayIdx, exIdx, -1)} disabled={exIdx === 0} style={styles.reorderBtn}>
+                    <TouchableOpacity onPress={() => moveExerciseInDay(dayIdx, exIdx, -1)} disabled={exIdx === 0} style={styles.reorderBtn} accessibilityRole="button" accessibilityLabel={`Move ${ex.name} up`}>
                       <Ionicons name="chevron-up" size={15} color={exIdx === 0 ? colors.border : colors.textSecondary} />
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => moveExerciseInDay(dayIdx, exIdx, 1)} disabled={exIdx === day.exercises.length - 1} style={styles.reorderBtn}>
+                    <TouchableOpacity onPress={() => moveExerciseInDay(dayIdx, exIdx, 1)} disabled={exIdx === day.exercises.length - 1} style={styles.reorderBtn} accessibilityRole="button" accessibilityLabel={`Move ${ex.name} down`}>
                       <Ionicons name="chevron-down" size={15} color={exIdx === day.exercises.length - 1 ? colors.border : colors.textSecondary} />
                     </TouchableOpacity>
                   </View>
@@ -419,7 +419,7 @@ export default function CreateRoutineScreen({ route, navigation }: Props) {
                       {day.programming[ex.id] ? fmtProgramming(day.programming[ex.id]) : '+ Sets & reps'}
                     </Text>
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={() => removeExerciseFromDay(dayIdx, ex.id)}>
+                  <TouchableOpacity onPress={() => removeExerciseFromDay(dayIdx, ex.id)} accessibilityRole="button" accessibilityLabel={`Remove ${ex.name}`}>
                     <Ionicons name="remove-circle-outline" size={20} color={colors.danger} />
                   </TouchableOpacity>
                 </View>
