@@ -21,6 +21,15 @@ export interface BackLineSpec {
   maxLines?: number;
   /** The name's meaning: the first thing dropped if nothing else fits */
   meaning?: boolean;
+  /** The badge's name */
+  name?: boolean;
+  /** A label for the line after it ("EARNED"): the two read as one under the badge */
+  label?: boolean;
+  /**
+   * Kept on a back too small for the rest, the 2s longest: the date earned
+   * outlasts its label, "Not yet" outlasts the goal
+   */
+  keep?: 1 | 2;
   /** Cut with an ellipsis when too wide (a workout name) */
   ellipsize?: boolean;
   /** A thin rule drawn after this line */
@@ -109,7 +118,7 @@ function ellipsizeTo(text: string, maxWidth: number, size: number, spec: BackLin
 
 /**
  * Fits the lines to the outline, or returns null if they can't fit even at
- * their floor sizes, wrapped and cut (the caller then uses a round back plate).
+ * their floor sizes, wrapped and cut (the caller then tries fewer lines).
  * Tries a global scale from full size down, and for each the meaning on one to
  * three lines; the first arrangement where every line fits wins.
  */

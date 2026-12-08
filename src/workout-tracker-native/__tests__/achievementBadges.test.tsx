@@ -1,13 +1,14 @@
 import fs from 'fs';
 import path from 'path';
 import React from 'react';
+import { PixelRatio } from 'react-native';
 import { render } from '@testing-library/react-native';
 import {
   LADDER_ART, ONE_OFF_ART, badgeAccessibilityLabel, badgeLook, metalFor, stampFor,
 } from '../constants/achievements';
 import { BADGE_ART } from '../constants/badgeArt';
 import AchievementBadge from '../components/achievements/AchievementBadge';
-import BadgeBack, { backLines, fitBack } from '../components/achievements/BadgeBack';
+import BadgeBack, { BACK_MIRROR, backLines, backRowsFor, fitBack, underLines } from '../components/achievements/BadgeBack';
 import { amountText, earnedLine, goalText } from '../utils/achievements';
 import FlipBadge from '../components/achievements/FlipBadge';
 import { estimateWidth, layoutBack } from '../utils/badgeBackLayout';
@@ -138,8 +139,8 @@ describe('badge back layout', () => {
 
   it('fits every line inside the outline at its own height', () => {
     const fitted = fitBack('work', backLines({ badgeKey: 'workouts_5', title: 'Hekaton', earned }));
-    expect(fitted?.shape).toBe('work');
-    for (const l of fitted!.layout.lines) {
+    expect(fitted.under).toEqual([]);
+    for (const l of fitted.layout.lines) {
       const width = estimateWidth(l.text, l.size, l.weight, l.spacing);
       for (let y = Math.floor(l.y - l.size * 0.74); y <= Math.ceil(l.y); y++) {
         const [cx, half] = BADGE_ART.work.backRows[y];
@@ -154,35 +155,21 @@ describe('badge back layout', () => {
       badgeKey: 'workouts_5', title: 'Hekaton',
       earned: { ...earned, workoutName: 'Saturday Morning Long Run Along The River And Back Again' },
     }));
-    const line = fitted!.layout.lines.find(l => l.text.startsWith('Saturday'));
+    const line = fitted.layout.lines.find(l => l.text.startsWith('Saturday'));
     expect(line?.text.endsWith('…')).toBe(true);
   });
 
   it('wraps a long name onto two lines', () => {
     const fitted = fitBack('work', backLines({ badgeKey: 'hidden_three_hundred', title: 'The Three Hundred', earned: { ...earned, countLine: 'your 300th workout' } }));
-    const texts = fitted!.layout.lines.map(l => l.text);
+    const texts = fitted.layout.lines.map(l => l.text);
     expect(texts).toContain('THE THREE');
     expect(texts).toContain('HUNDRED');
-  });
-
-  it('fits a back for every badge in the catalogue, on its own outline or the round plate', () => {
-    const keys = [
-      ...Object.entries(LADDER_ART).flatMap(([t, l]) => Array.from({ length: l.rungs }, (_, i) => `${t}_${i + 1}`)),
-      ...Object.keys(ONE_OFF_ART),
-    ];
-    for (const key of keys) {
-      const look = badgeLook(key);
-      const specs = backLines({ badgeKey: key, title: 'Hippodrome Quadriga', earned: { date: 'Sep 28, 2026', workoutName: 'Saturday Long Ride', countLine: '2,500 mi ridden' } });
-      expect([key, fitBack(look.art, specs) !== null]).toEqual([key, true]);
-      const locked = backLines({ badgeKey: key, title: 'Hippodrome', progress: { goal: '2,500 workouts', soFar: '1,370 so far', toGo: '1,130 to go' } });
-      expect([key, fitBack(look.art, locked) !== null]).toEqual([key, true]);
-    }
   });
 
   // Each badge's own lines, as the badge card builds them. A feat's line is a
   // sentence ("Deadlifted twice your bodyweight"); before it could wrap, the
   // back of every feat, most hidden badges and Dodekatheon came out blank
-  it("shows every line of every badge's real back, earned and locked", () => {
+  it("shows every line of every badge's back, on the back or under the badge, and the date on the back", () => {
     const ladders: { track: string; unit: string; thresholds: number[] }[] = [];
     for (const m of SERVER.matchAll(/Ladder\('(\w+)',[^{]*\{([^}]*)\}/g)) {
       for (const u of m[2].matchAll(/'(\w+)': \[([^\]]*)\]/g)) {
@@ -197,7 +184,9 @@ describe('badge back layout', () => {
       ...ladders.flatMap(l => l.thresholds.map((t, i) => ({ key: `${l.track}_${i + 1}`, track: l.track as string | null, threshold: t as number | undefined, unit: l.unit }))),
       ...Object.keys(ONE_OFF_ART).map(key => ({ key, track: null, threshold: undefined, unit: 'any' })),
     ];
-    const shown = (fitted: ReturnType<typeof fitBack>) => fitted!.layout.lines.map(l => l.text).join(' ');
+    const shown = (fitted: ReturnType<typeof fitBack>) => fitted.layout.lines.map(l => l.text).join(' ');
+    // Outlines with no room for even the date: their backs are left plain
+    const plain = new Set(['h_neo', 'h_tri']);
     for (const b of badges) {
       const du = b.unit === 'km' || b.unit === 'kg' ? 'km' : 'mi';
       const unit = b.unit === 'any' ? du : b.unit;
@@ -210,24 +199,75 @@ describe('badge back layout', () => {
         : { goal: what };
       const lockedSpecs = backLines({ badgeKey: b.key, title, progress });
       for (const [state, specs] of [['earned', earnedSpecs], ['locked', lockedSpecs]] as const) {
-        const fitted = fitBack(badgeLook(b.key, { threshold: b.threshold, locked: state === 'locked' }).art, specs);
-        expect([b.key, b.unit, state, fitted !== null]).toEqual([b.key, b.unit, state, true]);
-        // Nothing but the meaning may be left out
+        const art = badgeLook(b.key, { threshold: b.threshold, locked: state === 'locked' }).art;
+        const fitted = fitBack(art, specs);
         const words = shown(fitted).replace(/…/g, '').split(/\s+/);
-        for (const spec of specs.filter(s => !s.meaning && !s.ellipsize)) {
+        for (const spec of specs.filter(s => !s.ellipsize && !fitted.under.includes(s))) {
           for (const word of spec.text.split(' ')) expect([b.key, state, words.includes(word)]).toEqual([b.key, state, true]);
+        }
+        if (!plain.has(art)) {
+          const key = state === 'earned' ? 'Sep' : 'NOT';
+          expect([b.key, b.unit, state, words.includes(key)]).toEqual([b.key, b.unit, state, true]);
         }
       }
     }
   });
 
-  it('never leaves a back blank: past the round plate it drops lines from the bottom', () => {
-    const specs = backLines({
-      badgeKey: 'workouts_5', title: 'Hekaton',
-      earned: { date: 'Sep 28, 2026', workoutName: 'Push Day', countLine: 'An absurdly long line that could never possibly fit on any badge back at all, however small' },
-    });
+  // A badge turned over is the same object: Herculean's octagon only holds its
+  // back without the meaning, which it gives up rather than its outline
+  it("keeps the badge's own outline on the back, giving up the meaning before the outline", () => {
+    const specs = backLines({ badgeKey: 'volume_8', title: 'Herculean', earned: { date: 'Sep 28, 2026', workoutName: 'Push Day', countLine: earnedLine('volume_8', 5000000, 'lbs', 'mi') } });
+    expect(specs.some(sp => sp.meaning)).toBe(true);
+    expect(layoutBack(backRowsFor('vol'), specs)).toBeNull();
+    const fitted = fitBack('vol', specs);
+    expect(fitted.under.map(u => u.text)).toEqual([specs.find(x => x.meaning)!.text]);
+    const shown = fitted.layout.lines.map(l => l.text);
+    for (const sp of specs.filter(x => !x.meaning)) expect(shown.join(' ')).toContain(sp.text.split(' ')[0]);
+  });
+
+  it('lays the back out on the outline as seen from behind', () => {
+    expect(backRowsFor('vol')).toEqual(BADGE_ART.vol.backRows.map(([c, h]) => [64 - c, h]));
+  });
+
+  it("draws the back's outline mirrored, with its fittings", () => {
+    const tree = render(
+      <BadgeBack badgeKey="hours_1" title="Hōra" threshold={10} size={200} earned={{ date: 'Sep 28, 2026' }} />,
+    );
+    const mirrored = tree.UNSAFE_root.findAll(n => n.props.transform === BACK_MIRROR && typeof n.type !== 'string');
+    const drawn = mirrored.flatMap(g => g.findAll(n => typeof n.props.d === 'string').map(n => n.props.d));
+    expect(drawn).toContain(BADGE_ART.hours.shape);
+    expect(drawn).toContain(BADGE_ART.hours.extra);
+  });
+
+  // A narrow outline keeps the date on the back, broken after the day, and
+  // the name and the rest go under the badge
+  it('keeps the date on a narrow back and moves the rest under the badge', () => {
+    const specs = backLines({ badgeKey: 'feat_marathon', title: 'Marathon', earned: { date: 'Sep 28, 2026', workoutName: 'Race Day', countLine: 'A marathon in one run' } });
+    const fitted = fitBack(badgeLook('feat_marathon').art, specs);
+    expect(fitted.layout.lines.map(l => l.text)).toEqual(['EARNED', 'Sep 28,', '2026']);
+    expect(underLines(fitted.under, 'Marathon').map(u => u.text)).toEqual(
+      ['Marathon', 'Race Day', 'A marathon in one run', specs.find(x => x.meaning)!.text],
+    );
+  });
+
+  it('leaves a back with no room plain, everything under the badge, the label run into its line', () => {
+    const goal = earnedLine('hidden_triad', undefined, 'lbs', 'mi');
+    const specs = backLines({ badgeKey: 'hidden_triad', title: 'Triad', progress: { goal } });
+    const fitted = fitBack(badgeLook('hidden_triad', { locked: true }).art, specs);
+    expect(fitted.layout.lines).toEqual([]);
+    expect(underLines(fitted.under, 'Triad').slice(0, 2)).toEqual([
+      { text: 'Triad', kind: 'name' }, { text: `Not yet: ${goal}`, kind: 'line' },
+    ]);
+    // Read, never rewritten: the same lines lay out the back next time
+    expect(specs[1].text).toBe('NOT YET');
+  });
+
+  it('moves a line the back cannot hold under the badge, keeping the date', () => {
+    const countLine = 'An absurdly long line that could never possibly fit on any badge back at all, however small';
+    const specs = backLines({ badgeKey: 'workouts_5', title: 'Hekaton', earned: { date: 'Sep 28, 2026', workoutName: 'Push Day', countLine } });
     const fitted = fitBack('work', specs);
-    expect(fitted?.layout.lines[0].text).toBe('HEKATON');
+    expect(fitted.layout.lines.map(l => l.text)).toContain('Sep 28, 2026');
+    expect(fitted.under.map(u => u.text)).toContain(countLine);
   });
 
   it('gives up (null) when nothing can fit, so the caller can fall back', () => {
@@ -250,7 +290,7 @@ describe('badge back layout', () => {
 });
 
 describe('FlipBadge', () => {
-  const flipProps = { frontShape: 'work', backShape: 'work', metal: 'gold', onDragStart: jest.fn(), onDragEnd: jest.fn() } as const;
+  const flipProps = { shape: 'work', metal: 'gold', onDragStart: jest.fn(), onDragEnd: jest.fn() } as const;
   afterEach(() => setReduceMotionForTests(false));
 
   it('hides the face that is turned away from screen readers', () => {
@@ -259,6 +299,25 @@ describe('FlipBadge', () => {
     expect(faces().map(f => f.props.accessibilityElementsHidden)).toEqual([false, true]);
     rerender(<FlipBadge {...flipProps} size={64} flipped front={<></>} back={<></>} />);
     expect(faces().map(f => f.props.accessibilityElementsHidden)).toEqual([true, false]);
+  });
+
+  it('gives the edge its fittings and enough slices to look solid', () => {
+    const { UNSAFE_root } = render(<FlipBadge {...flipProps} shape="hours" size={300} flipped={false} front={<></>} back={<></>} />);
+    const hangers = UNSAFE_root.findAll(n => n.props.d === BADGE_ART.hours.extra && typeof n.type !== 'string');
+    // 300 * 0.045 = 13.5 pt thick: a slice at least every 2 screen pixels
+    expect(hangers.length).toBeGreaterThanOrEqual(Math.ceil((13.5 * PixelRatio.get()) / 2));
+  });
+
+  // The glint follows the phone; with Reduce Motion the sensor isn't even started
+  it('reads the phone tilt for the glint, but not with Reduce Motion on', () => {
+    const { useAnimatedSensor } = jest.requireMock('react-native-reanimated');
+    useAnimatedSensor.mockClear();
+    render(<FlipBadge {...flipProps} size={64} flipped={false} front={<></>} back={<></>} />);
+    expect(useAnimatedSensor).toHaveBeenCalled();
+    useAnimatedSensor.mockClear();
+    setReduceMotionForTests(true);
+    render(<FlipBadge {...flipProps} size={64} flipped={false} front={<></>} back={<></>} />);
+    expect(useAnimatedSensor).not.toHaveBeenCalled();
   });
 
   it('crossfades instead of turning with Reduce Motion on', () => {

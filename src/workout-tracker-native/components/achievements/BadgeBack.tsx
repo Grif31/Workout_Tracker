@@ -1,5 +1,5 @@
 import React, { memo, useMemo } from 'react';
-import Svg, { Defs, LinearGradient, Line, Path, Stop, Text as SvgText } from 'react-native-svg';
+import Svg, { Defs, G, LinearGradient, Line, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { BADGE_ART, BADGE_METALS, GLOSS_STOPS, ROUND_CROWN, type BadgeArtKey } from '../../constants/badgeArt';
 import {
   BACK_INK, BADGE_MEANINGS, OLIVE, UNFOUND_HIDDEN, UNFOUND_HIDDEN_BACK, badgeLook,
@@ -7,9 +7,8 @@ import {
 import { layoutBack, type BackLayout, type BackLineSpec } from '../../utils/badgeBackLayout';
 import { BADGE_VIEWBOX, gradientStops } from './AchievementBadge';
 
-// Round shapes hold the back's text best; an outline that can't (the π, the
-// helmet's T-opening) turns over to a round plate in the same metal
-const FALLBACK_SHAPE: BadgeArtKey = 'work';
+/** x mirrored about the badge's centre line: the outline as seen from behind */
+export const BACK_MIRROR = 'translate(64 0) scale(-1 1)';
 
 interface Props {
   /** Omit for an unfound hidden badge */
@@ -28,24 +27,25 @@ interface Props {
 export function backLines(props: Pick<Props, 'badgeKey' | 'title' | 'earned' | 'progress'>): BackLineSpec[] {
   const { badgeKey, title, earned, progress } = props;
   // A long single word (DODEKATHEON) can't wrap, so the name may shrink further than the rest
-  const name: BackLineSpec = { text: title.toUpperCase(), size: 4.6, floor: 0.62, weight: '800', spacing: 0.9, tone: 'strong', emboss: true, ruleAfter: true, maxLines: 2 };
+  const name: BackLineSpec = { name: true, text: title.toUpperCase(), size: 4.6, floor: 0.62, weight: '800', spacing: 0.9, tone: 'strong', emboss: true, ruleAfter: true, maxLines: 2 };
   if (!badgeKey) {
     return [
-      { ...name, text: 'HIDDEN' },
+      { ...name, text: 'HIDDEN', keep: 2 },
       { text: UNFOUND_HIDDEN_BACK, size: 3, weight: '500', tone: 'soft', italic: true, maxLines: 3 },
     ];
   }
   const meaning = BADGE_MEANINGS[badgeKey];
   const lines: BackLineSpec[] = [name];
   if (earned) {
-    lines.push({ text: 'EARNED', size: 2.9, weight: '600', spacing: 0.5, tone: 'soft' });
-    lines.push({ text: earned.date, size: 4.4, weight: '800', tone: 'strong', emboss: true });
+    lines.push({ text: 'EARNED', label: true, size: 2.9, weight: '600', spacing: 0.5, tone: 'soft', keep: 1 });
+    // On a narrow outline the date breaks after the day ("Sep 28," over "2026")
+    lines.push({ text: earned.date, size: 4.4, weight: '800', tone: 'strong', emboss: true, maxLines: 2, keep: 2 });
     if (earned.workoutName) lines.push({ text: earned.workoutName, size: 3.2, weight: '700', tone: 'strong', ellipsize: true });
     if (earned.countLine) lines.push({ text: earned.countLine, size: 3, weight: '500', tone: 'strong', maxLines: 2 });
   } else {
-    lines.push({ text: 'NOT YET', size: 2.9, weight: '600', spacing: 0.5, tone: 'soft' });
+    lines.push({ text: 'NOT YET', label: true, size: 2.9, weight: '600', spacing: 0.5, tone: 'soft', keep: 2 });
     // A feat's goal is a sentence ("Deadlifted twice your bodyweight"), so it may wrap
-    if (progress?.goal) lines.push({ text: progress.goal, size: 4.4, weight: '800', tone: 'strong', emboss: true, maxLines: 3 });
+    if (progress?.goal) lines.push({ text: progress.goal, size: 4.4, weight: '800', tone: 'strong', emboss: true, maxLines: 3, keep: 1 });
     if (progress?.soFar) lines.push({ text: progress.soFar, size: 3.2, weight: '700', tone: 'strong', maxLines: 2 });
     if (progress?.toGo) lines.push({ text: progress.toGo, size: 3, weight: '500', tone: 'strong', maxLines: 2 });
   }
@@ -56,20 +56,53 @@ export function backLines(props: Pick<Props, 'badgeKey' | 'title' | 'earned' | '
   return lines;
 }
 
-/** The layout, and the outline it fits: the badge's own, else the round plate, else without the meaning */
-export function fitBack(art: BadgeArtKey, specs: BackLineSpec[]): { shape: BadgeArtKey; layout: BackLayout } | null {
-  for (const shape of [art, FALLBACK_SHAPE]) {
-    const layout = layoutBack(BADGE_ART[shape].backRows, specs);
-    if (layout) return { shape, layout };
+/** An outline's text rows seen from behind: the back is the face turned over, so its outline is mirrored */
+export function backRowsFor(shape: BadgeArtKey): [number, number][] {
+  return BADGE_ART[shape].backRows.map(([c, h]) => [64 - c, h]);
+}
+
+/** The lines a back had no room for, as plain text: the name as titled, a label run into its line */
+export function underLines(under: BackLineSpec[], title: string): { text: string; kind: 'name' | 'line' | 'meaning' }[] {
+  const out: { text: string; kind: 'name' | 'line' | 'meaning' }[] = [];
+  let label = '';
+  for (const l of under) {
+    if (l.label) {
+      if (label) out.push({ text: label, kind: 'line' });
+      label = l.text.charAt(0) + l.text.slice(1).toLowerCase();
+    } else if (l.name || l.meaning) {
+      if (label) out.push({ text: label, kind: 'line' });
+      label = '';
+      out.push({ text: l.name ? title : l.text, kind: l.name ? 'name' : 'meaning' });
+    } else {
+      out.push({ text: label ? `${label}: ${l.text}` : l.text, kind: 'line' });
+      label = '';
+    }
   }
-  // Then lines from the bottom up, so a back is never left blank: the name always shows
-  const kept = specs.filter(s => !s.meaning);
-  while (kept.length) {
-    const layout = layoutBack(BADGE_ART[FALLBACK_SHAPE].backRows, kept);
-    if (layout) return { shape: FALLBACK_SHAPE, layout };
-    kept.pop();
+  if (label) out.push({ text: label, kind: 'line' });
+  return out;
+}
+
+export interface FittedBack {
+  layout: BackLayout;
+  /** What the back had no room for, printed under the badge instead */
+  under: BackLineSpec[];
+}
+
+/**
+ * The back's layout on the badge's own outline: a badge turned over is the
+ * same object. It gives up the meaning, then everything but the date earned
+ * (or "Not yet" and the goal), then all but the date; what it gives up goes
+ * under the badge. An outline with no room at all (the crescent) is left plain.
+ */
+export function fitBack(art: BadgeArtKey, specs: BackLineSpec[]): FittedBack {
+  const rows = backRowsFor(art);
+  const tries = [specs, specs.filter(s => !s.meaning), specs.filter(s => s.keep), specs.filter(s => s.keep === 2)];
+  for (const lines of tries) {
+    if (!lines.length) continue;
+    const layout = layoutBack(rows, lines);
+    if (layout) return { layout, under: specs.filter(s => !lines.includes(s)) };
   }
-  return null;
+  return { layout: { lines: [], rules: [] }, under: specs };
 }
 
 function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progress, accessibilityLabel }: Props) {
@@ -83,8 +116,7 @@ function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progr
     () => fitBack(look.art, backLines({ badgeKey, title, earned, progress })),
     [look.art, badgeKey, title, earned?.date, earned?.workoutName, earned?.countLine, progress?.goal, progress?.soFar, progress?.toGo],
   );
-  const shapeKey = fitted?.shape ?? look.art;
-  const art = BADGE_ART[shapeKey];
+  const art = BADGE_ART[look.art];
   const crown = look.top && look.metal === 'marble' ? (art.crown ?? ROUND_CROWN) : null;
 
   return (
@@ -97,25 +129,35 @@ function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progr
       accessibilityRole={accessibilityLabel ? 'image' : undefined}
     >
       <Defs>
-        {/* Lit from the other side: the back is the face turned over */}
-        <LinearGradient id="back" x1="1" y1="0" x2="0" y2="1">
+        {/* Lit from the other side: the back is the face turned over. These sit
+            inside the mirror, so x runs the other way to read as before */}
+        <LinearGradient id="back" x1="0" y1="0" x2="1" y2="1">
           <Stop offset={0} stopColor={ink.faceTop} />
           <Stop offset={0.6} stopColor={ink.faceMid} />
           <Stop offset={1} stopColor={ink.faceEnd} />
         </LinearGradient>
-        <LinearGradient id="rim" x1="0" y1="0" x2="1" y2="1">{gradientStops(rim)}</LinearGradient>
+        <LinearGradient id="rim" x1="1" y1="0" x2="0" y2="1">{gradientStops(rim)}</LinearGradient>
         <LinearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">{gradientStops(GLOSS_STOPS)}</LinearGradient>
       </Defs>
-      {crown && <Path d={crown} fill={OLIVE} />}
-      <Path d={art.shape} fill="rgba(0,0,0,0.45)" transform="translate(0.8 1.6)" />
-      <Path d={art.shape} fill="none" stroke="rgba(0,0,0,0.55)" strokeWidth={4.4} strokeLinejoin="round" />
-      <Path d={art.shape} fill="url(#back)" stroke="url(#rim)" strokeWidth={3} strokeLinejoin="round" />
-      <Path d={art.shape} fill="url(#gloss)" />
-      {!!art.band && <Path d={art.band} fill="none" stroke="url(#rim)" strokeWidth={1.2} strokeDasharray="1.2 1" />}
-      {fitted?.layout.rules.map((r, i) => (
+      {/* The outline turned over, fittings and all, so the badge is one object from either side */}
+      <G transform={BACK_MIRROR}>{crown && <Path d={crown} fill={OLIVE} />}</G>
+      <G transform="translate(0.8 1.6)">
+        <Path d={art.shape} fill="rgba(0,0,0,0.45)" transform={BACK_MIRROR} />
+      </G>
+      <G transform={BACK_MIRROR}>
+        {/* Under the plate: only the parts outside the outline (a hanger, a finial) show from behind */}
+        {!!art.extra && (
+          <Path d={art.extra} fill="none" stroke="url(#rim)" strokeWidth={2.4} strokeLinecap="round" />
+        )}
+        <Path d={art.shape} fill="none" stroke="rgba(0,0,0,0.55)" strokeWidth={4.4} strokeLinejoin="round" />
+        <Path d={art.shape} fill="url(#back)" stroke="url(#rim)" strokeWidth={3} strokeLinejoin="round" />
+        <Path d={art.shape} fill="url(#gloss)" />
+        {!!art.band && <Path d={art.band} fill="none" stroke="url(#rim)" strokeWidth={1.2} strokeDasharray="1.2 1" />}
+      </G>
+      {fitted.layout.rules.map((r, i) => (
         <Line key={`r${i}`} x1={r.x1} x2={r.x2} y1={r.y} y2={r.y} stroke={ink.rule} strokeWidth={0.4} opacity={0.7} />
       ))}
-      {fitted?.layout.lines.map((l, i) => (
+      {fitted.layout.lines.map((l, i) => (
         <React.Fragment key={`l${i}`}>
           {l.emboss && (
             <SvgText x={l.x + 0.35} y={l.y + 0.45} fill="rgba(0,0,0,0.5)" textAnchor="middle"

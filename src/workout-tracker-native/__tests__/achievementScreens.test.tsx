@@ -424,6 +424,14 @@ describe('BadgeDetailModal', () => {
     expect(getByText('Close')).toBeTruthy();
   });
 
+  it('prints what the back has no room for under the badge', () => {
+    const { getByText } = render(
+      <BadgeDetailModal {...props} detail={{ key: 'hidden_triad', title: 'Triad', unit: 'lbs', state: { ...unearned } }} />,
+    );
+    expect(getByText('Triad')).toBeTruthy();
+    expect(getByText(/^Not yet: /)).toBeTruthy();
+  });
+
   it('turns over on a tap', () => {
     jest.useFakeTimers();
     const { getByLabelText } = render(

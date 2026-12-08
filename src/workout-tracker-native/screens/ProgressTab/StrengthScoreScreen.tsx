@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Modal,
-  ActivityIndicator, Dimensions, RefreshControl, Animated, Easing,
+  ActivityIndicator, Dimensions, RefreshControl, Animated,
 } from 'react-native';
-import Reanimated, { FadeInDown } from 'react-native-reanimated';
+import Reanimated, { FadeInDown, useSharedValue } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -26,7 +26,7 @@ import { STRENGTH_TIERS, SCORE_RANK_COLORS, SCORE_RANK_ICONS, scoreRankTextColor
 import LiftDetailModal, { type LiftEntry } from '../../components/LiftDetailModal';
 import StrengthScoreShareCard from '../../components/share/StrengthScoreShareCard';
 import { toLocalDateStr, timeAgo } from '../../utils/date';
-import ScoreRing, { AnimatedPercentText } from '../../components/ScoreRing';
+import ScoreRing, { sweepRing } from '../../components/ScoreRing';
 import PercentileBar from '../../components/PercentileBar';
 import SectionRule from '../../components/SectionRule';
 import SegmentedControl from '../../components/SegmentedControl';
@@ -36,7 +36,7 @@ import { usePurchase } from '../../context/PurchaseContext';
 const RANGE_SEGMENTS = (['1M', '3M', '6M', 'All'] as const).map(r => ({ key: r, label: r }));
 import { writeWidgetScore } from '../../utils/widgetData';
 import { motionTiming, motionSpring, reduceMotion } from '../../utils/motion';
-import ScoreSkeleton, { ScoreRowsSkeleton, SWEEP_DELAY_MS } from '../../components/ScoreSkeleton';
+import ScoreSkeleton, { SWEEP_DELAY_MS } from '../../components/ScoreSkeleton';
 
 type Props = NativeStackScreenProps<ProgressStackParamsList, 'StrengthScore'>;
 
@@ -100,10 +100,8 @@ export default function StrengthScoreScreen({ navigation }: Props) {
   const [missingFields, setMissingFields] = useState<string[]>([]);
   const [noData, setNoData]       = useState(false);
 
-  // Hero ring — the count-up number itself is rendered by a separate leaf
-  // component (AnimatedPercentText) so its per-frame re-render doesn't cascade
-  // to the rest of this screen.
-  const ringAnim = useRef(new Animated.Value(0)).current;
+  // Hero ring, swept on the UI thread
+  const ring = useSharedValue(0);
 
   // Rank-up celebration
   const [rankUpVisible, setRankUpVisible] = useState(false);
@@ -262,32 +260,19 @@ export default function StrengthScoreScreen({ navigation }: Props) {
     (scoreData?.muscle_groups ?? []).map(mg => [mg.name, SCORE_RANK_COLORS[mg.rank.label] ?? colors.accent]),
   ), [scoreData, colors.accent]);
 
-  // Sweep the hero ring to the actual score whenever it changes. The count-up
-  // number is driven by its own leaf component (AnimatedPercentText) rather
-  // than state here — a listener that calls setState on this component would
-  // re-render the entire screen (muscle diagram, all lift rows, chart) on
-  // every animation tick, which is what made the sweep look janky.
-  // Mounting the breakdown (two SVG bodies, a bar per row, the chart) blocks the app
-  // for ~0.7s on a phone, and any animation running then freezes. So the sweep runs
-  // first on an idle screen, and the breakdown mounts once it ends, while nothing moves.
+  // Mounting the breakdown (two SVG bodies, a bar per row, the chart) blocks the JS
+  // thread for ~0.7s on a phone. The ring sweeps on the UI thread, so it carries on
+  // through that; the breakdown waits one frame so the hero card paints first.
   const [detailReady, setDetailReady] = useState(false);
   useEffect(() => {
     if (!scoreData) return;
-    motionTiming(ringAnim, {
-      toValue: scoreData.overall / 100,
-      duration: 1000,
-      // Clears the push, which runs natively; the sweep is JS-driven
-      // (useNativeDriver:false is required for SVG stroke props)
-      delay: SWEEP_DELAY_MS,
-      // Linear instead of an ease-out curve: cubic-out's per-frame delta
-      // shrinks to near-nothing near the end, and at this animation's frame
-      // rate (JS-thread driven, not native) that tail reads as a stutter
-      // rather than a smooth settle. A constant rate looks steadier here.
-      easing: Easing.linear,
-      useNativeDriver: false, // SVG stroke props can't use the native driver
-    // Interrupted (the score changed mid-sweep) still lets the breakdown in
-    }).start(() => setDetailReady(true));
+    sweepRing(ring, scoreData.overall / 100, { delay: SWEEP_DELAY_MS });
   }, [scoreData?.overall]);
+  useEffect(() => {
+    if (!scoreData || detailReady) return;
+    const id = requestAnimationFrame(() => setDetailReady(true));
+    return () => cancelAnimationFrame(id);
+  }, [!!scoreData, detailReady]);
 
   // Snapshots only save once per 24h, so "today" may not have one yet — append
   // the live score as today's point so the chart always ends on the current day.
@@ -466,14 +451,14 @@ export default function StrengthScoreScreen({ navigation }: Props) {
                 style={StyleSheet.absoluteFill}
               />
               <View style={styles.heroTopRow}>
-                <ScoreRing anim={ringAnim} color={rankColor} textColor={rankText} trackColor={colors.border} />
+                <ScoreRing progress={ring} color={rankColor} textColor={rankText} trackColor={colors.border} />
                 <View style={styles.heroTextCol}>
                   <View style={[styles.rankBadge, { backgroundColor: rankColor + '22', borderColor: rankColor }]}>
                     <Ionicons name={SCORE_RANK_ICONS[scoreData.overall_rank.label] ?? 'ellipse-outline'} size={13} color={rankText} />
                     <Text style={[styles.rankLabel, { color: rankText }]}>{scoreData.overall_rank.display}</Text>
                   </View>
                   <Text style={styles.percentileText}>
-                    Stronger than <AnimatedPercentText anim={ringAnim} style={styles.percentileText} />% of lifters
+                    Stronger than {Math.round(scoreData.overall)}% of lifters
                   </Text>
                 </View>
               </View>
@@ -531,7 +516,6 @@ export default function StrengthScoreScreen({ navigation }: Props) {
             </TouchableOpacity>
           </Reanimated.View>
 
-          {!detailReady && <ScoreRowsSkeleton label="Loading your muscle group ranks" />}
           {detailReady && (
           <PremiumTeaser
             locked={!isPremium}

@@ -133,7 +133,7 @@ jest.mock('react-native-svg', () => {
     __esModule: true,
     default: View, Svg: View, Path: View, Circle: View, G: View,
     Rect: View, Line: View, Ellipse: View, Polygon: View, Polyline: View,
-    Defs: View, LinearGradient: View, RadialGradient: View, Stop: View, Text: View, TSpan: View,
+    Defs: View, LinearGradient: View, RadialGradient: View, Stop: View, Text: View, TSpan: View, ClipPath: View,
   };
 });
 
@@ -191,6 +191,9 @@ jest.mock('react-native-reanimated', () => {
     useAnimatedProps: (fn: any) => fn(),
     useAnimatedRef: () => ({ current: null }),
     useAnimatedScrollHandler: jest.fn(),
+    useAnimatedReaction: jest.fn(),
+    useAnimatedSensor: jest.fn(() => ({ sensor: shared({ x: 0, y: 0, z: 0 }), unregister: jest.fn(), isAvailable: false, config: {} })),
+    SensorType: { ACCELEROMETER: 1, GYROSCOPE: 2, GRAVITY: 3, MAGNETIC_FIELD: 4, ROTATION: 5 },
     useAnimatedGestureHandler: jest.fn(),
     withTiming: (v: any) => v,
     withSpring: (v: any) => v,

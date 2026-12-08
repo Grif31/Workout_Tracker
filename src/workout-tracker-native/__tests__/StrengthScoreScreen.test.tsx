@@ -126,15 +126,13 @@ describe('StrengthScoreScreen', () => {
     it('shows the cached score at once when there is one', async () => {
       appCache.set('strength_score', scorePayload());
       (global.fetch as jest.Mock) = jest.fn(() => new Promise(() => {}));
-      const { getByText, getAllByText, queryByText, getByLabelText, queryByLabelText } = await renderScreen({ sweep: false });
+      const { getByText, getAllByText, queryByText } = await renderScreen({ sweep: false });
       expect(getAllByText(/Stronger than/).length).toBeGreaterThan(0);
-      // The breakdown waits for the sweep to end, so mounting it can't freeze the count-up;
-      // skeleton rows hold its place meanwhile
+      // The hero paints first and the breakdown follows a frame later, without
+      // waiting for the ring (which sweeps on the UI thread) to finish
       expect(queryByText('Bench Press')).toBeNull();
-      expect(getByLabelText('Loading your muscle group ranks')).toBeTruthy();
-      await act(async () => { jest.advanceTimersByTime(SWEEP_DELAY_MS + 1100); });
+      await act(async () => { jest.advanceTimersByTime(20); });
       expect(getByText('Bench Press')).toBeTruthy();
-      expect(queryByLabelText('Loading your muscle group ranks')).toBeNull();
     });
 
     it('lays out a skeleton of the score, not a lone spinner, on a first open with nothing cached', async () => {

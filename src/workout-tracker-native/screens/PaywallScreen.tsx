@@ -15,7 +15,6 @@ import PressableScale from '../components/PressableScale';
 import { AUTH } from '../theme/authColors';
 import { spacing, radius } from '../theme/spacing';
 import { typography } from '../theme/typography';
-import { showToast } from '../utils/toast';
 import { navigationRef } from '../navigation/navigationRef';
 import { openExternalLink } from '../utils/links';
 import { scheduleTrialReminder } from '../utils/notifications';
@@ -174,7 +173,8 @@ export default function PaywallScreen({ navigation, route }: Props) {
     if (outcome === 'restored') {
       finish('Premium Restored');
     } else if (outcome === 'none') {
-      showToast('No purchases found');
+      // An alert, not a toast: the paywall is a native modal, which covers the toast banner
+      Alert.alert('No Purchases Found', "This Apple ID has no Aretē Premium subscription to restore.");
     } else {
       // Not the same as having nothing to restore: a paying user on a bad
       // connection must not be told they have no purchase
