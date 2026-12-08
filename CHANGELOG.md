@@ -14,7 +14,8 @@
 - Set the smallest jump you can make on barbells, dumbbells, and machines and cables in Workout Settings. The keyboard's plus and minus buttons, Today's Target, Coach insights and the weekly review all use it.
 
 ### Improved: Badges
-- Spin a badge with your finger: it has a metal edge, catches the light and settles on the nearest face.
+- Spin a badge with your finger: it has a solid metal edge, a shine that follows as you tilt your phone, and it settles on the nearest face.
+- A badge's back is its own shape, with the date you earned it or the goal still to reach.
 - Open a track in the Trophy Hall and watch your total climb past every badge you've earned to where you are now.
 - Step through the rest of a badge's track without closing it.
 
@@ -55,10 +56,11 @@
 - Minimizing a workout or run is smoother: the tab bar and mini bar slide up as the workout slides away, and screens no longer jump when the tab bar hides.
 - Removing an exercise from a workout no longer asks first. Undo puts it back, superset included, and the Undo bar is a cleaner pill at the bottom.
 - Sign up, log in and password reset label every field and show each error under its field. Other forms (workout and template names, routines, bodyweight and measurements) show their errors inline too, instead of a pop-up.
-- The score screens, Weekly Summary and Greek Rank show the shape of the page while they load, and the score ring sweeps smoothly before the breakdown fills in.
+- The score screens, Weekly Summary and Greek Rank show the shape of the page while they load, and the score ring sweeps smoothly without holding up the breakdown.
 - Each card has one filled button, so the main action stands out. Secondary Log and Start buttons get a soft tint.
 - With no PRs pinned, Personal Records on your Profile is a small card beside Measurements.
 - Switching from Plans to Coach no longer makes the page jump.
+- The rest timer grows in when it starts and shrinks into its bubble when you minimize it.
 
 ### Bug Fixes
 - A workout reminder set between 12 and 1 AM no longer fires at 9 AM.
@@ -69,6 +71,7 @@
 - Regenerating an AI template keeps the muscles it was built around.
 - Saving a workout no longer closes the app when Apple Health turns the workout down; the workout still saves to Aretē.
 - Editing a workout opens with your sets checked off, so Update saves them without asking.
+- Restore Purchases tells you when there's nothing to restore, instead of appearing to do nothing.
 
 ## Server (2026-12-01)
 

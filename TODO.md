@@ -1548,7 +1548,7 @@ Resolves the GPS question in Phase 6's open questions. Two features that depend 
 ### Built
 - [x] Helpful / not helpful thumbs on each insight, stored in `insight_feedback` and quoted into the next insights prompt (last 20 votes, 90 days); MRV and fatigue flags still win (2026-10-15)
 - [x] Reason chips on a thumbs down (`known` / `irrelevant` / `wrong` / `vague`), each with its own instruction to the Coach; "Thanks. The Coach will use this." after a vote; "Shaped by your feedback" on a batch the votes steered; a word-for-word repeat insight keeps its vote (2026-10-16)
-- [ ] On a device: vote, pick a reason, refresh, and check nothing flashes or shifts
+- [x] (2026-12-08) On a device: vote, pick a reason, refresh, and check nothing flashes or shifts
 
 ### Next, in order
 - [x] **Measure before tuning.** An `/admin` page with the helpful rate per insight type and per reason, and the most voted-down titles. Without it no prompt change can be judged (planned in §24, part 1)
@@ -1566,7 +1566,7 @@ Resolves the GPS question in Phase 6's open questions. Two features that depend 
 - [x] (2026-11-25: `_disliked_types`; deload and rest exempt, since they carry the MRV and fatigue warnings. Add a `PROMPT_CHANGES` line on deploy) **A hard rule under the soft nudge.** 3+ not-helpful votes on a type with no helpful ones → `_verify_insights` ranks that type last. Warnings (deload, MRV, fatigue) exempt
 - [x] (2026-11-25, with its own instruction: next_change never repeats a voted-down suggestion) **Votes in the weekly review prompt** (`_build_insights_prompt(review=True)` skips them today)
 - [x] (2026-11-11: `coach_profiles` + `/api/me/coach-profile`; the first sync uploads the device copy, a reinstall pulls it back; the AI routes and swap alternatives fall back to it) **CoachProfile on the server.** Goal, experience, injuries and notes live only in AsyncStorage (`coach_profile_${uid}`), so a reinstall loses them and nothing server-side (scheduled insights, notifications) can read them
-  - [ ] On a device: update an installed build with a saved profile, check `/api/me/coach-profile` has it; delete and reinstall, sign in, see it back
+  - [x] (2026-12-08) On a device: update an installed build with a saved profile, check `/api/me/coach-profile` has it; delete and reinstall, sign in, see it back
   - [ ] App Store privacy answers: insights the Coach writes are now kept on the server (privacy policy updated 2026-11-11); check nothing in the answers says otherwise
 - [ ] **Implicit signals.** Opening a suggested exercise or starting the routine an insight pointed at counts as a strong helpful. Needs insights to carry an action first
 - [x] **Re-evaluate the model** (2026-11-10). All three Coach calls moved from `claude-haiku-4-5-20251001` to `claude-haiku-5-5` (`COACH_MODEL`): insights and the review at effort `low`, generate at `medium`. Prompt check, 18 answers each: 4.5 kept 54 of 86 (32 repeats of a type), 5.5 low kept 69 of 82, about 4.8s vs 7.7s a call and about a seventh of the cost. Also: answers read by block type (thinking comes first), refusals fail the call, and `_is_grounded` accepts cardio evidence named with its milestone ("Running 5K")
@@ -1999,8 +1999,8 @@ Leave out anything that rewards skipping rest or training through illness (no "w
 - [x] `Workout.exercises` comes back sorted by `order` (it was database order, so a reorder made in Edit didn't show and a superset could come back split)
 - [x] `toggleSetDone` scrolls to a timed-hold partner too (`DurationSetRow` registers its seconds input)
 - [x] The keyboard's next-field order runs across a superset round by round (`logOrder`, used by `focusNextInput`)
-- [ ] Device check on iOS and Android: rail and chip in light and dark, pairing, rest gating, scroll to partner, Live Activity name
-- [ ] CHANGELOG entry (the server part ships ahead of the app, so it needs its own "## Server" line)
+- [x] (2026-12-08) Device check on iOS and Android: rail and chip in light and dark, pairing, rest gating, scroll to partner, Live Activity name
+- [x] CHANGELOG entry (the server part ships ahead of the app, so it needs its own "## Server" line)
 
 ### Phase 2: templates and routines
 - [x] `WorkoutTemplateExercise.superset_group` + migration; `WorkoutTemplate.to_dict(include_exercises=True)` returns it per exercise; template create/update routes accept it (same validation and normalize)
