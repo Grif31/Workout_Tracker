@@ -185,7 +185,7 @@ function ExerciseBlock({
                 <View style={styles.setHeaderRow}>
                   <Text style={[styles.setHeaderCell, colStyles.setType]}>#</Text>
                   <Text style={[styles.setHeaderCell, colStyles.prev]}>Prev</Text>
-                  <Text style={[styles.setHeaderCell, colStyles.input]}>Time</Text>
+                  <Text style={[styles.setHeaderCell, colStyles.input]}>Sec</Text>
                   <View style={colStyles.check} />
                 </View>
 
