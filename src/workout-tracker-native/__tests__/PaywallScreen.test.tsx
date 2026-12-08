@@ -8,7 +8,6 @@ import PaywallScreen from '../screens/PaywallScreen';
 jest.mock('../context/PurchaseContext', () => ({
   usePurchase: jest.fn(),
 }));
-jest.mock('../utils/toast', () => ({ showToast: jest.fn() }));
 jest.mock('../utils/links', () => ({ openExternalLink: jest.fn() }));
 jest.mock('../utils/notifications', () => ({ scheduleTrialReminder: jest.fn() }));
 jest.mock('../utils/paywallEvents', () => ({
@@ -17,7 +16,6 @@ jest.mock('../utils/paywallEvents', () => ({
 }));
 
 const mockUsePurchase = usePurchase as jest.Mock;
-const { showToast } = require('../utils/toast');
 const { openExternalLink } = require('../utils/links');
 const { scheduleTrialReminder } = require('../utils/notifications');
 const { trackPaywall } = require('../utils/paywallEvents');
@@ -297,11 +295,11 @@ describe('PaywallScreen', () => {
       expect(await findByText('Premium Restored')).toBeTruthy();
     });
 
-    it('shows a "no purchases found" toast and does not navigate when nothing is restored', async () => {
+    it('shows a "no purchases found" alert and does not navigate when nothing is restored', async () => {
       purchase({ restorePurchases: jest.fn(() => Promise.resolve('none')) });
       const { getByText } = renderPaywall();
       fireEvent.press(getByText('Restore Purchases'));
-      await waitFor(() => expect(showToast).toHaveBeenCalledWith('No purchases found'));
+      await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('No Purchases Found', expect.any(String)));
       expect(nav.goBack).not.toHaveBeenCalled();
     });
 
@@ -310,7 +308,7 @@ describe('PaywallScreen', () => {
       const { getByText } = renderPaywall();
       fireEvent.press(getByText('Restore Purchases'));
       await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Couldn't Restore", expect.any(String)));
-      expect(showToast).not.toHaveBeenCalledWith('No purchases found');
+      expect(alertSpy).not.toHaveBeenCalledWith('No Purchases Found', expect.any(String));
     });
   });
 
