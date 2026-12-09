@@ -5,13 +5,7 @@ import RestTimer from '../components/workout/RestTimer';
 import { BUBBLE_SIZE, bubbleBounds, bubbleRestPoint, rubberBand } from '../components/workout/restBubble';
 
 // Gesture builders chain; the detector just renders its child.
-jest.mock('react-native-gesture-handler', () => {
-  const builder: any = new Proxy({}, { get: () => () => builder });
-  return {
-    Gesture: { Pan: () => builder, Tap: () => builder, Race: () => builder },
-    GestureDetector: ({ children }: any) => children,
-  };
-});
+jest.mock('react-native-gesture-handler', () => require('./testUtils').gestureHandlerStub());
 
 jest.mock('../context/ThemeContext', () => ({
   useTheme: () => ({

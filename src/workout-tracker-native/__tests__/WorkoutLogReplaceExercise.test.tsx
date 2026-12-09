@@ -32,6 +32,7 @@ jest.mock('../components/ExerciseList', () => {
 jest.mock('react-native-gesture-handler', () => {
   const { View, ScrollView } = require('react-native');
   return {
+    ...require('./testUtils').gestureHandlerStub(),
     ScrollView,
     Swipeable: ({ children }: any) => <View>{children}</View>,
     GestureHandlerRootView: ({ children }: any) => children,

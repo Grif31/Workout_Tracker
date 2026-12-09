@@ -66,6 +66,21 @@ export const mockWorkoutSession = {
   clearSession: jest.fn(),
 };
 
+// ── Gesture handler stub ──────────────────────────────────────────────────────
+
+// A real GestureDetector throws in Jest (Reanimated.useEvent is not a function).
+// jest.setup.ts lays this over the real module; a test file that mocks
+// react-native-gesture-handler wholesale spreads it in jest.mock (require it
+// inside the factory, which can't close over imports) and adds its extras.
+// Every builder method returns the builder, so any chain resolves.
+export function gestureHandlerStub() {
+  const builder: any = new Proxy({}, { get: () => () => builder });
+  return {
+    Gesture: new Proxy({}, { get: () => () => builder }),
+    GestureDetector: ({ children }: any) => children,
+  };
+}
+
 // ── Mock navigation ────────────────────────────────────────────────────────────
 
 export function createMockNavigation(overrides = {}) {

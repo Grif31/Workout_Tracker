@@ -191,6 +191,11 @@ jest.mock('react-native-reanimated', () => {
     useAnimatedProps: (fn: any) => fn(),
     useAnimatedRef: () => ({ current: null }),
     useAnimatedScrollHandler: jest.fn(),
+    useScrollOffset: () => shared(0),
+    useFrameCallback: jest.fn(() => ({ setActive: jest.fn(), isActive: false, callbackId: 0 })),
+    // Off the UI thread the real measure returns null
+    measure: jest.fn(() => null),
+    scrollTo: jest.fn(),
     useAnimatedReaction: jest.fn(),
     useAnimatedSensor: jest.fn(() => ({ sensor: shared({ x: 0, y: 0, z: 0 }), unregister: jest.fn(), isAvailable: false, config: {} })),
     SensorType: { ACCELEROMETER: 1, GYROSCOPE: 2, GRAVITY: 3, MAGNETIC_FIELD: 4, ROTATION: 5 },
@@ -226,6 +231,12 @@ jest.mock('react-native-reanimated', () => {
     FlatList: RN.FlatList,
   };
 });
+
+// The rest of the library loads fine in Jest; only GestureDetector throws.
+jest.mock('react-native-gesture-handler', () => ({
+  ...jest.requireActual('react-native-gesture-handler'),
+  ...require('./__tests__/testUtils').gestureHandlerStub(),
+}));
 
 jest.mock('@sentry/react-native', () => ({
   init: jest.fn(),

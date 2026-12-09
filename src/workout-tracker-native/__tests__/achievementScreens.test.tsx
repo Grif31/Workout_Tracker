@@ -25,9 +25,9 @@ jest.mock('react-native-gesture-handler', () => {
   const { View, ScrollView } = require('react-native');
   const pan: any = new Proxy({}, { get: (_t, name: string) => (arg: any) => { mockPan[name] = arg; return pan; } });
   return {
+    ...require('./testUtils').gestureHandlerStub(),
     ScrollView, GestureHandlerRootView: View, Swipeable: View,
     Gesture: { Pan: () => pan, Tap: () => pan, Race: () => pan },
-    GestureDetector: ({ children }: any) => children,
   };
 });
 jest.mock('../utils/shareCapture', () => ({ captureAndShare: jest.fn() }));

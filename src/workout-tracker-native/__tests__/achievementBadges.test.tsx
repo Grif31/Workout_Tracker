@@ -16,10 +16,7 @@ import { setReduceMotionForTests } from '../utils/motion';
 
 // The server's catalogue (src/utils/achievements.py) is the source of keys;
 // every badge it can award needs art here, with the same number of rungs
-jest.mock('react-native-gesture-handler', () => {
-  const pan: any = new Proxy({}, { get: () => () => pan });
-  return { Gesture: { Pan: () => pan }, GestureDetector: ({ children }: any) => children };
-});
+jest.mock('react-native-gesture-handler', () => require('./testUtils').gestureHandlerStub());
 
 const SERVER = fs.readFileSync(path.join(__dirname, '..', '..', 'utils', 'achievements.py'), 'utf8');
 

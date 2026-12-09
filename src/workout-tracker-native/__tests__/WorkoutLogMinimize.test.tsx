@@ -8,6 +8,7 @@ import { WORKOUT_BACKUP_KEY } from '../components/workout/types';
 jest.mock('react-native-gesture-handler', () => {
   const { View, ScrollView } = require('react-native');
   return {
+    ...require('./testUtils').gestureHandlerStub(),
     ScrollView,
     Swipeable: ({ children }: any) => <View>{children}</View>,
     GestureHandlerRootView: ({ children }: any) => children,
