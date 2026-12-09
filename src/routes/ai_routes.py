@@ -576,6 +576,7 @@ def _match_exercises(exercise_items: list, user_id) -> list[dict]:
                 'id': tmpl.id,
                 'name': tmpl.name,
                 'muscle_group': tmpl.muscle_group or '',
+                'primary_muscles': tmpl.primary_muscles,
                 'equipment': tmpl.equipment or '',
                 'exercise_type': (tmpl.exercise_type or 'strength').lower(),
                 'prescribed_sets': p_sets,
@@ -585,6 +586,26 @@ def _match_exercises(exercise_items: list, user_id) -> list[dict]:
             })
     _supersets_from_letters(result)
     return result
+
+
+def _on_target(exercises: list[dict], muscles) -> list[dict]:
+    """With muscles picked, keep only exercises with one of them as a primary
+    muscle: asked for biceps and triceps, the model
+    reached for Bench Press and wrist curls. A plan the check would leave with
+    fewer than two exercises is returned whole rather than gutted."""
+    picked = {m.strip().lower() for m in muscles or [] if isinstance(m, str) and m.strip()}
+    if not picked:
+        return exercises
+    kept = [ex for ex in exercises if any(m.lower() in picked for m in ex['primary_muscles'])]
+    if len(kept) < 2:
+        return exercises
+    # A pair that lost its partner splits up
+    rows = [SimpleNamespace(order=i, exercise_type=ex['exercise_type'], superset_group=ex['superset_group'])
+            for i, ex in enumerate(kept)]
+    normalize_superset_groups(rows)
+    for ex, row in zip(kept, rows):
+        ex['superset_group'] = row.superset_group
+    return kept
 
 
 def _supersets_from_letters(exercises: list[dict]) -> None:
@@ -826,9 +847,12 @@ def _build_prompt(data: dict, generate_type: str, user_context: dict | None = No
     if muscles:
         muscle_list = ', '.join(muscles)
         muscle_directive = (
-            f"MUSCLE FOCUS: This session must primarily target: {muscle_list}. "
-            f"Select exercises that directly work these specific muscle groups. "
-            f"Avoid adding exercises for unrelated muscles.\n\n"
+            f"MUSCLE FOCUS: This session targets only {muscle_list}. "
+            f"Every exercise must have one of these as its main target. Lifts that only "
+            f"use them as helpers (Bench Press for triceps, rows for biceps) and work for "
+            f"neighbouring muscles (forearms for biceps) do not count. Give each picked "
+            f"muscle its share of direct work. This overrides the undertrained-muscle "
+            f"guidance below.\n\n"
         )
 
     # Real user data section
@@ -1513,7 +1537,7 @@ def generate_workout():
                 'days': days_preview,
             }), 200
         else:
-            exercises = _match_exercises(result.get('exercises', []), user_id)
+            exercises = _on_target(_match_exercises(result.get('exercises', []), user_id), data.get('muscles'))
             return jsonify({
                 'type': 'template',
                 'name': _brand_copy(result['name'], heading=True),

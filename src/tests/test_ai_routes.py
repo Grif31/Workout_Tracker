@@ -257,6 +257,63 @@ class TestGenerateTemplate:
         assert templates == []
 
 
+class TestGenerateMuscleFocus:
+    """Asked for biceps and triceps, the model returned Bench Press and wrist curls
+    (2026-12-08): picked muscles must be each exercise's main target."""
+
+    LIBRARY = [
+        ('Bench Press', 'Chest, Triceps, Shoulders'),
+        ('Skull Crusher', 'Triceps'),
+        ('Hammer Curl', 'Biceps, Forearms'),
+        ('Wrist Curl', 'Forearms'),
+        ('Barbell Curl', 'Biceps'),
+    ]
+
+    def _generate(self, client, token, exercises, muscles):
+        from models import db, ExerciseTemplate, ExerciseMuscleMapping
+        for name, mg in self.LIBRARY:
+            tmpl = ExerciseTemplate(name=name, equipment='Barbell')
+            db.session.add(tmpl)
+            db.session.flush()
+            for j, m in enumerate(mg.split(', ')):
+                db.session.add(ExerciseMuscleMapping(exercise_template_id=tmpl.id, muscle_group=m, is_primary=j == 0))
+        db.session.commit()
+        mock_ant = _make_anthropic_mock({'name': 'Arms', 'exercises': exercises})
+        with patch.dict(sys.modules, {'anthropic': mock_ant}):
+            with patch.dict(os.environ, {'ANTHROPIC_API_KEY': 'fake-key'}):
+                res = client.post('/api/ai/generate', json={
+                    'days_per_week': 3, 'goal': 'hypertrophy', 'experience': 'intermediate',
+                    'generate_type': 'template', 'muscles': muscles,
+                }, headers=auth_headers(token))
+        assert res.status_code == 200, res.get_json()
+        prompt = mock_ant.Anthropic.return_value.messages.create.call_args.kwargs['messages'][0]['content']
+        self.exercises = res.get_json()['exercises']
+        return [e['name'] for e in self.exercises], prompt
+
+    def test_drops_exercises_whose_main_muscle_was_not_picked(self, client, auth_token):
+        names, prompt = self._generate(client, auth_token,
+            ['Bench Press', 'Skull Crusher', 'Hammer Curl', 'Wrist Curl', 'Barbell Curl'], ['Biceps', 'Triceps'])
+        assert names == ['Skull Crusher', 'Hammer Curl', 'Barbell Curl']
+        assert 'main target' in prompt and 'overrides the undertrained-muscle' in prompt
+
+    def test_keeps_the_plan_whole_rather_than_leave_one_exercise(self, client, auth_token):
+        names, _ = self._generate(client, auth_token, ['Bench Press', 'Skull Crusher', 'Wrist Curl'], ['Triceps'])
+        assert names == ['Bench Press', 'Skull Crusher', 'Wrist Curl']
+
+    def test_no_muscles_picked_keeps_everything(self, client, auth_token):
+        names, _ = self._generate(client, auth_token, ['Bench Press', 'Wrist Curl'], [])
+        assert names == ['Bench Press', 'Wrist Curl']
+
+    def test_a_pair_that_loses_its_partner_splits(self, client, auth_token):
+        exercises = [
+            {'exercise': 'Bench Press', 'superset': 'A'}, {'exercise': 'Skull Crusher', 'superset': 'A'},
+            {'exercise': 'Hammer Curl', 'superset': 'B'}, {'exercise': 'Barbell Curl', 'superset': 'B'},
+        ]
+        res_names, _ = self._generate(client, auth_token, exercises, ['Biceps', 'Triceps'])
+        assert res_names == ['Skull Crusher', 'Hammer Curl', 'Barbell Curl']
+        assert [e['superset_group'] for e in self.exercises] == [None, 1, 1]
+
+
 # ---------------------------------------------------------------------------
 # POST /api/ai/save — persistence
 # ---------------------------------------------------------------------------
