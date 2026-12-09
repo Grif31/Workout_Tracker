@@ -65,9 +65,8 @@ function mockServer() {
 
 const NAME = /^(Bench Press|Squat|Barbell Row)$/;
 const order = (getAllByText: any) => getAllByText(NAME).map((n: any) => n.props.children);
-// Called directly: Testing Library drops every event on a view whose
-// onStartShouldSetResponder returns false, as each PanResponder row's does,
-// while VoiceOver delivers actions without the touch responder
+// Called directly, as VoiceOver delivers them: the rows are gesture-handler
+// views, which take no Testing Library touch events
 const a11yMove = (el: any, actionName: 'moveUp' | 'moveDown') =>
   act(() => { el.props.onAccessibilityAction({ nativeEvent: { actionName } }); });
 

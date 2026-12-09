@@ -1,22 +1,25 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
-import { unstable_batchedUpdates, AccessibilityInfo, Animated, PanResponder, Platform, StyleSheet, View } from 'react-native';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { unstable_batchedUpdates, AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
+import Reanimated, { Easing, SharedValue, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
-import { motionSpring, motionTiming } from '../utils/motion';
+import { moveSlot, Positions, positionsFromKeys, slotForOffset } from '../utils/dragReorder';
 
-// Long-press-drag reorder list for short, fixed-height rows.
-// Built on RN Animated + PanResponder during the SDK 55 era, when Reanimated
-// worklets crashed ("non-worklet function on the UI thread";
-// react-native-draggable-flatlist died the same way). They work again since
-// SDK 57; a Reanimated rewrite is TODO §20. Rows must all be `rowHeight` tall.
-// No autoscroll: intended for lists that fit on screen.
+// Long-press-drag reorder list for short, fixed-height rows (all `rowHeight`
+// tall). No autoscroll yet (TODO §20 step 4): for lists that fit on screen.
 //
-// Every row owns an Animated.Value offset (kept per key). The dragged row
-// follows the finger; as it crosses a neighbor, that neighbor eases one step
-// out of the way. On drop the dragged row eases into its slot, then in one
-// update the array reorders, the active flag clears and a layout effect zeroes
-// every offset before paint, so the final positions match what was animated
-// and nothing visibly jumps. A short timeout re-zeroes in case the parent
-// declines the reorder (keys unchanged, so the layout effect never fires).
+// Rows are placed by slot, not by array order. `positions` maps each key to
+// the slot it is drawn in; every row sits at top 0 and is moved only by
+// translateY. A drag edits only the map, on the UI thread. On drop the row
+// springs to its slot, then the parent reorders, and the map rebuilt from the
+// new data equals the one on screen, so nothing jumps and nothing needs
+// resetting. A declined reorder rebuilds from unchanged data, so the rows
+// slide back. Rows render in data order, which keeps VoiceOver order and the
+// Move up / Move down actions right whatever is on screen.
+//
+// withSpring/withTiming follow the system Reduce Motion setting by default
+// (the dragged row still follows the finger).
 
 type Props<T> = {
   data: T[];
@@ -36,9 +39,132 @@ type Props<T> = {
 };
 
 const LONG_PRESS_MS = 300;
-const MOVE_CANCEL_THRESHOLD = 8;
 const LIFT_SCALE = 1.03;
+// Autoscroll moves the row under a still finger, so slot ticks could come
+// every frame: at most one selection haptic per this many ms
+const TICK_MIN_MS = 60;
+const SLIDE = { duration: 200, easing: Easing.bezier(0.23, 1, 0.32, 1) };
+const LIFT_SPRING = { duration: 250, dampingRatio: 0.7 };
+const SETTLE_SPRING = { duration: 250, dampingRatio: 1 };
 const A11Y_MOVE_ACTIONS = { up: { name: 'moveUp', label: 'Move up' }, down: { name: 'moveDown', label: 'Move down' } };
+
+type Shared = {
+  positions: SharedValue<Positions>;
+  /** Key of the lifted row, '' when none; cleared only once the drop has committed */
+  activeKey: SharedValue<string>;
+  /** The lifted row is springing into its slot: a second hold is ignored until it commits */
+  dropping: SharedValue<boolean>;
+  startSlot: SharedValue<number>;
+  dragY: SharedValue<number>;
+  lift: SharedValue<number>;
+  lastTick: SharedValue<number>;
+};
+
+type JsCallbacks = {
+  onLift: (key: string) => void;
+  onTick: () => void;
+  onCommit: (from: number, to: number) => void;
+};
+
+type RowProps<T> = {
+  item: T;
+  itemKey: string;
+  index: number;
+  count: number;
+  step: number;
+  rowHeight: number;
+  isActive: boolean;
+  renderItem: (item: T, index: number) => React.ReactNode;
+  a11yLabel?: string;
+  onAccessibilityAction: (index: number, action: string) => void;
+  shared: Shared;
+  js: JsCallbacks;
+};
+
+function DraggableRowInner<T>({
+  item, itemKey, index, count, step, rowHeight, isActive, renderItem, a11yLabel, onAccessibilityAction, shared, js,
+}: RowProps<T>) {
+  const { positions, activeKey, dropping, startSlot, dragY, lift, lastTick } = shared;
+  const { onLift, onTick, onCommit } = js;
+
+  // Memoized: WorkoutLog re-renders every second for its clock, and a gesture
+  // rebuilt mid-drag would reattach its handlers
+  const gesture = useMemo(() => Gesture.Pan()
+    .activateAfterLongPress(LONG_PRESS_MS)
+    .enabled(count > 1)
+    .onStart(() => {
+      if (activeKey.get() !== '') return;
+      const slot = positions.get()[itemKey] ?? index;
+      activeKey.set(itemKey);
+      startSlot.set(slot);
+      dragY.set(slot * step);
+      lift.set(withSpring(LIFT_SCALE, LIFT_SPRING));
+      scheduleOnRN(onLift, itemKey);
+    })
+    .onUpdate(e => {
+      if (activeKey.get() !== itemKey || dropping.get()) return;
+      const start = startSlot.get() * step;
+      const y = Math.max(0, Math.min((count - 1) * step, start + e.translationY));
+      dragY.set(y);
+      const map = positions.get();
+      const from = map[itemKey];
+      const to = slotForOffset(startSlot.get(), y - start, step, count);
+      if (from === undefined || to === from) return;
+      positions.set(moveSlot(map, from, to));
+      const now = Date.now();
+      if (now - lastTick.get() >= TICK_MIN_MS) {
+        lastTick.set(now);
+        scheduleOnRN(onTick);
+      }
+    })
+    .onFinalize(e => {
+      if (activeKey.get() !== itemKey || dropping.get()) return;
+      dropping.set(true);
+      const from = startSlot.get();
+      const to = positions.get()[itemKey] ?? from;
+      lift.set(withSpring(1, SETTLE_SPRING));
+      // Commits even if interrupted, or the list would stay locked
+      dragY.set(withSpring(to * step, { ...SETTLE_SPRING, velocity: e.velocityY }, () => {
+        scheduleOnRN(onCommit, from, to);
+      }));
+    }),
+  [itemKey, index, count, step, positions, activeKey, dropping, startSlot, dragY, lift, lastTick, onLift, onTick, onCommit]);
+
+  const placed = useAnimatedStyle(() => {
+    if (activeKey.get() === itemKey) {
+      return { transform: [{ translateY: dragY.get() }, { scale: lift.get() }] };
+    }
+    const slot = positions.get()[itemKey] ?? index;
+    return { transform: [{ translateY: withTiming(slot * step, SLIDE) }, { scale: 1 }] };
+  });
+
+  const a11y = a11yLabel === undefined ? undefined : {
+    accessible: true,
+    accessibilityLabel: a11yLabel,
+    // VoiceOver's gesture; TalkBack lists the actions in its own menu
+    accessibilityHint: Platform.OS === 'ios' && count > 1 ? 'Swipe up or down to move' : undefined,
+    accessibilityActions: [
+      ...(index > 0 ? [A11Y_MOVE_ACTIONS.up] : []),
+      ...(index < count - 1 ? [A11Y_MOVE_ACTIONS.down] : []),
+    ],
+    onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => onAccessibilityAction(index, e.nativeEvent.actionName),
+  };
+
+  return (
+    <GestureDetector gesture={gesture}>
+      <Reanimated.View
+        {...a11y}
+        // zIndex/elevation from React state, not the animated style, so
+        // Android draws the lifted row above its neighbours
+        style={[styles.row, { height: rowHeight }, isActive && styles.rowActive, placed]}
+      >
+        {renderItem(item, index)}
+      </Reanimated.View>
+    </GestureDetector>
+  );
+}
+
+const DraggableRow = React.memo(DraggableRowInner) as typeof DraggableRowInner;
 
 function DraggableList<T>({
   data, keyExtractor, renderItem, onReorder, rowHeight, gap = 0, onDragActiveChange, rowAccessibilityLabel,
@@ -46,182 +172,96 @@ function DraggableList<T>({
   const step = rowHeight + gap;
   const count = data.length;
   const keys = data.map(keyExtractor);
-
-  const [activeIndex, setActiveIndex] = useState(-1);
-  const activeIndexRef = useRef(-1);
-  const draggingRef = useRef(false);
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const touchStart = useRef({ x: 0, y: 0 });
-
-  const offsets = useRef<Record<string, Animated.Value>>({});
-  const offsetFor = (key: string) => (offsets.current[key] ??= new Animated.Value(0));
-  const dragYRef = useRef(0);
-  const targetRef = useRef(-1);
-  // Only the dragged row reads it, so one value serves every row
-  const lift = useRef(new Animated.Value(1)).current;
-
-  const clearTimer = () => {
-    if (longPressTimer.current) {
-      clearTimeout(longPressTimer.current);
-      longPressTimer.current = null;
-    }
-  };
-
-  const resetOffsets = () => {
-    Object.values(offsets.current).forEach(v => { v.stopAnimation(); v.setValue(0); });
-  };
-
-  // Runs after the reordered rows commit and before paint.
   const keyOrder = keys.join('|');
+
+  const positions = useSharedValue<Positions>(positionsFromKeys(keys));
+  const activeKey = useSharedValue('');
+  const dropping = useSharedValue(false);
+  const startSlot = useSharedValue(0);
+  const dragY = useSharedValue(0);
+  const lift = useSharedValue(1);
+  const lastTick = useSharedValue(0);
+  const shared = useMemo<Shared>(
+    () => ({ positions, activeKey, dropping, startSlot, dragY, lift, lastTick }),
+    [positions, activeKey, dropping, startSlot, dragY, lift, lastTick],
+  );
+
+  const [liftedKey, setLiftedKey] = useState<string | null>(null);
+
+  // Callers pass inline handlers; the gestures read them through a ref so a
+  // parent re-render never rebuilds a gesture
+  const latest = useRef({ onReorder, onDragActiveChange });
+  latest.current = { onReorder, onDragActiveChange };
+
+  // After a drop has committed (the reordered data, or the same data if the
+  // parent declined) and whenever rows come or go. Never mid-drag: the UI
+  // thread owns the map then.
   useLayoutEffect(() => {
-    resetOffsets();
-    const live = new Set(keys);
-    Object.keys(offsets.current).forEach(k => { if (!live.has(k)) delete offsets.current[k]; });
-  }, [keyOrder]);
+    if (liftedKey === null) positions.set(positionsFromKeys(keys));
+  }, [keyOrder, liftedKey]);
 
-  const slide = (value: Animated.Value, toValue: number) => {
-    motionTiming(value, { toValue, duration: 160, useNativeDriver: false }).start();
-  };
-
-  // Sets each neighbor's resting offset for the slot the dragged row hovers over.
-  const shiftNeighbors = (from: number, target: number) => {
-    keys.forEach((k, i) => {
-      if (i === from) return;
-      let off = 0;
-      if (from < target && i > from && i <= target) off = -step;
-      else if (target < from && i >= target && i < from) off = step;
-      slide(offsetFor(k), off);
-    });
-  };
-
-  const startDrag = (index: number) => {
-    draggingRef.current = true;
-    activeIndexRef.current = index;
-    targetRef.current = index;
-    dragYRef.current = 0;
-    resetOffsets();
-    lift.stopAnimation();
-    lift.setValue(1);
-    setActiveIndex(index);
-    onDragActiveChange?.(true);
+  const onLift = useCallback((key: string) => {
+    setLiftedKey(key);
+    latest.current.onDragActiveChange?.(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    motionSpring(lift, { toValue: LIFT_SCALE, speed: 40, bounciness: 8, useNativeDriver: false }).start();
-  };
+  }, []);
 
-  const endDrag = () => {
-    if (!draggingRef.current) return;
-    draggingRef.current = false;
-    const from = activeIndexRef.current;
-    const to = targetRef.current;
-    onDragActiveChange?.(false);
-    const finish = () => {
-      activeIndexRef.current = -1;
-      targetRef.current = -1;
-      dragYRef.current = 0;
-      unstable_batchedUpdates(() => {
-        setActiveIndex(-1);
-        if (from >= 0 && from !== to) onReorder(from, to);
-      });
-      setTimeout(resetOffsets, 80);
-    };
+  const onTick = useCallback(() => { Haptics.selectionAsync(); }, []);
+
+  const onCommit = useCallback((from: number, to: number) => {
+    unstable_batchedUpdates(() => {
+      setLiftedKey(null);
+      if (from !== to) latest.current.onReorder(from, to);
+    });
+    activeKey.set('');
+    dropping.set(false);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
-    motionSpring(lift, { toValue: 1, speed: 40, bounciness: 0, useNativeDriver: false }).start();
-    motionTiming(offsetFor(keys[from]), {
-      toValue: (to - from) * step, duration: 160, useNativeDriver: false,
-    }).start(finish);
-  };
+    latest.current.onDragActiveChange?.(false);
+  }, [activeKey, dropping]);
 
-  const onAccessibilityAction = (index: number, action: string) => {
+  const js = useMemo<JsCallbacks>(() => ({ onLift, onTick, onCommit }), [onLift, onTick, onCommit]);
+
+  const onAccessibilityAction = useCallback((index: number, action: string) => {
     const to = action === 'moveUp' ? index - 1 : action === 'moveDown' ? index + 1 : -1;
     if (to < 0 || to >= count) return;
-    onReorder(index, to);
+    latest.current.onReorder(index, to);
     AccessibilityInfo.announceForAccessibility(`Moved to position ${to + 1} of ${count}`);
-  };
-
-  const makeResponder = (index: number) => PanResponder.create({
-    onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponder: () => draggingRef.current && activeIndexRef.current === index,
-    onMoveShouldSetPanResponderCapture: () => draggingRef.current && activeIndexRef.current === index,
-    onPanResponderMove: (_, g) => {
-      const active = activeIndexRef.current;
-      const maxUp = -active * step;
-      const maxDown = (count - 1 - active) * step;
-      const clamped = Math.max(maxUp, Math.min(maxDown, g.dy));
-      dragYRef.current = clamped;
-      offsetFor(keys[active]).setValue(clamped);
-      const target = Math.max(0, Math.min(count - 1, active + Math.round(clamped / step)));
-      if (target !== targetRef.current) {
-        targetRef.current = target;
-        shiftNeighbors(active, target);
-        Haptics.selectionAsync();
-      }
-    },
-    onPanResponderRelease: endDrag,
-    onPanResponderTerminate: endDrag,
-    onPanResponderTerminationRequest: () => false,
-  });
+  }, [count]);
 
   return (
-    <View>
-      {data.map((item, index) => {
-        const key = keys[index];
-        const isActive = index === activeIndex;
-        const responder = makeResponder(index);
-        const a11y = rowAccessibilityLabel && {
-          accessible: true,
-          accessibilityLabel: rowAccessibilityLabel(item, index),
-          // VoiceOver's gesture; TalkBack lists the actions in its own menu
-          accessibilityHint: Platform.OS === 'ios' && count > 1 ? 'Swipe up or down to move' : undefined,
-          accessibilityActions: [
-            ...(index > 0 ? [A11Y_MOVE_ACTIONS.up] : []),
-            ...(index < count - 1 ? [A11Y_MOVE_ACTIONS.down] : []),
-          ],
-          onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => onAccessibilityAction(index, e.nativeEvent.actionName),
-        };
-        return (
-          <Animated.View
-            key={key}
-            {...a11y}
-            {...responder.panHandlers}
-            onTouchStart={e => {
-              touchStart.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
-              clearTimer();
-              longPressTimer.current = setTimeout(() => startDrag(index), LONG_PRESS_MS);
-            }}
-            onTouchMove={e => {
-              if (draggingRef.current) return;
-              const dx = Math.abs(e.nativeEvent.pageX - touchStart.current.x);
-              const dyMoved = Math.abs(e.nativeEvent.pageY - touchStart.current.y);
-              // Finger is scrolling or swiping, not holding — abort the long press
-              if (dx > MOVE_CANCEL_THRESHOLD || dyMoved > MOVE_CANCEL_THRESHOLD) clearTimer();
-            }}
-            onTouchEnd={() => { clearTimer(); endDrag(); }}
-            onTouchCancel={() => { clearTimer(); endDrag(); }}
-            style={[
-              styles.rowWrap,
-              { height: rowHeight, marginBottom: index < count - 1 ? gap : 0 },
-              isActive && styles.rowActive,
-              { transform: [{ translateY: offsetFor(key) }, { scale: isActive ? lift : 1 }] },
-            ]}
-          >
-            {renderItem(item, index)}
-          </Animated.View>
-        );
-      })}
+    <View style={{ height: count > 0 ? count * step - gap : 0 }}>
+      {data.map((item, index) => (
+        <DraggableRow
+          key={keys[index]}
+          item={item}
+          itemKey={keys[index]}
+          index={index}
+          count={count}
+          step={step}
+          rowHeight={rowHeight}
+          isActive={keys[index] === liftedKey}
+          renderItem={renderItem}
+          a11yLabel={rowAccessibilityLabel?.(item, index)}
+          onAccessibilityAction={onAccessibilityAction}
+          shared={shared}
+          js={js}
+        />
+      ))}
     </View>
   );
 }
 
-// A parent re-rendering for unrelated reasons (e.g. a live ticking timer)
-// must not tear down and recreate every row's PanResponder mid-drag — that
-// corrupts whichever gesture is in flight. Memoized so DraggableList only
-// re-renders when its own props actually change; callers must pass stable
-// (useCallback'd) keyExtractor/renderItem/onReorder for this to help — see
-// WorkoutLog.tsx for why that mattered.
+// Memoized so DraggableList re-renders only when its own props change;
+// callers that pass stable (useCallback'd) keyExtractor/renderItem/onReorder
+// get the benefit, see WorkoutLog.tsx.
 export default React.memo(DraggableList) as <T>(props: Props<T>) => React.ReactElement | null;
 
 const styles = StyleSheet.create({
-  rowWrap: {
+  row: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowRadius: 8,

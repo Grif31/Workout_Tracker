@@ -185,7 +185,12 @@ jest.mock('react-native-reanimated', () => {
       ScrollView: RN.ScrollView, FlatList: RN.FlatList,
     },
     createAnimatedComponent: (c: any) => c,
-    useSharedValue: shared,
+    // Kept across renders, as the real one is
+    useSharedValue: (v: any) => {
+      const ref = require('react').useRef(null);
+      if (ref.current === null) ref.current = shared(v);
+      return ref.current;
+    },
     useDerivedValue: (fn: any) => shared(fn()),
     useAnimatedStyle: (fn: any) => fn(),
     useAnimatedProps: (fn: any) => fn(),

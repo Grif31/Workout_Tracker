@@ -1214,8 +1214,8 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
 
   // Stable references for DraggableList (React.memo'd) — an inline function
   // here would give it a "new" prop on every WorkoutLog render, including the
-  // once-a-second rest-timer tick, defeating the memo and recreating every
-  // row's PanResponder mid-drag.
+  // once-a-second rest-timer tick, defeating the memo and re-rendering every
+  // row each second, mid-drag included.
   const reorderKeyExtractor = useCallback((item: ExerciseEntry) => item.uid, []);
   const handleReorderExercises = useCallback((from: number, to: number) => {
     setExercises(prev => {
@@ -1954,8 +1954,8 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
           normal set-editing list. See ExerciseReorderRow for why.
           Rendered as a plain absolutely-positioned overlay rather than a
           <Modal> — RN's Modal mounts its content in a separate native root,
-          which broke DraggableList's PanResponder-based long-press-to-drag
-          (it works fine as a normal in-tree view, e.g. TemplateDetailScreen). */}
+          which broke DraggableList's long-press-to-drag when it was a
+          PanResponder, and would need its own GestureHandlerRootView now. */}
       {reorderMode && (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background, zIndex: 50 }]}>
           <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
