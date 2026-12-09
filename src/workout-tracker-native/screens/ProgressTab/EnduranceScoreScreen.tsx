@@ -3,7 +3,7 @@ import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Modal,
   ActivityIndicator, Dimensions, RefreshControl, Animated,
 } from 'react-native';
-import Reanimated, { FadeInDown, useSharedValue } from 'react-native-reanimated';
+import { useSharedValue } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -27,7 +27,7 @@ import { fmtPaceForUnit, fmtRaceTime } from '../../utils/cardioFormat';
 import { ProgressStackParamsList } from '../../navigation/types';
 import { STRENGTH_TIERS, SCORE_RANK_COLORS, SCORE_RANK_ICONS, scoreRankTextColor } from '../../constants/strengthRanks';
 import { toLocalDateStr, timeAgo } from '../../utils/date';
-import ScoreRing, { sweepRing } from '../../components/ScoreRing';
+import ScoreRing, { sweepRing, SWEEP_DURATION_MS } from '../../components/ScoreRing';
 import PercentileBar from '../../components/PercentileBar';
 import SectionRule from '../../components/SectionRule';
 import SegmentedControl from '../../components/SegmentedControl';
@@ -85,10 +85,12 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
   const uid = user?.id;
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const [data, setData] = useState<EnduranceData | null>(null);
-  const shownRef = useRef<EnduranceData | null>(null);
+  // Seeded from the cache, so a cached open draws the score in its first frame
+  // as the push slides in, not a skeleton first
+  const [data, setData] = useState<EnduranceData | null>(() => appCache.get<EnduranceData>('endurance_score') ?? null);
+  const shownRef = useRef<EnduranceData | null>(data);
   const show = (next: EnduranceData) => { shownRef.current = next; setData(next); };
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!data);
   const [error, setError] = useState(false);
   const [missingGender, setMissingGender] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -193,19 +195,19 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
     : colors.accent;
   const rankText = scoreRankTextColor(data?.overall_rank?.label, mode, colors.accent);
 
-  // Mounting the breakdown blocks the JS thread for ~0.7s on a phone. The ring
-  // sweeps on the UI thread, so it carries on through that; the breakdown waits
-  // one frame so the hero card paints first.
-  const [detailReady, setDetailReady] = useState(false);
+  // Building the chart freezes drawing for a moment, the ring's sweep included, so
+  // it waits, below the fold, until the sweep is over. The rest of the breakdown
+  // mounts with the hero: holding it back a frame only showed a frozen, half-faded hero.
+  const [chartReady, setChartReady] = useState(() => reduceMotion());
   useEffect(() => {
     if (overall == null) return;
     sweepRing(ring, overall / 100, { delay: SWEEP_DELAY_MS });
   }, [overall]);
   useEffect(() => {
-    if (!data || detailReady) return;
-    const id = requestAnimationFrame(() => setDetailReady(true));
-    return () => cancelAnimationFrame(id);
-  }, [!!data, detailReady]);
+    if (!data || chartReady) return;
+    const id = setTimeout(() => setChartReady(true), SWEEP_DELAY_MS + SWEEP_DURATION_MS);
+    return () => clearTimeout(id);
+  }, [!!data, chartReady]);
 
   const handleShare = async () => {
     setSharing(true);
@@ -423,7 +425,7 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
           )}
 
           {/* Hero */}
-          <Reanimated.View entering={FadeInDown.duration(400)}>
+          <View>
             <TouchableOpacity
               activeOpacity={0.9}
               // Free accounts see the overall score; what's behind it is the premium part
@@ -479,9 +481,8 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
                 </View>
               )}
             </TouchableOpacity>
-          </Reanimated.View>
+          </View>
 
-          {detailReady && (
           <PremiumTeaser
             locked={!isPremium}
             source="endurance_score"
@@ -489,7 +490,7 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
             body="Every distance, and your score over time."
           >
           {/* Tier split */}
-          <Reanimated.View entering={FadeInDown.delay(100).duration(400)}>
+          <View>
             <SectionRule label="Score Breakdown" style={{ marginBottom: spacing.sm }} fontSize={typography.fontSize.sm} />
             <View style={styles.card}>
               {([
@@ -516,24 +517,24 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
                 );
               })}
             </View>
-          </Reanimated.View>
+          </View>
 
           {/* Distances */}
           {coreRows.length > 0 && (
-            <Reanimated.View entering={FadeInDown.delay(200).duration(400)}>
+            <View>
               <SectionRule label="Endurance Distances" style={{ marginBottom: spacing.sm }} fontSize={typography.fontSize.sm} />
               <View style={styles.card}>{coreRows.map(renderDistanceRow)}</View>
-            </Reanimated.View>
+            </View>
           )}
 
           {speedRows.length > 0 && (
-            <Reanimated.View entering={FadeInDown.delay(300).duration(400)}>
+            <View>
               <SectionRule label="Speed Distances" style={{ marginBottom: spacing.sm }} fontSize={typography.fontSize.sm} />
               <View style={styles.card}>{speedRows.map(renderDistanceRow)}</View>
               <Text style={styles.editHint}>
                 Short distances come from your longer runs, so they read slower than an all-out effort.
               </Text>
-            </Reanimated.View>
+            </View>
           )}
 
           {/* History */}
@@ -546,13 +547,15 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
             const minV = Math.floor(rawMin / step) * step;
             const maxV = minV + step * NO_OF_SECTIONS;
             return (
-              <Reanimated.View entering={FadeInDown.delay(400).duration(400)}>
+              <View>
                 <View style={styles.chartTitleRow}>
                   <SectionRule label="Score Over Time" style={{ flex: 1, marginBottom: 0 }} fontSize={typography.fontSize.sm} />
                   <SegmentedControl options={RANGE_SEGMENTS} value={chartRange} onChange={setChartRange} style={styles.rangeToggle} />
                 </View>
                 <View style={[styles.card, { padding: spacing.sm }]}>
-                  {chartData.length >= 2 ? (
+                  {!chartReady ? (
+                    <View style={styles.chartPlaceholder} testID="chart-placeholder" />
+                  ) : chartData.length >= 2 ? (
                     <LineChart
                       data={chartData}
                       width={chartFit.plotWidth}
@@ -609,11 +612,10 @@ export default function EnduranceScoreScreen({ navigation }: Props) {
                     <Text style={styles.noDataText}>Not enough history in this range.</Text>
                   )}
                 </View>
-              </Reanimated.View>
+              </View>
             );
           })()}
           </PremiumTeaser>
-          )}
 
           <View style={{ height: spacing.xl * 2 }} />
         </ScrollView>
@@ -678,6 +680,8 @@ const MIN_BAR_PERCENT = 8;
 
 const createStyles = (colors: Colors) =>
   StyleSheet.create({
+  // Roughly the chart's height with its axis labels, so it lands without a jump
+  chartPlaceholder: { height: 170 },
     header: {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
       paddingHorizontal: spacing.md, paddingVertical: spacing.md,

@@ -46,7 +46,7 @@ function mockResponse(body: any, status = 200) {
     Promise.resolve({ ok: status < 300, status, json: () => Promise.resolve(body) }));
 }
 
-// By default runs the score's sweep to the end, after which the breakdown mounts
+// By default runs the score's sweep to the end, after which the score chart mounts
 async function renderScreen({ sweep = true }: { sweep?: boolean } = {}) {
   const nav = createMockNavigation();
   const utils = render(<StrengthScoreScreen navigation={nav as any} route={route as any} />);
@@ -128,11 +128,22 @@ describe('StrengthScoreScreen', () => {
       (global.fetch as jest.Mock) = jest.fn(() => new Promise(() => {}));
       const { getByText, getAllByText, queryByText } = await renderScreen({ sweep: false });
       expect(getAllByText(/Stronger than/).length).toBeGreaterThan(0);
-      // The hero paints first and the breakdown follows a frame later, without
-      // waiting for the ring (which sweeps on the UI thread) to finish
-      expect(queryByText('Bench Press')).toBeNull();
-      await act(async () => { jest.advanceTimersByTime(20); });
+      // The breakdown comes with the hero in the first render: held back a frame,
+      // the phone showed a frozen, half-faded hero while it was built
       expect(getByText('Bench Press')).toBeTruthy();
+      expect(queryByText('Loading your Strength Score')).toBeNull();
+    });
+
+    it('builds the score chart only once the ring has swept', async () => {
+      const today = new Date();
+      const earlier = new Date(today.getTime() - 7 * 86400000);
+      const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T12:00:00`;
+      appCache.set('strength_score', scorePayload({ history: [{ date: iso(earlier), score: 60 }] }));
+      (global.fetch as jest.Mock) = jest.fn(() => new Promise(() => {}));
+      const { getByTestId, queryByTestId } = await renderScreen({ sweep: false });
+      expect(getByTestId('chart-placeholder')).toBeTruthy();
+      await act(async () => { jest.advanceTimersByTime(1400); });
+      expect(queryByTestId('chart-placeholder')).toBeNull();
     });
 
     it('lays out a skeleton of the score, not a lone spinner, on a first open with nothing cached', async () => {

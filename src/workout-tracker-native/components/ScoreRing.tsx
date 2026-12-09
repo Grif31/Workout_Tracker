@@ -12,12 +12,14 @@ const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
 const AnimatedNumber = Reanimated.createAnimatedComponent(TextInput);
 
 const RING_SIZE = 108;
+/** How long sweepRing takes to reach its target. */
+export const SWEEP_DURATION_MS = 1000;
 
 /**
  * Sweeps a ring to `target` (0..1) on the UI thread, so a screen mounting a heavy
  * breakdown on the JS thread meanwhile doesn't freeze it. Jumps there under Reduce Motion.
  */
-export function sweepRing(progress: SharedValue<number>, target: number, { delay = 0, duration = 1000 } = {}) {
+export function sweepRing(progress: SharedValue<number>, target: number, { delay = 0, duration = SWEEP_DURATION_MS } = {}) {
   if (reduceMotion()) {
     progress.set(target);
     return;

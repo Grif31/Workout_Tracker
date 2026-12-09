@@ -3,7 +3,7 @@ import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Modal,
   ActivityIndicator, Dimensions, RefreshControl, Animated,
 } from 'react-native';
-import Reanimated, { FadeInDown, useSharedValue } from 'react-native-reanimated';
+import { useSharedValue } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -26,7 +26,7 @@ import { STRENGTH_TIERS, SCORE_RANK_COLORS, SCORE_RANK_ICONS, scoreRankTextColor
 import LiftDetailModal, { type LiftEntry } from '../../components/LiftDetailModal';
 import StrengthScoreShareCard from '../../components/share/StrengthScoreShareCard';
 import { toLocalDateStr, timeAgo } from '../../utils/date';
-import ScoreRing, { sweepRing } from '../../components/ScoreRing';
+import ScoreRing, { sweepRing, SWEEP_DURATION_MS } from '../../components/ScoreRing';
 import PercentileBar from '../../components/PercentileBar';
 import SectionRule from '../../components/SectionRule';
 import SegmentedControl from '../../components/SegmentedControl';
@@ -93,9 +93,13 @@ export default function StrengthScoreScreen({ navigation }: Props) {
     ? ((user as any).weight_unit === 'kg' ? user.bodyweight * 2.20462 : user.bodyweight)
     : null;
 
-  const [scoreData, setScoreData] = useState<ScoreData | null>(null);
-  const [history, setHistory]     = useState<HistoryPoint[]>([]);
-  const [loading, setLoading]     = useState(true);
+  // Seeded from the cache, so a cached open draws the score in its first frame
+  // as the push slides in, not a skeleton first
+  const [seed] = useState(() => appCache.get<ScoreData>('strength_score'));
+  const seeded = !!seed && seed.exercises_used > 0 && !!seed.overall_rank;
+  const [scoreData, setScoreData] = useState<ScoreData | null>(seeded ? seed : null);
+  const [history, setHistory]     = useState<HistoryPoint[]>((seeded && seed.history) || []);
+  const [loading, setLoading]     = useState(!seeded);
   const [error, setError]         = useState(false);
   const [missingFields, setMissingFields] = useState<string[]>([]);
   const [noData, setNoData]       = useState(false);
@@ -260,19 +264,19 @@ export default function StrengthScoreScreen({ navigation }: Props) {
     (scoreData?.muscle_groups ?? []).map(mg => [mg.name, SCORE_RANK_COLORS[mg.rank.label] ?? colors.accent]),
   ), [scoreData, colors.accent]);
 
-  // Mounting the breakdown (two SVG bodies, a bar per row, the chart) blocks the JS
-  // thread for ~0.7s on a phone. The ring sweeps on the UI thread, so it carries on
-  // through that; the breakdown waits one frame so the hero card paints first.
-  const [detailReady, setDetailReady] = useState(false);
+  // Building the chart freezes drawing for a moment, the ring's sweep included, so
+  // it waits, below the fold, until the sweep is over. The rest of the breakdown
+  // mounts with the hero: holding it back a frame only showed a frozen, half-faded hero.
+  const [chartReady, setChartReady] = useState(() => reduceMotion());
   useEffect(() => {
     if (!scoreData) return;
     sweepRing(ring, scoreData.overall / 100, { delay: SWEEP_DELAY_MS });
   }, [scoreData?.overall]);
   useEffect(() => {
-    if (!scoreData || detailReady) return;
-    const id = requestAnimationFrame(() => setDetailReady(true));
-    return () => cancelAnimationFrame(id);
-  }, [!!scoreData, detailReady]);
+    if (!scoreData || chartReady) return;
+    const id = setTimeout(() => setChartReady(true), SWEEP_DELAY_MS + SWEEP_DURATION_MS);
+    return () => clearTimeout(id);
+  }, [!!scoreData, chartReady]);
 
   // Snapshots only save once per 24h, so "today" may not have one yet — append
   // the live score as today's point so the chart always ends on the current day.
@@ -438,7 +442,7 @@ export default function StrengthScoreScreen({ navigation }: Props) {
           )}
 
           {/* Hero card */}
-          <Reanimated.View entering={FadeInDown.duration(400)}>
+          <View>
             <TouchableOpacity
               activeOpacity={0.9}
               // The expanded hero names the strongest and weakest lifts
@@ -514,9 +518,8 @@ export default function StrengthScoreScreen({ navigation }: Props) {
                 </View>
               )}
             </TouchableOpacity>
-          </Reanimated.View>
+          </View>
 
-          {detailReady && (
           <PremiumTeaser
             locked={!isPremium}
             source="strength_score"
@@ -525,7 +528,7 @@ export default function StrengthScoreScreen({ navigation }: Props) {
           >
           {/* Muscle Group Scores */}
           {scoreData.muscle_groups && scoreData.muscle_groups.length > 0 && (
-            <Reanimated.View entering={FadeInDown.delay(100).duration(400)}>
+            <View>
               <SectionRule label="Muscle Group Ranks" style={{ marginBottom: spacing.sm }} fontSize={typography.fontSize.sm} />
               <MuscleDiagram
                 muscles={diagramMuscles}
@@ -566,12 +569,12 @@ export default function StrengthScoreScreen({ navigation }: Props) {
                   );
                 })}
               </View>
-            </Reanimated.View>
+            </View>
           )}
 
           {/* Big 6 Lifts */}
           {scoreData.big6 && (
-            <Reanimated.View entering={FadeInDown.delay(200).duration(400)}>
+            <View>
               <SectionRule label="Big 6 Lifts" style={{ marginBottom: spacing.sm }} fontSize={typography.fontSize.sm} />
               <View style={styles.card}>
                 {scoreData.big6.map((ex, i) => {
@@ -618,12 +621,12 @@ export default function StrengthScoreScreen({ navigation }: Props) {
                   );
                 })}
               </View>
-            </Reanimated.View>
+            </View>
           )}
 
           {/* More Lifts */}
           {scoreData.supplemental && scoreData.supplemental.length > 0 && (
-            <Reanimated.View entering={FadeInDown.delay(300).duration(400)}>
+            <View>
               <View style={styles.moreLiftsTitleRow}>
                 <SectionRule label="More Lifts" style={{ flex: 1, marginBottom: 0 }} fontSize={typography.fontSize.sm} />
                 <TouchableOpacity onPress={() => setCoverageModalVisible(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="About More Lifts">
@@ -675,7 +678,7 @@ export default function StrengthScoreScreen({ navigation }: Props) {
                   );
                 })}
               </View>
-            </Reanimated.View>
+            </View>
           )}
 
           {/* Score History */}
@@ -691,13 +694,15 @@ export default function StrengthScoreScreen({ navigation }: Props) {
             const minV = Math.floor(rawMin / step) * step;
             const maxV = minV + step * NO_OF_SECTIONS;
             return (
-              <Reanimated.View entering={FadeInDown.delay(400).duration(400)}>
+              <View>
                 <View style={styles.moreLiftsTitleRow}>
                   <SectionRule label="Score Over Time" style={{ flex: 1, marginBottom: 0 }} fontSize={typography.fontSize.sm} />
                   <SegmentedControl options={RANGE_SEGMENTS} value={chartRange} onChange={setChartRange} style={styles.rangeToggle} />
                 </View>
                 <View style={[styles.card, { padding: spacing.sm }]}>
-                  {chartData.length >= 2 ? (
+                  {!chartReady ? (
+                    <View style={styles.chartPlaceholder} testID="chart-placeholder" />
+                  ) : chartData.length >= 2 ? (
                   <LineChart
                     data={chartData}
                     width={chartFit.plotWidth}
@@ -754,11 +759,10 @@ export default function StrengthScoreScreen({ navigation }: Props) {
                     <Text style={styles.noDataText}>Not enough history in this range</Text>
                   )}
                 </View>
-              </Reanimated.View>
+              </View>
             );
           })()}
           </PremiumTeaser>
-          )}
 
           <View style={{ height: spacing.xl * 2 }} />
         </ScrollView>
@@ -984,6 +988,8 @@ function GateCard({ missingFields, navigation, colors, styles }: any) {
 
 const createStyles = (colors: Colors) =>
   StyleSheet.create({
+  // Roughly the chart's height with its axis labels, so it lands without a jump
+  chartPlaceholder: { height: 170 },
     header: {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
       paddingHorizontal: spacing.md, paddingVertical: spacing.md,
