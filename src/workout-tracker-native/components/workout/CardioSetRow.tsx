@@ -178,7 +178,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   // cardio bouts have no set types.
   setBadge: {
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.inputBorder,
     borderRadius: 4,
     height: 44,
     alignItems: 'center',

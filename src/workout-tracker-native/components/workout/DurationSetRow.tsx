@@ -115,7 +115,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   // SetRow's bordered number, minus the set-type colour: holds have no set types
   setBadge: {
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.inputBorder,
     borderRadius: 4,
     height: 44,
     alignItems: 'center',

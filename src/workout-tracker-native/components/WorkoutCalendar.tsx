@@ -43,7 +43,11 @@ type Props = {
 export default memo(WorkoutCalendar);
 
 function WorkoutCalendar({ view: calView, refreshKey, onSelectWorkout, onChangeView }: Props) {
-  const { colors } = useTheme();
+  const { colors, mode } = useTheme();
+  // A day with no workout. The faded border vanished on the light page (1.1:1),
+  // leaving the year's grid unreadable; the skeleton grey still reads as empty
+  const emptyDay = mode === 'light' ? colors.skeleton : colors.border + '80';
+  const emptyDayAllYears = mode === 'light' ? colors.skeleton : colors.border + '60';
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const [calendarMonth, setCalendarMonth] = useState(new Date());
@@ -261,7 +265,7 @@ function WorkoutCalendar({ view: calView, refreshKey, onSelectWorkout, onChangeV
                           {row.map((iso, di) => {
                             if (!iso) return <View key={di} style={{ width: boxSize, height: boxSize }} />;
                             return (
-                              <View key={di} style={{ width: boxSize, height: boxSize, borderRadius: 2, backgroundColor: workoutDates.has(iso) ? colors.accent : colors.border + '80' }} />
+                              <View key={di} style={{ width: boxSize, height: boxSize, borderRadius: 2, backgroundColor: workoutDates.has(iso) ? colors.accent : emptyDay }} />
                             );
                           })}
                         </View>
@@ -320,7 +324,7 @@ function WorkoutCalendar({ view: calView, refreshKey, onSelectWorkout, onChangeV
                               const d = new Date(year, 0, 1 + dayIndex);
                               const iso = `${year}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
                               return (
-                                <View key={dow} style={{ width: BOX, height: BOX, borderRadius: 2, backgroundColor: workoutDates.has(iso) ? colors.accent : colors.border + '60' }} />
+                                <View key={dow} style={{ width: BOX, height: BOX, borderRadius: 2, backgroundColor: workoutDates.has(iso) ? colors.accent : emptyDayAllYears }} />
                               );
                             })}
                           </View>

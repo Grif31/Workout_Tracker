@@ -78,7 +78,9 @@ function SetRow({
     <SwipeToDelete onDelete={onDelete} deleteLabel={`Delete set ${setIndex + 1}`}>
       <View style={[styles.setRow, isDone && styles.setRowDone]}>
         <TouchableOpacity
-          style={[styles.setTypeBadge, colStyles.setType, { borderColor: typeColor }]}
+          // A normal set's box takes the inputs' edge: in its text colour it was the
+          // heaviest line in the row in light mode. Warm-up, drop and failure keep theirs
+          style={[styles.setTypeBadge, colStyles.setType, { borderColor: setType === 'N' ? colors.inputBorder : typeColor }]}
           onPress={() => !isDone && onOpenTypePicker()}
           disabled={isDone}
           accessibilityRole="button"
