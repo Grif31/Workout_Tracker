@@ -1,5 +1,6 @@
 import React, { memo, useEffect, useMemo, useRef } from 'react';
 import { PixelRatio, StyleSheet, View } from 'react-native';
+import { LinearGradient as RimGradient } from 'expo-linear-gradient';
 import Reanimated, {
   Easing, ReduceMotion, SensorType, cancelAnimation, useAnimatedProps, useAnimatedReaction,
   useAnimatedSensor, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue,
@@ -32,7 +33,9 @@ const FADE_MS = 200;
 const SETTLE = { duration: 500, dampingRatio: 0.8 };
 // Picked up under the finger
 const LIFT = 1.04;
-const PERSPECTIVE = 800;
+// Deep enough that a slice's near side, drawn larger, doesn't overshoot the
+// outline much: at 800 it reached ~16% past it on a turned badge
+const PERSPECTIVE = 1400;
 const THICKNESS = 0.045;
 // One slice of the edge about every this many screen pixels through the
 // thickness. Spaced in points (1.25) they were near 4 pixels apart on a 3x
@@ -79,12 +82,18 @@ function Face({ angle, turned, depth, children }: {
   return <Reanimated.View style={[styles.face, style]} pointerEvents="none">{children}</Reanimated.View>;
 }
 
-/** A slice of the edge. Seen from either side, so the edge is solid all the way round; nothing of it shows face on */
+/**
+ * A slice of the edge. Seen from either side, so the edge is solid all the way
+ * round. Nothing of it shows face on, nor side on, where the band takes over:
+ * there each slice is a hairline whose near end, drawn larger, stuck out past
+ * the band top and bottom.
+ */
 function Slice({ angle, depth, children }: { angle: SharedValue<number>; depth: number; children: React.ReactNode }) {
   const style = useAnimatedStyle(() => {
     const sin = sinOf(angle.get());
+    const sideOn = Math.abs(Math.cos((angle.get() * Math.PI) / 180)) < BAND_COS;
     return {
-      opacity: Math.abs(sin) > 0.02 ? 1 : 0,
+      opacity: Math.abs(sin) > 0.02 && !sideOn ? 1 : 0,
       transform: [{ perspective: PERSPECTIVE }, { translateX: depth * sin }, { rotateY: `${angle.get()}deg` }],
     };
   });
@@ -98,8 +107,10 @@ function Slice({ angle, depth, children }: { angle: SharedValue<number>; depth: 
  * it through the face where they cross, as a stripe down the middle, and
  * until then the slices fill the edge by themselves.
  */
-function EdgeBand({ angle, size, top, height, color }: {
-  angle: SharedValue<number>; size: number; top: number; height: number; color: string;
+function EdgeBand({ angle, size, top, height, colors }: {
+  angle: SharedValue<number>; size: number; top: number; height: number;
+  /** Rim tones across the thickness, dark at the corners and bright on the crown */
+  colors: [string, string, ...string[]];
 }) {
   const width = size * THICKNESS;
   const style = useAnimatedStyle(() => ({
@@ -108,9 +119,11 @@ function EdgeBand({ angle, size, top, height, color }: {
   }));
   return (
     <Reanimated.View
-      style={[styles.band, { left: (size - width) / 2, top, width, height, backgroundColor: color }, style]}
+      style={[styles.band, { left: (size - width) / 2, top, width, height, borderRadius: width / 2 }, style]}
       pointerEvents="none"
-    />
+    >
+      <RimGradient colors={colors} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
+    </Reanimated.View>
   );
 }
 
@@ -284,7 +297,9 @@ export default function FlipBadge({ front, back, flipped, size, shape, metal, on
   const half = (size * THICKNESS) / 2;
   const slices = Math.min(MAX_SLICES, Math.max(3, Math.ceil((half * 2 * PixelRatio.get()) / SLICE_DEVICE_PX)));
   // One tone through the edge: slices of different tones would stack in the wrong order seen from behind
-  const edgeTone = BADGE_METALS[metal].rim[2][1];
+  const rim = BADGE_METALS[metal].rim;
+  const edgeTone = rim[2][1];
+  const bandTones = useMemo((): [string, string, ...string[]] => [rim[2][1], rim[1][1], rim[0][1], rim[1][1], rim[2][1]], [rim]);
   // Side on, the edge spans the taller outline, its stroke included
   const unit = size / 80;
   const spanTop = BADGE_ART[shape].span[0] - 1.5;
@@ -313,7 +328,7 @@ export default function FlipBadge({ front, back, flipped, size, shape, metal, on
           <>
             <PhoneTilt tilt={phone} />
             <EdgeBand
-              angle={angle} size={size} color={edgeTone}
+              angle={angle} size={size} colors={bandTones}
               top={(spanTop + 8) * unit} height={(spanBottom - spanTop) * unit}
             />
             {Array.from({ length: slices }, (_, i) => (
@@ -336,5 +351,5 @@ export default function FlipBadge({ front, back, flipped, size, shape, metal, on
 
 const styles = StyleSheet.create({
   face: { ...StyleSheet.absoluteFill },
-  band: { position: 'absolute' },
+  band: { position: 'absolute', overflow: 'hidden' },
 });
