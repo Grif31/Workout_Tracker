@@ -18,21 +18,32 @@ type Props = {
   supersetLabel?: string;
 };
 
+export function exerciseReorderRowLabel({ name, setCount, exerciseType, supersetLabel }: Props): string {
+  return [supersetLabel && `Superset ${supersetLabel}`, name, setsLabel(setCount, exerciseType)].filter(Boolean).join(', ');
+}
+
+function setsLabel(setCount: number, exerciseType: Props['exerciseType']) {
+  const setNoun = exerciseType === 'cardio' ? 'bout' : exerciseType === 'duration' ? 'hold' : 'set';
+  return `${setCount} ${setNoun}${setCount === 1 ? '' : 's'}`;
+}
+
 export default function ExerciseReorderRow({ name, muscleGroup, setCount, exerciseType, supersetLabel }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const setNoun = exerciseType === 'cardio' ? 'bout' : exerciseType === 'duration' ? 'hold' : 'set';
-  const setsLabel = `${setCount} ${setNoun}${setCount === 1 ? '' : 's'}`;
-  const subtitle = [muscleGroup, setsLabel].filter(Boolean).join('  ·  ');
+  const subtitle = [muscleGroup, setsLabel(setCount, exerciseType)].filter(Boolean).join('  ·  ');
 
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, !!supersetLabel && styles.supersetRow]}>
       <View style={styles.info}>
-        <Text style={styles.name} numberOfLines={1}>
-          {!!supersetLabel && <Text style={{ color: colors.accent }}>{supersetLabel}  </Text>}
-          {name}
-        </Text>
+        <View style={styles.nameLine}>
+          {!!supersetLabel && (
+            <View style={styles.supersetChip}>
+              <Text style={styles.supersetChipText}>{supersetLabel}</Text>
+            </View>
+          )}
+          <Text style={styles.name} numberOfLines={1}>{name}</Text>
+        </View>
         <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text>
       </View>
       <Ionicons name="reorder-three-outline" size={20} color={colors.textSecondary} />
@@ -52,7 +63,12 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  // Same rail and chip as ExerciseEditRow and the log's ExerciseBlock
+  supersetRow: { borderLeftWidth: 3, borderLeftColor: colors.accent },
+  supersetChip: { backgroundColor: colors.accent, borderRadius: radius.sm, paddingHorizontal: 5 },
+  supersetChipText: { fontSize: typography.fontSize.xs, fontWeight: '700', color: colors.accentText },
   info: { flex: 1 },
-  name: { fontSize: typography.fontSize.md, fontWeight: '600', color: colors.textPrimary },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  name: { fontSize: typography.fontSize.md, fontWeight: '600', color: colors.textPrimary, flexShrink: 1 },
   subtitle: { fontSize: typography.fontSize.sm, color: colors.textSecondary, marginTop: 2 },
 });

@@ -9,7 +9,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { TrainingStackParamsList } from '../../navigation/types';
 import ExerciseListModal from '../../components/ExerciseList';
-import ExerciseEditRow, { EXERCISE_ROW_HEIGHT } from '../../components/ExerciseEditRow';
+import ExerciseEditRow, { EXERCISE_ROW_HEIGHT, exerciseEditRowLabel } from '../../components/ExerciseEditRow';
 import DraggableList from '../../components/DraggableList';
 import ExerciseProgrammingModal, { ProgrammingValue } from '../../components/ExerciseProgrammingModal';
 import UndoBar from '../../components/UndoBar';
@@ -354,6 +354,9 @@ export default function TemplateDetailScreen({ route, navigation }: Props) {
                 return normalizeSupersets(next);
               });
             }}
+            rowAccessibilityLabel={(item, index) => exerciseEditRowLabel({
+              name: item.name, programming: progMap[item.id], supersetLabel: supersetPos[index]?.label,
+            })}
             renderItem={(item, index) => (
               <ExerciseEditRow
                 name={item.name}

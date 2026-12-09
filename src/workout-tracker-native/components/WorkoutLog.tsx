@@ -3,7 +3,7 @@ import {
   View, Text, StyleSheet, Alert, TouchableOpacity,
   Platform, Vibration, ScrollView,
   Keyboard, Modal, Dimensions,
-  Animated, AppState, FlatList, ActivityIndicator, TextInput,
+  Animated, AppState, FlatList, ActivityIndicator, TextInput, BackHandler,
 } from 'react-native';
 import {
   scheduleRestTimerAlert,
@@ -75,7 +75,7 @@ import { defaultSteps, loadWeightSteps, stepFor, type WeightSteps } from '../uti
 import NextTargetModal, { targetFor } from './workout/NextTargetModal';
 import DraggableList from './DraggableList';
 import { animateNextLayout, animateNextRowChange } from '../utils/layoutAnimation';
-import ExerciseReorderRow, { EXERCISE_REORDER_ROW_HEIGHT } from './workout/ExerciseReorderRow';
+import ExerciseReorderRow, { EXERCISE_REORDER_ROW_HEIGHT, exerciseReorderRowLabel } from './workout/ExerciseReorderRow';
 import RestTimer from './workout/RestTimer';
 import PlateCalculatorModal from './PlateCalculatorModal';
 import UndoBar from './UndoBar';
@@ -414,8 +414,34 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
   // count, notes, RPE) and DraggableList needs a uniform row height to do
   // its drag-slot math.
   const [reorderMode, setReorderMode] = useState(false);
-  const enterReorderMode = useCallback(() => setReorderMode(true), []);
   const [reorderDragging, setReorderDragging] = useState(false);
+  // Order and superset keys on entering, for Cancel. Only those two: nothing
+  // else can change behind the overlay, but an async merge (history, images)
+  // landing meanwhile must not be rolled back with them.
+  const reorderSnapshot = useRef<{ uid: string; superset_group?: number | null }[]>([]);
+  const enterReorderMode = useCallback(() => {
+    reorderSnapshot.current = exercisesRef.current.map(e => ({ uid: e.uid, superset_group: e.superset_group }));
+    setReorderMode(true);
+  }, []);
+  const cancelReorder = () => {
+    const snap = reorderSnapshot.current;
+    setExercises(prev => {
+      const byUid = new Map(prev.map(e => [e.uid, e]));
+      const restored = snap.flatMap(s => {
+        const ex = byUid.get(s.uid);
+        return ex ? [{ ...ex, superset_group: s.superset_group }] : [];
+      });
+      return [...restored, ...prev.filter(e => !snap.some(s => s.uid === e.uid))];
+    });
+    setReorderMode(false);
+  };
+  // Android back closes the overlay and keeps the new order, as Done does;
+  // without this it would close the workout screen underneath
+  useEffect(() => {
+    if (!reorderMode) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setReorderMode(false); return true; });
+    return () => sub.remove();
+  }, [reorderMode]);
 
   useEffect(() => {
     setWorkoutOpen(true);
@@ -1199,6 +1225,12 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
       return normalizeSupersets(next);
     });
   }, []);
+  const reorderRowLabel = useCallback((item: ExerciseEntry, index: number) => exerciseReorderRowLabel({
+    name: item.name,
+    setCount: item.sets.length,
+    exerciseType: item.exercise_type,
+    supersetLabel: supersetPos[index]?.label,
+  }), [supersetPos]);
   const renderReorderRow = useCallback((item: ExerciseEntry, index: number) => (
     <ExerciseReorderRow
       name={item.name}
@@ -1927,7 +1959,9 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
       {reorderMode && (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background, zIndex: 50 }]}>
           <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
-            <View style={styles.headerBtn} />
+            <TouchableOpacity onPress={cancelReorder} style={styles.headerBtn}>
+              <Text style={styles.reorderCancelText}>Cancel</Text>
+            </TouchableOpacity>
             <Text style={styles.headerTitle}>Reorder Exercises</Text>
             <TouchableOpacity onPress={() => setReorderMode(false)} style={styles.headerBtn}>
               <Text style={styles.saveText}>Done</Text>
@@ -1942,6 +1976,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
               onDragActiveChange={setReorderDragging}
               onReorder={handleReorderExercises}
               renderItem={renderReorderRow}
+              rowAccessibilityLabel={reorderRowLabel}
             />
           </ScrollView>
         </View>
@@ -2448,6 +2483,7 @@ import { motionTiming, motionSpring } from '../utils/motion';
 const createStyles = (colors: Colors) => StyleSheet.create({
   container: { paddingBottom: spacing.xl * 2 },
   formSection: { paddingHorizontal: spacing.md },
+  reorderCancelText: { fontSize: typography.fontSize.md, color: colors.textSecondary },
   reorderContent: { padding: spacing.md, paddingBottom: spacing.xl * 2 },
 
   header: {

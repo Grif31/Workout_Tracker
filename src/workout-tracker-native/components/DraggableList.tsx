@@ -1,13 +1,14 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { unstable_batchedUpdates, Animated, PanResponder, StyleSheet, View } from 'react-native';
+import { unstable_batchedUpdates, AccessibilityInfo, Animated, PanResponder, Platform, StyleSheet, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { motionSpring, motionTiming } from '../utils/motion';
 
 // Long-press-drag reorder list for short, fixed-height rows.
-// Built on RN Animated + PanResponder (like CoachScreen's tab swipe) —
-// deliberately avoids Reanimated worklets, which crash in this app
-// ("non-worklet function on the UI thread"; react-native-draggable-flatlist
-// died the same way). Rows must all be `rowHeight` tall. No autoscroll —
-// intended for lists that fit on screen.
+// Built on RN Animated + PanResponder during the SDK 55 era, when Reanimated
+// worklets crashed ("non-worklet function on the UI thread";
+// react-native-draggable-flatlist died the same way). They work again since
+// SDK 57; a Reanimated rewrite is TODO §20. Rows must all be `rowHeight` tall.
+// No autoscroll: intended for lists that fit on screen.
 //
 // Every row owns an Animated.Value offset (kept per key). The dragged row
 // follows the finger; as it crosses a neighbor, that neighbor eases one step
@@ -26,13 +27,21 @@ type Props<T> = {
   gap?: number;
   /** Fires with true while a row is being dragged — use to disable outer scroll. */
   onDragActiveChange?: (active: boolean) => void;
+  /**
+   * Makes each row one VoiceOver element with this label and Move up / Move
+   * down actions, the only way to reorder without dragging. Leave it out when
+   * a row holds its own buttons, which a single element would hide.
+   */
+  rowAccessibilityLabel?: (item: T, index: number) => string;
 };
 
 const LONG_PRESS_MS = 300;
 const MOVE_CANCEL_THRESHOLD = 8;
+const LIFT_SCALE = 1.03;
+const A11Y_MOVE_ACTIONS = { up: { name: 'moveUp', label: 'Move up' }, down: { name: 'moveDown', label: 'Move down' } };
 
 function DraggableList<T>({
-  data, keyExtractor, renderItem, onReorder, rowHeight, gap = 0, onDragActiveChange,
+  data, keyExtractor, renderItem, onReorder, rowHeight, gap = 0, onDragActiveChange, rowAccessibilityLabel,
 }: Props<T>) {
   const step = rowHeight + gap;
   const count = data.length;
@@ -48,6 +57,8 @@ function DraggableList<T>({
   const offsetFor = (key: string) => (offsets.current[key] ??= new Animated.Value(0));
   const dragYRef = useRef(0);
   const targetRef = useRef(-1);
+  // Only the dragged row reads it, so one value serves every row
+  const lift = useRef(new Animated.Value(1)).current;
 
   const clearTimer = () => {
     if (longPressTimer.current) {
@@ -69,7 +80,7 @@ function DraggableList<T>({
   }, [keyOrder]);
 
   const slide = (value: Animated.Value, toValue: number) => {
-    Animated.timing(value, { toValue, duration: 160, useNativeDriver: false }).start();
+    motionTiming(value, { toValue, duration: 160, useNativeDriver: false }).start();
   };
 
   // Sets each neighbor's resting offset for the slot the dragged row hovers over.
@@ -89,9 +100,12 @@ function DraggableList<T>({
     targetRef.current = index;
     dragYRef.current = 0;
     resetOffsets();
+    lift.stopAnimation();
+    lift.setValue(1);
     setActiveIndex(index);
     onDragActiveChange?.(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    motionSpring(lift, { toValue: LIFT_SCALE, speed: 40, bounciness: 8, useNativeDriver: false }).start();
   };
 
   const endDrag = () => {
@@ -110,9 +124,18 @@ function DraggableList<T>({
       });
       setTimeout(resetOffsets, 80);
     };
-    Animated.timing(offsetFor(keys[from]), {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
+    motionSpring(lift, { toValue: 1, speed: 40, bounciness: 0, useNativeDriver: false }).start();
+    motionTiming(offsetFor(keys[from]), {
       toValue: (to - from) * step, duration: 160, useNativeDriver: false,
     }).start(finish);
+  };
+
+  const onAccessibilityAction = (index: number, action: string) => {
+    const to = action === 'moveUp' ? index - 1 : action === 'moveDown' ? index + 1 : -1;
+    if (to < 0 || to >= count) return;
+    onReorder(index, to);
+    AccessibilityInfo.announceForAccessibility(`Moved to position ${to + 1} of ${count}`);
   };
 
   const makeResponder = (index: number) => PanResponder.create({
@@ -144,9 +167,21 @@ function DraggableList<T>({
         const key = keys[index];
         const isActive = index === activeIndex;
         const responder = makeResponder(index);
+        const a11y = rowAccessibilityLabel && {
+          accessible: true,
+          accessibilityLabel: rowAccessibilityLabel(item, index),
+          // VoiceOver's gesture; TalkBack lists the actions in its own menu
+          accessibilityHint: Platform.OS === 'ios' && count > 1 ? 'Swipe up or down to move' : undefined,
+          accessibilityActions: [
+            ...(index > 0 ? [A11Y_MOVE_ACTIONS.up] : []),
+            ...(index < count - 1 ? [A11Y_MOVE_ACTIONS.down] : []),
+          ],
+          onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => onAccessibilityAction(index, e.nativeEvent.actionName),
+        };
         return (
           <Animated.View
             key={key}
+            {...a11y}
             {...responder.panHandlers}
             onTouchStart={e => {
               touchStart.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
@@ -166,7 +201,7 @@ function DraggableList<T>({
               styles.rowWrap,
               { height: rowHeight, marginBottom: index < count - 1 ? gap : 0 },
               isActive && styles.rowActive,
-              { transform: [{ translateY: offsetFor(key) }, { scale: isActive ? 1.02 : 1 }] },
+              { transform: [{ translateY: offsetFor(key) }, { scale: isActive ? lift : 1 }] },
             ]}
           >
             {renderItem(item, index)}

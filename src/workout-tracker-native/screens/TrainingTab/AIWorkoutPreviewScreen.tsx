@@ -17,7 +17,7 @@ import { useAuth } from '../../context/AuthContext';
 import { usePurchase } from '../../context/PurchaseContext';
 import { handlePremiumRequired } from '../../utils/premiumSync';
 import ExerciseListModal from '../../components/ExerciseList';
-import ExerciseEditRow, { EXERCISE_ROW_HEIGHT } from '../../components/ExerciseEditRow';
+import ExerciseEditRow, { EXERCISE_ROW_HEIGHT, exerciseEditRowLabel } from '../../components/ExerciseEditRow';
 import DraggableList from '../../components/DraggableList';
 import ExerciseProgrammingModal, { ProgrammingValue } from '../../components/ExerciseProgrammingModal';
 import UndoBar from '../../components/UndoBar';
@@ -269,6 +269,11 @@ export default function AIWorkoutPreviewScreen({ route, navigation }: Props) {
       gap={spacing.sm}
       onReorder={reorderIn(scope)}
       onDragActiveChange={setListDragging}
+      rowAccessibilityLabel={(item, index) => exerciseEditRowLabel({
+        name: item.name,
+        programming: { sets: item.prescribed_sets, reps: item.prescribed_reps, rpe: item.prescribed_rpe },
+        supersetLabel: positions[index]?.label,
+      })}
       renderItem={(item, index) => (
         <ExerciseEditRow
           name={item.name}

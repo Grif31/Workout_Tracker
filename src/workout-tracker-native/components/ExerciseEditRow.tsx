@@ -31,6 +31,19 @@ type Props = {
 
 const ACTION_WIDTH = 64;
 
+function prescriptionText(programming?: RowProgramming | null) {
+  return programming?.sets
+    ? `${programming.sets} × ${programming.reps || '?'}${programming.rpe != null ? `  @ RPE ${programming.rpe}` : ''}`
+    : null;
+}
+
+/** The row's VoiceOver label, for DraggableList's rowAccessibilityLabel */
+export function exerciseEditRowLabel(
+  { name, programming, supersetLabel }: Pick<Props, 'name' | 'programming' | 'supersetLabel'>,
+): string {
+  return [supersetLabel && `Superset ${supersetLabel}`, name, prescriptionText(programming)].filter(Boolean).join(', ');
+}
+
 export default function ExerciseEditRow({
   name, muscleGroup, equipment, programming, onDelete, onSwitch, onEdit, rowColor, swipeEnabled = true,
   onSuperset, supersetLabel,
@@ -44,9 +57,7 @@ export default function ExerciseEditRow({
     fn();
   };
 
-  const prescription = programming?.sets
-    ? `${programming.sets} × ${programming.reps || '?'}${programming.rpe != null ? `  @ RPE ${programming.rpe}` : ''}`
-    : null;
+  const prescription = prescriptionText(programming);
 
   return (
     <Swipeable
