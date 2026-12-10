@@ -54,7 +54,7 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-function renderList(names = NAMES, onReorder = jest.fn(), onDragActiveChange = jest.fn()) {
+function renderList(names = NAMES, onReorder = jest.fn(), onDragActiveChange = jest.fn(), scroll?: any) {
   const list = () => (
     <DraggableList
       data={names}
@@ -65,6 +65,7 @@ function renderList(names = NAMES, onReorder = jest.fn(), onDragActiveChange = j
       onDragActiveChange={onDragActiveChange}
       rowAccessibilityLabel={n => n}
       renderItem={n => <Text>{n}</Text>}
+      scroll={scroll}
     />
   );
   const utils = render(list());
@@ -203,5 +204,122 @@ describe('DraggableList', () => {
     act(() => { row('Squat').props.onAccessibilityAction({ nativeEvent: { actionName: 'moveUp' } }); });
     expect(onReorder).toHaveBeenCalledWith(1, 0);
     expect(announce).toHaveBeenCalledWith('Moved to position 1 of 3');
+  });
+});
+
+describe('DraggableList autoscroll', () => {
+  // A 300 pt viewport at page y 100, the list at the top of its content
+  const VIEW_TOP = 100;
+  const VIEW_H = 300;
+  const NAMES_10 = Array.from({ length: 10 }, (_, i) => `Ex ${i}`);
+  const LIST_H = 10 * STEP - GAP;
+  let frames: { setActive: jest.Mock };
+  let offset: any;
+  let scroll: any;
+
+  beforeEach(() => {
+    frames = { setActive: jest.fn() };
+    jest.spyOn(Reanimated, 'useFrameCallback').mockReturnValue(frames as any);
+    offset = { value: 0, get: () => offset.value, set: (v: number) => { offset.value = v; } };
+    scroll = { ref: { scrollView: true }, offset };
+    jest.spyOn(Reanimated, 'measure').mockImplementation(((ref: any) => (ref === scroll.ref
+      ? { x: 0, y: 0, width: 390, height: VIEW_H, pageX: 0, pageY: VIEW_TOP }
+      : { x: 0, y: 0, width: 390, height: LIST_H, pageX: 0, pageY: VIEW_TOP - offset.value })) as any);
+  });
+
+  const frame = (n = 1, ms = 1000 / 60) => act(() => {
+    const cb = (Reanimated.useFrameCallback as unknown as jest.Mock).mock.calls.at(-1)![0];
+    for (let i = 0; i < n; i++) cb({ timeSincePreviousFrame: ms, timestamp: 0, timeSinceFirstFrame: 0 });
+  });
+  const scrolls = () => (Reanimated.scrollTo as jest.Mock).mock.calls.map(c => c[2]);
+
+  // Lifts the first row with the finger at page y 125, then moves the finger to `pageY`
+  function holdAt(utils: ReturnType<typeof renderList>, pageY: number) {
+    act(() => {
+      utils.handlers('Ex 0').onStart({ absoluteY: 125 });
+      utils.handlers('Ex 0').onUpdate({ translationY: pageY - 125, absoluteY: pageY });
+    });
+  }
+
+  it('runs only while a row is held', () => {
+    const utils = renderList(NAMES_10, jest.fn(), jest.fn(), scroll);
+    expect(Reanimated.useFrameCallback).toHaveBeenLastCalledWith(expect.any(Function), false);
+    holdAt(utils, 200);
+    expect(frames.setActive).toHaveBeenLastCalledWith(true);
+    utils.release('Ex 0');
+    expect(frames.setActive).toHaveBeenLastCalledWith(false);
+  });
+
+  it('a finger deep in the bottom edge scrolls down and carries the row with it', () => {
+    const utils = renderList(NAMES_10, jest.fn(), jest.fn(), scroll);
+    // 290 pt into a 300 pt view: 50 of the 60 pt edge, so 10 pt a frame
+    holdAt(utils, VIEW_TOP + 290);
+    frame(10);
+    expect(scrolls()).toEqual([10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
+    expect(Reanimated.scrollTo).toHaveBeenLastCalledWith(scroll.ref, 0, 100, false);
+    utils.release('Ex 0');
+    // 265 pt of finger travel + 100 scrolled = 365 pt, past halfway into slot 6
+    expect(utils.onReorder).toHaveBeenCalledWith(0, 6);
+  });
+
+  it('scrolls at the same speed on a 120 Hz screen', () => {
+    const utils = renderList(NAMES_10, jest.fn(), jest.fn(), scroll);
+    holdAt(utils, VIEW_TOP + 290);
+    frame(2, 1000 / 120);
+    expect(scrolls()).toEqual([5, 10]);
+  });
+
+  it('stops once the end of the list is in view, with the row in the last slot', () => {
+    const utils = renderList(NAMES_10, jest.fn(), jest.fn(), scroll);
+    holdAt(utils, VIEW_TOP + VIEW_H + 40);
+    frame(100);
+    expect(Math.max(...scrolls())).toBe(LIST_H - VIEW_H);
+    expect(scrolls().filter(p => p === LIST_H - VIEW_H)).toHaveLength(1);
+    utils.release('Ex 0');
+    expect(utils.onReorder).toHaveBeenCalledWith(0, 9);
+  });
+
+  it('does not scroll above the top of the content', () => {
+    const utils = renderList(NAMES_10, jest.fn(), jest.fn(), scroll);
+    holdAt(utils, VIEW_TOP + 5);
+    frame(5);
+    expect(Reanimated.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('scrolls back up from partway down, as far as the top of the list', () => {
+    offset.value = 120;
+    const utils = renderList(NAMES_10, jest.fn(), jest.fn(), scroll);
+    act(() => {
+      utils.handlers('Ex 3').onStart({ absoluteY: VIEW_TOP + 80 });
+      utils.handlers('Ex 3').onUpdate({ translationY: -70, absoluteY: VIEW_TOP + 10 });
+    });
+    frame(30);
+    expect(scrolls()[0]).toBe(110);
+    expect(Math.min(...scrolls())).toBe(0);
+    utils.release('Ex 3');
+    expect(utils.onReorder).toHaveBeenCalledWith(3, 0);
+  });
+
+  it('a finger away from the edges does not scroll', () => {
+    const utils = renderList(NAMES_10, jest.fn(), jest.fn(), scroll);
+    holdAt(utils, VIEW_TOP + 150);
+    frame(5);
+    expect(Reanimated.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('a row lifted and held still mid-view does not scroll', () => {
+    offset.value = 120;
+    const utils = renderList(NAMES_10, jest.fn(), jest.fn(), scroll);
+    act(() => { utils.handlers('Ex 4').onStart({ absoluteY: VIEW_TOP + 150 }); });
+    frame(3);
+    expect(Reanimated.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('without a scroll view the frame callback never starts', () => {
+    const utils = renderList(NAMES_10);
+    holdAt(utils, VIEW_TOP + 290);
+    frame(3);
+    expect(frames.setActive).not.toHaveBeenCalled();
+    expect(Reanimated.scrollTo).not.toHaveBeenCalled();
   });
 });

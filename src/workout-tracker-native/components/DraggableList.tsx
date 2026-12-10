@@ -1,13 +1,18 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { unstable_batchedUpdates, AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
-import Reanimated, { Easing, SharedValue, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { unstable_batchedUpdates, AccessibilityInfo, Platform, StyleSheet } from 'react-native';
+import Reanimated, {
+  AnimatedRef, Easing, FrameInfo, measure, scrollTo, SharedValue, useAnimatedRef, useAnimatedStyle,
+  useFrameCallback, useScrollOffset, useSharedValue, withSpring, withTiming,
+} from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
-import { moveSlot, Positions, positionsFromKeys, slotForOffset } from '../utils/dragReorder';
+import { autoscrollStep, moveSlot, Positions, positionsFromKeys, slotForOffset } from '../utils/dragReorder';
 
 // Long-press-drag reorder list for short, fixed-height rows (all `rowHeight`
-// tall). No autoscroll yet (TODO §20 step 4): for lists that fit on screen.
+// tall). In a scroll view, pass `scroll` from useDragScroll() and render a
+// Reanimated.ScrollView with its ref: a row held near the visible top or
+// bottom edge scrolls it. Without `scroll` the list must fit on screen.
 //
 // Rows are placed by slot, not by array order. `positions` maps each key to
 // the slot it is drawn in; every row sits at top 0 and is moved only by
@@ -36,7 +41,18 @@ type Props<T> = {
    * a row holds its own buttons, which a single element would hide.
    */
   rowAccessibilityLabel?: (item: T, index: number) => string;
+  /** The scroll view the list sits in, from useDragScroll(); turns on autoscroll. */
+  scroll?: DragScroll;
 };
+
+export type DragScroll = { ref: AnimatedRef<Reanimated.ScrollView>; offset: SharedValue<number> };
+
+/** For a DraggableList in a scroll view: render a Reanimated.ScrollView with `ref`, pass the result as `scroll`. */
+export function useDragScroll(): DragScroll {
+  const ref = useAnimatedRef<Reanimated.ScrollView>();
+  const offset = useScrollOffset(ref);
+  return useMemo(() => ({ ref, offset }), [ref, offset]);
+}
 
 const LONG_PRESS_MS = 300;
 const LIFT_SCALE = 1.03;
@@ -46,6 +62,12 @@ const TICK_MIN_MS = 60;
 const SLIDE = { duration: 200, easing: Easing.bezier(0.23, 1, 0.32, 1) };
 const LIFT_SPRING = { duration: 250, dampingRatio: 0.7 };
 const SETTLE_SPRING = { duration: 250, dampingRatio: 1 };
+// Autoscroll: a finger within EDGE pt of the visible edge scrolls, faster
+// the deeper it is, up to MAX_SCROLL pt per 60 Hz frame (scaled by frame
+// time, so 120 Hz screens scroll at the same speed)
+const EDGE = 60;
+const MAX_SCROLL = 12;
+const FRAME_MS = 1000 / 60;
 const A11Y_MOVE_ACTIONS = { up: { name: 'moveUp', label: 'Move up' }, down: { name: 'moveDown', label: 'Move down' } };
 
 type Shared = {
@@ -58,7 +80,35 @@ type Shared = {
   dragY: SharedValue<number>;
   lift: SharedValue<number>;
   lastTick: SharedValue<number>;
+  /** The pan's translation; the drag is that plus what autoscroll has added */
+  translation: SharedValue<number>;
+  scrolled: SharedValue<number>;
+  /** The finger's page y, which autoscroll reads between pan events */
+  fingerY: SharedValue<number>;
+  auto: SharedValue<AutoState>;
 };
+
+/** Measured on autoscroll's first frame of a drag; `pos` is where it last scrolled to */
+type AutoState = { ready: boolean; pos: number; viewTop: number; viewHeight: number; listTop: number };
+const AUTO_IDLE: AutoState = { ready: false, pos: 0, viewTop: 0, viewHeight: 0, listTop: 0 };
+
+/** Puts the lifted row at its start + finger travel + autoscroll, and moves its slot when it crosses one. */
+function dragTo(s: Shared, key: string, count: number, step: number, onTick: () => void) {
+  'worklet';
+  const start = s.startSlot.get() * step;
+  const y = Math.max(0, Math.min((count - 1) * step, start + s.translation.get() + s.scrolled.get()));
+  s.dragY.set(y);
+  const map = s.positions.get();
+  const from = map[key];
+  const to = slotForOffset(s.startSlot.get(), y - start, step, count);
+  if (from === undefined || to === from) return;
+  s.positions.set(moveSlot(map, from, to));
+  const now = Date.now();
+  if (now - s.lastTick.get() >= TICK_MIN_MS) {
+    s.lastTick.set(now);
+    scheduleOnRN(onTick);
+  }
+}
 
 type JsCallbacks = {
   onLift: (key: string) => void;
@@ -84,7 +134,7 @@ type RowProps<T> = {
 function DraggableRowInner<T>({
   item, itemKey, index, count, step, rowHeight, isActive, renderItem, a11yLabel, onAccessibilityAction, shared, js,
 }: RowProps<T>) {
-  const { positions, activeKey, dropping, startSlot, dragY, lift, lastTick } = shared;
+  const { positions, activeKey, dropping, startSlot, dragY, lift, translation, scrolled, fingerY, auto } = shared;
   const { onLift, onTick, onCommit } = js;
 
   // Memoized: WorkoutLog re-renders every second for its clock, and a gesture
@@ -92,30 +142,24 @@ function DraggableRowInner<T>({
   const gesture = useMemo(() => Gesture.Pan()
     .activateAfterLongPress(LONG_PRESS_MS)
     .enabled(count > 1)
-    .onStart(() => {
+    .onStart(e => {
       if (activeKey.get() !== '') return;
       const slot = positions.get()[itemKey] ?? index;
       activeKey.set(itemKey);
       startSlot.set(slot);
       dragY.set(slot * step);
+      translation.set(0);
+      fingerY.set(e.absoluteY);
+      scrolled.set(0);
+      auto.set(AUTO_IDLE);
       lift.set(withSpring(LIFT_SCALE, LIFT_SPRING));
       scheduleOnRN(onLift, itemKey);
     })
     .onUpdate(e => {
       if (activeKey.get() !== itemKey || dropping.get()) return;
-      const start = startSlot.get() * step;
-      const y = Math.max(0, Math.min((count - 1) * step, start + e.translationY));
-      dragY.set(y);
-      const map = positions.get();
-      const from = map[itemKey];
-      const to = slotForOffset(startSlot.get(), y - start, step, count);
-      if (from === undefined || to === from) return;
-      positions.set(moveSlot(map, from, to));
-      const now = Date.now();
-      if (now - lastTick.get() >= TICK_MIN_MS) {
-        lastTick.set(now);
-        scheduleOnRN(onTick);
-      }
+      translation.set(e.translationY);
+      fingerY.set(e.absoluteY);
+      dragTo(shared, itemKey, count, step, onTick);
     })
     .onFinalize(e => {
       if (activeKey.get() !== itemKey || dropping.get()) return;
@@ -128,7 +172,8 @@ function DraggableRowInner<T>({
         scheduleOnRN(onCommit, from, to);
       }));
     }),
-  [itemKey, index, count, step, positions, activeKey, dropping, startSlot, dragY, lift, lastTick, onLift, onTick, onCommit]);
+  [itemKey, index, count, step, shared, positions, activeKey, dropping, startSlot, dragY, lift, translation, scrolled, auto,
+    fingerY, onLift, onTick, onCommit]);
 
   const placed = useAnimatedStyle(() => {
     if (activeKey.get() === itemKey) {
@@ -167,10 +212,11 @@ function DraggableRowInner<T>({
 const DraggableRow = React.memo(DraggableRowInner) as typeof DraggableRowInner;
 
 function DraggableList<T>({
-  data, keyExtractor, renderItem, onReorder, rowHeight, gap = 0, onDragActiveChange, rowAccessibilityLabel,
+  data, keyExtractor, renderItem, onReorder, rowHeight, gap = 0, onDragActiveChange, rowAccessibilityLabel, scroll,
 }: Props<T>) {
   const step = rowHeight + gap;
   const count = data.length;
+  const listHeight = count > 0 ? count * step - gap : 0;
   const keys = data.map(keyExtractor);
   const keyOrder = keys.join('|');
 
@@ -181,17 +227,22 @@ function DraggableList<T>({
   const dragY = useSharedValue(0);
   const lift = useSharedValue(1);
   const lastTick = useSharedValue(0);
+  const translation = useSharedValue(0);
+  const scrolled = useSharedValue(0);
+  const fingerY = useSharedValue(0);
+  const auto = useSharedValue<AutoState>(AUTO_IDLE);
   const shared = useMemo<Shared>(
-    () => ({ positions, activeKey, dropping, startSlot, dragY, lift, lastTick }),
-    [positions, activeKey, dropping, startSlot, dragY, lift, lastTick],
+    () => ({ positions, activeKey, dropping, startSlot, dragY, lift, lastTick, translation, scrolled, fingerY, auto }),
+    [positions, activeKey, dropping, startSlot, dragY, lift, lastTick, translation, scrolled, fingerY, auto],
   );
+  const listRef = useAnimatedRef<Reanimated.View>();
 
   const [liftedKey, setLiftedKey] = useState<string | null>(null);
 
   // Callers pass inline handlers; the gestures read them through a ref so a
   // parent re-render never rebuilds a gesture
-  const latest = useRef({ onReorder, onDragActiveChange });
-  latest.current = { onReorder, onDragActiveChange };
+  const latest = useRef({ onReorder, onDragActiveChange, scroll });
+  latest.current = { onReorder, onDragActiveChange, scroll };
 
   // After a drop has committed (the reordered data, or the same data if the
   // parent declined) and whenever rows come or go. Never mid-drag: the UI
@@ -200,24 +251,57 @@ function DraggableList<T>({
     if (liftedKey === null) positions.set(positionsFromKeys(keys));
   }, [keyOrder, liftedKey]);
 
+  const onTick = useCallback(() => { Haptics.selectionAsync(); }, []);
+
+  // Runs every frame of a drag, and only then: switched on at the lift and
+  // off at the commit. Scrolls by what the finger's depth into an edge zone
+  // asks for, never past the list's own ends (so never past the content),
+  // and moves the row by the same amount so it stays under the finger.
+  const autoscroll = useCallback((frame: FrameInfo) => {
+    'worklet';
+    const key = activeKey.get();
+    if (!scroll || key === '' || dropping.get()) return;
+    let a = auto.get();
+    if (!a.ready) {
+      const view = measure(scroll.ref);
+      const list = measure(listRef);
+      if (!view || !list) return;
+      const pos = scroll.offset.get();
+      a = { ready: true, pos, viewTop: view.pageY, viewHeight: view.height, listTop: list.pageY - view.pageY + pos };
+      auto.set(a);
+    }
+    const dt = Math.min(frame.timeSincePreviousFrame ?? FRAME_MS, 3 * FRAME_MS);
+    const speed = autoscrollStep(fingerY.get() - a.viewTop, 0, a.viewHeight, EDGE, MAX_SCROLL) * (dt / FRAME_MS);
+    if (speed === 0) return;
+    const lo = Math.min(a.pos, Math.max(0, a.listTop));
+    const hi = Math.max(a.pos, a.listTop + listHeight - a.viewHeight);
+    const pos = Math.max(lo, Math.min(hi, a.pos + speed));
+    if (pos === a.pos) return;
+    scrollTo(scroll.ref, 0, pos, false);
+    scrolled.set(scrolled.get() + pos - a.pos);
+    auto.set({ ...a, pos });
+    dragTo(shared, key, count, step, onTick);
+  }, [scroll, shared, activeKey, dropping, auto, fingerY, scrolled, listRef, listHeight, count, step, onTick]);
+  const autoscrollFrames = useFrameCallback(autoscroll, false);
+
   const onLift = useCallback((key: string) => {
     setLiftedKey(key);
+    if (latest.current.scroll) autoscrollFrames.setActive(true);
     latest.current.onDragActiveChange?.(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  }, []);
-
-  const onTick = useCallback(() => { Haptics.selectionAsync(); }, []);
+  }, [autoscrollFrames]);
 
   const onCommit = useCallback((from: number, to: number) => {
     unstable_batchedUpdates(() => {
       setLiftedKey(null);
       if (from !== to) latest.current.onReorder(from, to);
     });
+    autoscrollFrames.setActive(false);
     activeKey.set('');
     dropping.set(false);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
     latest.current.onDragActiveChange?.(false);
-  }, [activeKey, dropping]);
+  }, [activeKey, dropping, autoscrollFrames]);
 
   const js = useMemo<JsCallbacks>(() => ({ onLift, onTick, onCommit }), [onLift, onTick, onCommit]);
 
@@ -229,7 +313,8 @@ function DraggableList<T>({
   }, [count]);
 
   return (
-    <View style={{ height: count > 0 ? count * step - gap : 0 }}>
+    // collapsable={false}: Android would flatten a style-only view, and autoscroll measures it
+    <Reanimated.View ref={listRef} collapsable={false} style={{ height: listHeight }}>
       {data.map((item, index) => (
         <DraggableRow
           key={keys[index]}
@@ -247,7 +332,7 @@ function DraggableList<T>({
           js={js}
         />
       ))}
-    </View>
+    </Reanimated.View>
   );
 }
 
