@@ -15,9 +15,13 @@ jest.mock('components/ExerciseList', () => () => null);
 jest.mock('components/share/TemplateShareCard', () => () => null);
 jest.mock('components/DraggableList', () => {
   const { View } = require('react-native');
-  return ({ data = [], renderItem }: any) => (
-    <View>{data.map((item: any, i: number) => <View key={i} testID={`row-${i}`}>{renderItem(item, i)}</View>)}</View>
-  );
+  return {
+    __esModule: true,
+    default: ({ data = [], renderItem }: any) => (
+      <View>{data.map((item: any, i: number) => <View key={i} testID={`row-${i}`}>{renderItem(item, i)}</View>)}</View>
+    ),
+    useDragScroll: () => ({ ref: { current: null }, offset: { value: 0 } }),
+  };
 });
 // Renders the swipe actions inline so they can be pressed
 jest.mock('react-native-gesture-handler/Swipeable', () => {

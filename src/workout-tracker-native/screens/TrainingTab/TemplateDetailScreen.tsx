@@ -1,8 +1,9 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  Alert, ActivityIndicator, ScrollView,
+  Alert, ActivityIndicator,
 } from 'react-native';
+import Reanimated from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import FieldError from '../../components/FieldError';
 import { useFocusEffect } from '@react-navigation/native';
@@ -10,7 +11,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { TrainingStackParamsList } from '../../navigation/types';
 import ExerciseListModal from '../../components/ExerciseList';
 import ExerciseEditRow, { EXERCISE_ROW_HEIGHT, exerciseEditRowLabel } from '../../components/ExerciseEditRow';
-import DraggableList from '../../components/DraggableList';
+import DraggableList, { useDragScroll } from '../../components/DraggableList';
 import ExerciseProgrammingModal, { ProgrammingValue } from '../../components/ExerciseProgrammingModal';
 import UndoBar from '../../components/UndoBar';
 import { useTheme, type Colors } from '../../context/ThemeContext';
@@ -54,7 +55,8 @@ export default function TemplateDetailScreen({ route, navigation }: Props) {
 
   const [name, setName] = useState(isNew ? 'New Template' : '');
   const [nameError, setNameError] = useState('');
-  const scrollRef = useRef<ScrollView>(null);
+  const scroll = useDragScroll();
+  const scrollRef = scroll.ref;
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [progMap, setProgMap] = useState<Record<number, ProgrammingEntry>>({});
   const [allExercises, setAllExercises] = useState<Exercise[]>([]);
@@ -317,7 +319,7 @@ export default function TemplateDetailScreen({ route, navigation }: Props) {
         )}
       </View>
 
-      <ScrollView ref={scrollRef} contentContainerStyle={styles.content} scrollEnabled={!listDragging}>
+      <Reanimated.ScrollView ref={scrollRef} contentContainerStyle={styles.content} scrollEnabled={!listDragging}>
         <TextInput
           style={[styles.nameInput, !!nameError && styles.nameInputError]}
           value={name}
@@ -346,6 +348,7 @@ export default function TemplateDetailScreen({ route, navigation }: Props) {
             rowHeight={EXERCISE_ROW_HEIGHT}
             gap={spacing.sm}
             onDragActiveChange={setListDragging}
+            scroll={scroll}
             onReorder={(from, to) => {
               setExercises(prev => {
                 const next = [...prev];
@@ -393,7 +396,7 @@ export default function TemplateDetailScreen({ route, navigation }: Props) {
             {saving ? 'Saving…' : isNew ? 'Save Template' : 'Save Changes'}
           </Text>
         </TouchableOpacity>
-      </ScrollView>
+      </Reanimated.ScrollView>
 
       <UndoBar
         visible={removed !== null}

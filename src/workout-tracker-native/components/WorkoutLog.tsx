@@ -12,6 +12,7 @@ import {
   cancelLiveWorkoutNotification,
 } from '../utils/notifications';
 import NetInfo from '@react-native-community/netinfo';
+import Reanimated from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { enqueueWorkout } from '../utils/offlineQueue';
 import { loadExerciseList } from '../utils/exerciseCache';
@@ -73,7 +74,7 @@ import SwapExerciseModal from './workout/SwapExerciseModal';
 import SupersetPickerModal from './workout/SupersetPickerModal';
 import { defaultSteps, loadWeightSteps, stepFor, type WeightSteps } from '../utils/weightSteps';
 import NextTargetModal, { targetFor } from './workout/NextTargetModal';
-import DraggableList from './DraggableList';
+import DraggableList, { useDragScroll } from './DraggableList';
 import { animateNextLayout, animateNextRowChange } from '../utils/layoutAnimation';
 import ExerciseReorderRow, { EXERCISE_REORDER_ROW_HEIGHT, exerciseReorderRowLabel } from './workout/ExerciseReorderRow';
 import RestTimer from './workout/RestTimer';
@@ -415,6 +416,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
   // its drag-slot math.
   const [reorderMode, setReorderMode] = useState(false);
   const [reorderDragging, setReorderDragging] = useState(false);
+  const reorderScroll = useDragScroll();
   // Order and superset keys on entering, for Cancel. Only those two: nothing
   // else can change behind the overlay, but an async merge (history, images)
   // landing meanwhile must not be rolled back with them.
@@ -1967,7 +1969,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
               <Text style={styles.saveText}>Done</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView contentContainerStyle={styles.reorderContent} scrollEnabled={!reorderDragging}>
+          <Reanimated.ScrollView ref={reorderScroll.ref} contentContainerStyle={styles.reorderContent} scrollEnabled={!reorderDragging}>
             <DraggableList
               data={exercises}
               keyExtractor={reorderKeyExtractor}
@@ -1977,8 +1979,9 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
               onReorder={handleReorderExercises}
               renderItem={renderReorderRow}
               rowAccessibilityLabel={reorderRowLabel}
+              scroll={reorderScroll}
             />
-          </ScrollView>
+          </Reanimated.ScrollView>
         </View>
       )}
 

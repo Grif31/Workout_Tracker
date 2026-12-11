@@ -22,12 +22,16 @@ jest.mock('../utils/exerciseCache', () => ({
 // Lightweight stand-ins that expose each child's callbacks as buttons, so the
 // tests drive the screen's own list logic (reorder, remove, switch, edit).
 const mockReorder: Record<string, (from: number, to: number) => void> = {};
-jest.mock('../components/DraggableList', () => (props: any) => {
-  const { View } = require('react-native');
-  const key = props.data.map((e: any) => e.id).join(',') || 'empty';
-  mockReorder[props.data[0]?.name ?? key] = props.onReorder;
-  return <View testID="exercise-list">{props.data.map((item: any, i: number) => <View key={props.keyExtractor(item)}>{props.renderItem(item, i)}</View>)}</View>;
-});
+jest.mock('../components/DraggableList', () => ({
+  __esModule: true,
+  default: (props: any) => {
+    const { View } = require('react-native');
+    const key = props.data.map((e: any) => e.id).join(',') || 'empty';
+    mockReorder[props.data[0]?.name ?? key] = props.onReorder;
+    return <View testID="exercise-list">{props.data.map((item: any, i: number) => <View key={props.keyExtractor(item)}>{props.renderItem(item, i)}</View>)}</View>;
+  },
+  useDragScroll: () => ({ ref: { current: null }, offset: { value: 0 } }),
+}));
 jest.mock('../components/ExerciseEditRow', () => {
   const { Text, TouchableOpacity, View } = require('react-native');
   const Row = (p: any) => (

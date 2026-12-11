@@ -13,13 +13,17 @@ let mockPickerProps: any = null;
 jest.mock('components/ExerciseList', () => (props: any) => { mockPickerProps = props; return null; });
 jest.mock('components/DraggableList', () => {
   const { View } = require('react-native');
-  return ({ data = [], renderItem }: any) => (
-    <View>
-      {data.map((item: any, i: number) => (
-        <View key={i}>{renderItem(item, i)}</View>
-      ))}
-    </View>
-  );
+  return {
+    __esModule: true,
+    default: ({ data = [], renderItem }: any) => (
+      <View>
+        {data.map((item: any, i: number) => (
+          <View key={i}>{renderItem(item, i)}</View>
+        ))}
+      </View>
+    ),
+    useDragScroll: () => ({ ref: { current: null }, offset: { value: 0 } }),
+  };
 });
 // Rendered off-screen for capture; its exercise names would double up getByText
 jest.mock('components/share/TemplateShareCard', () => () => null);

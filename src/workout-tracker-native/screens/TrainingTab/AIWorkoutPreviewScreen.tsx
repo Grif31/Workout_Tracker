@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import FieldError from '../../components/FieldError';
 import {
-  View, Text, TextInput, TouchableOpacity, ScrollView,
+  View, Text, TextInput, TouchableOpacity,
   StyleSheet, Alert, ActivityIndicator,
 } from 'react-native';
+import Reanimated from 'react-native-reanimated';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, type Colors } from '../../context/ThemeContext';
@@ -18,7 +19,7 @@ import { usePurchase } from '../../context/PurchaseContext';
 import { handlePremiumRequired } from '../../utils/premiumSync';
 import ExerciseListModal from '../../components/ExerciseList';
 import ExerciseEditRow, { EXERCISE_ROW_HEIGHT, exerciseEditRowLabel } from '../../components/ExerciseEditRow';
-import DraggableList from '../../components/DraggableList';
+import DraggableList, { useDragScroll } from '../../components/DraggableList';
 import ExerciseProgrammingModal, { ProgrammingValue } from '../../components/ExerciseProgrammingModal';
 import UndoBar from '../../components/UndoBar';
 import { muscleGroups } from '../../constants/muscleGroups';
@@ -47,7 +48,8 @@ export default function AIWorkoutPreviewScreen({ route, navigation }: Props) {
 
   const [name, setName] = useState(route.params.name);
   const [nameError, setNameError] = useState('');
-  const scrollRef = useRef<ScrollView>(null);
+  const scroll = useDragScroll();
+  const scrollRef = scroll.ref;
   const [description, setDescription] = useState(initDesc ?? '');
   const [exercises, setExercises] = useState<PreviewExercise[]>(route.params.exercises ?? []);
   const [days, setDays] = useState<PreviewDay[]>(route.params.days ?? []);
@@ -269,6 +271,7 @@ export default function AIWorkoutPreviewScreen({ route, navigation }: Props) {
       gap={spacing.sm}
       onReorder={reorderIn(scope)}
       onDragActiveChange={setListDragging}
+      scroll={scroll}
       rowAccessibilityLabel={(item, index) => exerciseEditRowLabel({
         name: item.name,
         programming: { sets: item.prescribed_sets, reps: item.prescribed_reps, rpe: item.prescribed_rpe },
@@ -313,7 +316,7 @@ export default function AIWorkoutPreviewScreen({ route, navigation }: Props) {
         <View style={{ width: 24 }} />
       </View>
 
-      <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} scrollEnabled={!listDragging}>
+      <Reanimated.ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} scrollEnabled={!listDragging}>
         {/* Name */}
         <TextInput
           style={[styles.nameInput, !!nameError && { borderBottomColor: colors.danger }]}
@@ -374,7 +377,7 @@ export default function AIWorkoutPreviewScreen({ route, navigation }: Props) {
         </Text>
 
         <View style={{ height: spacing.xl * 3 }} />
-      </ScrollView>
+      </Reanimated.ScrollView>
 
       {/* Bottom action bar */}
       <View style={[styles.bottomBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
