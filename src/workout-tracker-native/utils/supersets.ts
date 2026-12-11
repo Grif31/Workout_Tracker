@@ -126,6 +126,46 @@ export function restoreExercise<E extends SupersetItem>(
   return normalizeSupersets(list);
 }
 
+/** Moves one exercise from `from` to `to`, then regroups: a member left away from its partners leaves the superset. */
+export function reorderExercises<E extends SupersetItem>(exercises: E[], from: number, to: number): E[] {
+  if (from === to || !exercises[from] || to < 0 || to >= exercises.length) return exercises;
+  const next = [...exercises];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return normalizeSupersets(next);
+}
+
+const joinNames = (names: string[]) =>
+  names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
+/**
+ * What a reorder did to the supersets, for a toast; null when none changed.
+ * App-only (no server mirror). `before` and `after` hold the same exercises,
+ * matched by `keyOf`.
+ */
+export function supersetBreakMessage<E extends SupersetItem & { name: string }>(
+  before: E[], after: E[], keyOf: (ex: E) => string | number,
+): string | null {
+  const grouped = new Set(after.filter(ex => ex.superset_group != null).map(keyOf));
+  const groups = new Map<number, E[]>();
+  for (const ex of before) {
+    if (ex.superset_group == null) continue;
+    groups.set(ex.superset_group, [...(groups.get(ex.superset_group) ?? []), ex]);
+  }
+  const ended: E[][] = [];
+  const left: E[] = [];
+  for (const members of groups.values()) {
+    const out = members.filter(ex => !grouped.has(keyOf(ex)));
+    if (out.length === members.length) ended.push(members);
+    else left.push(...out);
+  }
+  const changed = ended.length + new Set(left.map(ex => ex.superset_group)).size;
+  if (changed === 0) return null;
+  if (changed > 1) return `That move split up ${changed} supersets.`;
+  if (ended.length === 1) return `${joinNames(ended[0].map(ex => ex.name))} are no longer a superset.`;
+  return `${joinNames(left.map(ex => ex.name))} left ${left.length === 1 ? 'its' : 'their'} superset.`;
+}
+
 /** Per exercise, where it sits in its superset; null when it isn't in one. */
 export function supersetPositions(exercises: SupersetItem[]): (SupersetPosition | null)[] {
   const out: (SupersetPosition | null)[] = exercises.map(() => null);

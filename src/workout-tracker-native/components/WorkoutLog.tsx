@@ -82,7 +82,7 @@ import PlateCalculatorModal from './PlateCalculatorModal';
 import UndoBar from './UndoBar';
 import { syncFinishedWorkout } from '../utils/healthSync';
 import type { NewAchievement } from '../utils/achievements';
-import { normalizeSupersets, restoreExercise, pairExercises, removeFromSuperset, supersetPositions, completesRound, nextInRound, canJoinSuperset, logOrder } from '../utils/supersets';
+import { normalizeSupersets, restoreExercise, pairExercises, removeFromSuperset, supersetPositions, completesRound, nextInRound, canJoinSuperset, logOrder, reorderExercises, supersetBreakMessage } from '../utils/supersets';
 
 type EditableSetField = 'reps' | 'weight';
 
@@ -421,10 +421,36 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
   // else can change behind the overlay, but an async merge (history, images)
   // landing meanwhile must not be rolled back with them.
   const reorderSnapshot = useRef<{ uid: string; superset_group?: number | null }[]>([]);
+  // The exercise whose menu opened reorder mode: outlined, and scrolled into
+  // view once the overlay's scroll view has measured itself
+  const [reorderFocus, setReorderFocus] = useState<string | null>(null);
+  const pendingReorderScroll = useRef<string | null>(null);
+  const reorderViewSize = useRef({ height: 0, content: 0 });
   const enterReorderMode = useCallback(() => {
     reorderSnapshot.current = exercisesRef.current.map(e => ({ uid: e.uid, superset_group: e.superset_group }));
+    setReorderFocus(null);
+    pendingReorderScroll.current = null;
+    reorderViewSize.current = { height: 0, content: 0 };
     setReorderMode(true);
   }, []);
+  const reorderFrom = (exIndex: number) => {
+    const uid = exercises[exIndex]?.uid ?? null;
+    enterReorderMode();
+    setReorderFocus(uid);
+    pendingReorderScroll.current = uid;
+    setOpenMenuIdx(null);
+  };
+  const scrollToReorderFocus = () => {
+    const uid = pendingReorderScroll.current;
+    const { height, content } = reorderViewSize.current;
+    if (!uid || !height || !content) return;
+    pendingReorderScroll.current = null;
+    const index = exercisesRef.current.findIndex(e => e.uid === uid);
+    if (index < 0) return;
+    const rowTop = spacing.md + index * (EXERCISE_REORDER_ROW_HEIGHT + spacing.sm);
+    const centred = rowTop - (height - EXERCISE_REORDER_ROW_HEIGHT) / 2;
+    reorderScroll.ref.current?.scrollTo({ y: Math.max(0, Math.min(content - height, centred)), animated: false });
+  };
   const cancelReorder = () => {
     const snap = reorderSnapshot.current;
     setExercises(prev => {
@@ -1193,18 +1219,13 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
     });
   };
 
-  const moveExercise = (exIndex: number, direction: 'up' | 'down') => {
-    const swapIdx = direction === 'up' ? exIndex - 1 : exIndex + 1;
-    // The two blocks visibly trade places, so the user can follow where theirs went
-    animateNextLayout();
-    setExercises(prev => {
-      if (swapIdx < 0 || swapIdx >= prev.length) return prev;
-      const next = [...prev];
-      [next[exIndex], next[swapIdx]] = [next[swapIdx], next[exIndex]];
-      return normalizeSupersets(next);
-    });
-    setOpenMenuIdx(null);
-  };
+  // normalizeSupersets drops a member left away from its partners: say so,
+  // or the A1/A2 chips just vanish
+  const announceSupersetBreak = useCallback((from: number, to: number) => {
+    const before = exercisesRef.current;
+    const message = supersetBreakMessage(before, reorderExercises(before, from, to), e => e.uid);
+    if (message) showToast(message);
+  }, []);
 
   // Keyed on the grouping alone: `exercises` changes on every keystroke, and a
   // new supersetPos would rebuild renderExercise and re-render every cell
@@ -1220,13 +1241,9 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
   // row each second, mid-drag included.
   const reorderKeyExtractor = useCallback((item: ExerciseEntry) => item.uid, []);
   const handleReorderExercises = useCallback((from: number, to: number) => {
-    setExercises(prev => {
-      const next = [...prev];
-      const [moved] = next.splice(from, 1);
-      next.splice(to, 0, moved);
-      return normalizeSupersets(next);
-    });
-  }, []);
+    announceSupersetBreak(from, to);
+    setExercises(prev => reorderExercises(prev, from, to));
+  }, [announceSupersetBreak]);
   const reorderRowLabel = useCallback((item: ExerciseEntry, index: number) => exerciseReorderRowLabel({
     name: item.name,
     setCount: item.sets.length,
@@ -1240,8 +1257,9 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
       setCount={item.sets.length}
       exerciseType={item.exercise_type}
       supersetLabel={supersetPos[index]?.label}
+      highlighted={item.uid === reorderFocus}
     />
-  ), [supersetPos]);
+  ), [supersetPos, reorderFocus]);
 
   const toggleExMenu = useCallback((exIndex: number) => {
     setOpenMenuIdx(prev => (prev === exIndex ? null : exIndex));
@@ -1969,7 +1987,13 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
               <Text style={styles.saveText}>Done</Text>
             </TouchableOpacity>
           </View>
-          <Reanimated.ScrollView ref={reorderScroll.ref} contentContainerStyle={styles.reorderContent} scrollEnabled={!reorderDragging}>
+          <Reanimated.ScrollView
+            ref={reorderScroll.ref}
+            contentContainerStyle={styles.reorderContent}
+            scrollEnabled={!reorderDragging}
+            onLayout={e => { reorderViewSize.current.height = e.nativeEvent.layout.height; scrollToReorderFocus(); }}
+            onContentSizeChange={(_w, h) => { reorderViewSize.current.content = h; scrollToReorderFocus(); }}
+          >
             <DraggableList
               data={exercises}
               keyExtractor={reorderKeyExtractor}
@@ -2215,22 +2239,15 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
                 </TouchableOpacity>
               </>
             )}
-            <View style={[styles.exMenuDivider, { backgroundColor: colors.border }]} />
-            <TouchableOpacity
-              style={[styles.exMenuItem, renderedMenuIdx === 0 && { opacity: 0.35 }]}
-              onPress={() => renderedMenuIdx! > 0 && moveExercise(renderedMenuIdx!, 'up')}
-            >
-              <Ionicons name="arrow-up-outline" size={15} color={colors.textPrimary} />
-              <Text style={[styles.exMenuText, { color: colors.textPrimary }]}>Move Up</Text>
-            </TouchableOpacity>
-            <View style={[styles.exMenuDivider, { backgroundColor: colors.border }]} />
-            <TouchableOpacity
-              style={[styles.exMenuItem, renderedMenuIdx === exercises.length - 1 && { opacity: 0.35 }]}
-              onPress={() => renderedMenuIdx! < exercises.length - 1 && moveExercise(renderedMenuIdx!, 'down')}
-            >
-              <Ionicons name="arrow-down-outline" size={15} color={colors.textPrimary} />
-              <Text style={[styles.exMenuText, { color: colors.textPrimary }]}>Move Down</Text>
-            </TouchableOpacity>
+            {exercises.length > 1 && (
+              <>
+                <View style={[styles.exMenuDivider, { backgroundColor: colors.border }]} />
+                <TouchableOpacity style={styles.exMenuItem} onPress={() => reorderFrom(renderedMenuIdx!)}>
+                  <Ionicons name="reorder-three-outline" size={15} color={colors.textPrimary} />
+                  <Text style={[styles.exMenuText, { color: colors.textPrimary }]}>Reorder</Text>
+                </TouchableOpacity>
+              </>
+            )}
             <View style={[styles.exMenuDivider, { backgroundColor: colors.border }]} />
             <TouchableOpacity style={styles.exMenuItem} onPress={() => deleteEx(renderedMenuIdx!)}>
               <Ionicons name="trash-outline" size={15} color={colors.danger} />

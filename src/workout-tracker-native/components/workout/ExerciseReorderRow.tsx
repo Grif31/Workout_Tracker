@@ -16,6 +16,8 @@ type Props = {
   exerciseType?: 'strength' | 'cardio' | 'duration';
   /** "A1" when in a superset */
   supersetLabel?: string;
+  /** The exercise reorder mode was opened from */
+  highlighted?: boolean;
 };
 
 export function exerciseReorderRowLabel({ name, setCount, exerciseType, supersetLabel }: Props): string {
@@ -27,14 +29,14 @@ function setsLabel(setCount: number, exerciseType: Props['exerciseType']) {
   return `${setCount} ${setNoun}${setCount === 1 ? '' : 's'}`;
 }
 
-export default function ExerciseReorderRow({ name, muscleGroup, setCount, exerciseType, supersetLabel }: Props) {
+export default function ExerciseReorderRow({ name, muscleGroup, setCount, exerciseType, supersetLabel, highlighted }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   const subtitle = [muscleGroup, setsLabel(setCount, exerciseType)].filter(Boolean).join('  ·  ');
 
   return (
-    <View style={[styles.row, !!supersetLabel && styles.supersetRow]}>
+    <View style={[styles.row, highlighted && styles.highlightedRow, !!supersetLabel && styles.supersetRow]}>
       <View style={styles.info}>
         <View style={styles.nameLine}>
           {!!supersetLabel && (
@@ -63,6 +65,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  highlightedRow: { borderWidth: 2, borderColor: colors.accent },
   // Same rail and chip as ExerciseEditRow and the log's ExerciseBlock
   supersetRow: { borderLeftWidth: 3, borderLeftColor: colors.accent },
   supersetChip: { backgroundColor: colors.accent, borderRadius: radius.sm, paddingHorizontal: 5 },

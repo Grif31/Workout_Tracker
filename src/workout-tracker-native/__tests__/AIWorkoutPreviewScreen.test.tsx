@@ -383,6 +383,18 @@ describe('AIWorkoutPreviewScreen', () => {
       expect(saved().days[0].superset_groups).toEqual([null, null]);
     });
 
+    it('says so when a drag splits a pair', () => {
+      const { showToast } = require('../utils/toast');
+      showToast.mockClear();
+      const r = renderWith(paired());
+      // The Upper day starts with Squat: drop it between Bench Press and Barbell Row
+      act(() => { mockReorder.Squat(0, 1); });
+      expect(r.queryByText('Bench Press A1')).toBeNull();
+      expect(showToast).toHaveBeenCalledWith('Bench Press and Barbell Row are no longer a superset.');
+      act(() => { mockReorder['Bench Press'](0, 1); });
+      expect(showToast).toHaveBeenCalledTimes(1);
+    });
+
     it('pairs exercises by hand from the Superset action', async () => {
       const r = renderWith(routineParams());
       fireEvent.press(r.getByText('superset Bench Press'));

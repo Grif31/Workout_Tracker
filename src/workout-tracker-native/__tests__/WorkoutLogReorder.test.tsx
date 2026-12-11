@@ -7,6 +7,7 @@ import React from 'react';
 import { BackHandler } from 'react-native';
 import { render, fireEvent, act } from '@testing-library/react-native';
 import WorkoutLog from '../components/WorkoutLog';
+import ExerciseReorderRow from '../components/workout/ExerciseReorderRow';
 
 jest.mock('react-native-gesture-handler', () => {
   const { View, ScrollView } = require('react-native');
@@ -75,7 +76,7 @@ function renderLog(...exercises: any[]) {
 }
 
 describe('WorkoutLog reorder mode', () => {
-  beforeEach(() => { jest.useFakeTimers(); mockServer(); });
+  beforeEach(() => { jest.useFakeTimers(); mockServer(); jest.clearAllMocks(); });
   afterEach(() => jest.useRealTimers());
 
   it('moves an exercise with the VoiceOver actions and keeps it on Done', () => {
@@ -92,6 +93,7 @@ describe('WorkoutLog reorder mode', () => {
     fireEvent.press(getByText('Done'));
     expect(queryByText('Reorder Exercises')).toBeNull();
     expect(order(getAllByText)).toEqual(['Squat', 'Barbell Row', 'Bench Press']);
+    expect(require('../utils/toast').showToast).not.toHaveBeenCalled();
   });
 
   it('Cancel restores the order and a superset the move dissolved', () => {
@@ -102,12 +104,39 @@ describe('WorkoutLog reorder mode', () => {
     a11yMove(getByLabelText('Superset A2, Barbell Row, 2 sets'), 'moveDown');
     // Squat now splits the pair, so it is no longer a superset
     expect(getByLabelText('Barbell Row, 2 sets')).toBeTruthy();
+    expect(require('../utils/toast').showToast).toHaveBeenCalledWith('Bench Press and Barbell Row are no longer a superset.');
 
     fireEvent.press(getByText('Cancel'));
     expect(queryByText('Reorder Exercises')).toBeNull();
     expect(order(getAllByText)).toEqual(['Bench Press', 'Barbell Row', 'Squat']);
     expect(getByText('A1')).toBeTruthy();
     expect(getByText('A2')).toBeTruthy();
+  });
+
+  it("an exercise menu's Reorder opens reorder mode with that exercise outlined", () => {
+    const { getAllByText, getByTestId, getByText, queryByText, UNSAFE_getAllByType } = renderLog(
+      strength('Bench Press', 1), strength('Squat', 2), strength('Barbell Row', 3),
+    );
+    fireEvent.press(getByTestId('exercise-menu-1'), { nativeEvent: { pageX: 300, pageY: 200 } });
+    expect(queryByText('Move Up')).toBeNull();
+    expect(queryByText('Move Down')).toBeNull();
+    // The header's button comes first; the menu's item is rendered after it
+    const items = getAllByText('Reorder');
+    fireEvent.press(items[items.length - 1]);
+
+    expect(getByText('Reorder Exercises')).toBeTruthy();
+    const rows = UNSAFE_getAllByType(ExerciseReorderRow);
+    expect(rows.map((r: any) => [r.props.name, !!r.props.highlighted])).toEqual([
+      ['Bench Press', false], ['Squat', true], ['Barbell Row', false],
+    ]);
+
+    // The header's Reorder outlines nothing
+    fireEvent.press(getByText('Done'));
+    // Let the menu finish closing, or its Reorder is still on screen
+    act(() => { jest.advanceTimersByTime(200); });
+    act(() => { jest.advanceTimersByTime(600); });
+    fireEvent.press(getByText('Reorder'));
+    expect(UNSAFE_getAllByType(ExerciseReorderRow).some((r: any) => r.props.highlighted)).toBe(false);
   });
 
   it('Android back closes the overlay, keeps the order and leaves the workout open', () => {
