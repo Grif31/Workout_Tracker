@@ -64,6 +64,7 @@
 - Switching from Plans to Coach no longer makes the page jump.
 - The rest timer grows in when it starts and shrinks into its bubble when you minimize it.
 - Dragging to reorder exercises is smoother, with a small lift as you pick one up and a soft tap when you drop it. Cancel puts the old order back.
+- Hold an exercise near the top or bottom of the list while dragging and the list scrolls with it, so long workouts, templates and AI plans reorder in one drag.
 - With VoiceOver, move exercises up or down from each row, and every icon button now says what it does.
 
 ### Bug Fixes
