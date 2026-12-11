@@ -46,3 +46,21 @@ Full key tables (device-level and per-user `_${uid}`) are in `docs/app-reference
 - Per-user keys carry the `_${userId}` suffix and need no clearing on logout.
 - **Logout and login** clear `greek_rank_cached`, `@theme_accent`, `coach_insights_cache` (`AuthContext.tsx`); logout also clears `minimized_workout_session`, `user` and the SecureStore tokens. A stored workout (minimized or crash backup) carries its `ownerId`: `WorkoutSessionContext` restores nothing until an account signs in, gives each copy only to its owner, and stashes it under `minimized_workout_session_${uid}` across a sign-out. The daily reminder is cancelled on logout and rescheduled on login.
 - `offline_workout_queue_${uid}` is never cleared on logout and nothing in it is deleted for the user. `secure_token_store_ready` is never cleared.
+
+### Workout Session Flow
+
+The app has **one session at a time**: a lifting workout or a GPS run, never both. Starting one while the other is open or minimized is refused with a message from `utils/sessionConflict.ts`.
+
+**Lifting workout** (`WorkoutSessionContext`)
+1. User opens WorkoutLog (sets `isWorkoutOpen = true` in WorkoutSessionContext)
+2. MiniWorkoutBar is hidden while WorkoutLog is open
+3. User presses minimize → `saveSession()` → navigates away → MiniWorkoutBar appears
+4. AppState background events: WorkoutLog handles notification when open; MiniWorkoutBar handles it when minimized (never both at once)
+5. Open → navigate to WorkoutLog → restores from session → `clearSession()`. `clearSession` runs on every resume, so it must never end the workout's Live Activity
+6. Discard → `clearSession()` → cancels live notification and ends the Live Activity
+
+**GPS run** (`GpsRunContext`, details in `docs/app-reference.md`)
+1. The run lives in the provider, not in `GPSCardioScreen`: leaving the screen minimizes it and tracking carries on
+2. MiniRunBar stands in for the screen while it's minimized (Open, Discard); the tab bar is gone while the map shows
+3. Stop asks first, then the save sheet; a save or discard calls `clearRun()`, which stops GPS, clears the checkpoint and ends the Live Activity
+4. A killed app comes back with the run restored from its checkpoint as "Unsaved", for reviewing and saving only
