@@ -124,14 +124,22 @@ describe('cardio', () => {
   });
 });
 
+// A local YYYY-MM-DD some days back: the chart opens on its last 3 months, so
+// fixed dates fell out of range as the calendar moved on (red CI 2026-12-11)
+function daysAgo(n: number) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 describe('strength', () => {
   it('snaps the chart axis to whole, even steps', async () => {
     mockServer({
       personal_bests: { estimated_1rm: 281, max_weight: 245, most_reps: 5, max_set_volume: 1225 },
       totals: { total_sets: 4, total_reps: 20, total_workouts: 2 },
       history: [
-        { date: '2026-09-20', workout_name: 'Push', sets: [{ reps: 5, weight: 245, set_type: 'N' }], best_1rm: 281.7, best_set: { reps: 5, weight: 245 }, volume: 1225 },
-        { date: '2026-09-10', workout_name: 'Push', sets: [{ reps: 5, weight: 240, set_type: 'N' }], best_1rm: 280.1, best_set: { reps: 5, weight: 240 }, volume: 1200 },
+        { date: daysAgo(10), workout_name: 'Push', sets: [{ reps: 5, weight: 245, set_type: 'N' }], best_1rm: 281.7, best_set: { reps: 5, weight: 245 }, volume: 1225 },
+        { date: daysAgo(20), workout_name: 'Push', sets: [{ reps: 5, weight: 240, set_type: 'N' }], best_1rm: 280.1, best_set: { reps: 5, weight: 240 }, volume: 1200 },
       ],
     });
     const { findByText } = renderScreen({ exerciseName: 'Bench Press', muscleGroup: 'Chest' });
