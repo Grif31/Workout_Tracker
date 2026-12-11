@@ -9,10 +9,12 @@ import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
 import { autoscrollStep, moveSlot, Positions, positionsFromKeys, slotForOffset } from '../utils/dragReorder';
 
-// Long-press-drag reorder list for short, fixed-height rows (all `rowHeight`
-// tall). In a scroll view, pass `scroll` from useDragScroll() and render a
+// Long-press-drag reorder list for fixed-height rows (all `rowHeight` tall).
+// In a scroll view, pass `scroll` from useDragScroll() and render a
 // Reanimated.ScrollView with its ref: a row held near the visible top or
 // bottom edge scrolls it. Without `scroll` the list must fit on screen.
+// Callers turn off the outer scroll and any row swipe while
+// onDragActiveChange reports a drag; that is what was tested on devices.
 //
 // Rows are placed by slot, not by array order. `positions` maps each key to
 // the slot it is drawn in; every row sits at top 0 and is moved only by
