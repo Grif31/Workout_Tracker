@@ -62,9 +62,10 @@ function backRows(d) {
   return rows;
 }
 
-// The outline's top and bottom: a badge seen edge on is its thickness by this
-function span(d) {
-  const ys = sample(d).map((p) => p[1]);
+// The outline's top and bottom, fittings included (every slice of the edge
+// draws them too): a badge seen edge on is its thickness by this
+function span(d, extra) {
+  const ys = [d, extra].filter(Boolean).flatMap((p) => sample(p).map((pt) => pt[1]));
   return [Math.floor(Math.min(...ys) * 10) / 10, Math.ceil(Math.max(...ys) * 10) / 10];
 }
 
@@ -81,7 +82,7 @@ for (const k of keys) {
     detail: S.DETAIL[k] || '',
     crown: S.SHAPED_CROWNS[k] || null,
     backRows: backRows(S.SH[k]),
-    span: span(S.SH[k]),
+    span: span(S.SH[k], S.EXTRA[k]),
   };
 }
 
