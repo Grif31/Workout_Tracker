@@ -20,6 +20,7 @@ from utils.premium import has_premium, free_onboarding_allowed, premium_required
 from utils.lift_progress import compute_most_improved_lift
 from utils.exercise_access import add_template_exercises
 from utils.supersets import normalize_superset_groups
+from utils.importers.matching import ExerciseMatcher
 from utils.cardio_progress import compute_most_improved_cardio, _MILESTONE_LABELS
 from routes.personal_record_routes import compute_days_since_last_pr, _pr_label
 from routes.user_routes import convert_weight_value
@@ -543,6 +544,7 @@ def _match_exercises(exercise_items: list, user_id) -> list[dict]:
     name_map = {}
     for t in all_templates:
         name_map.setdefault(t.name.lower(), t)
+    matcher = ExerciseMatcher(int(user_id))
     result = []
     seen_ids: set[int] = set()
     for item in exercise_items:
@@ -564,7 +566,10 @@ def _match_exercises(exercise_items: list, user_id) -> list[dict]:
                 p_reps = str(p_reps)
             p_rpe    = item.get('rpe')
         low = ex_name.lower()
-        tmpl = name_map.get(low)
+        # "Bicep Curl (Cable)", as the catalogue lists it, picks that row; the
+        # matcher also forgives "Triceps", hyphens and a plural 's', which
+        # dropped "Triceps Pushdown" and sent "Close-Grip Bench Press" to Bench Press
+        tmpl = matcher.match(ex_name) or name_map.get(low)
         if not tmpl:
             for key, t in name_map.items():
                 if low in key or key in low:
@@ -790,7 +795,47 @@ def _superset_directive(goal: str, experience: str, session_length_min: int) -> 
     )
 
 
-def _build_prompt(data: dict, generate_type: str, user_context: dict | None = None) -> str:
+# Library equipment each setting can use; full_gym takes everything
+_CATALOGUE_EQUIPMENT = {
+    'home_barbell': {'Barbell', 'Dumbbell', 'EZ Bar', 'Kettlebell', 'Bodyweight', 'Weighted', ''},
+    'dumbbells':    {'Dumbbell', 'Bodyweight', ''},
+    'bodyweight':   {'Bodyweight', ''},
+}
+
+
+def _exercise_catalogue(user_id: int, equipment: str, muscles) -> str:
+    """The library the model may pick from, one line per name with its
+    equipment variants: "Bicep Curl (Barbell | Cable | Dumbbell)". Named
+    freely, most of its picks missed the library ("Barbell Curl", "Rope
+    Pushdown") and were dropped, leaving a 4-exercise plan with 2. With
+    muscles picked, only exercises with one of them as a primary mover."""
+    templates = (
+        ExerciseTemplate.query
+        .filter(db.or_(ExerciseTemplate.user_id.is_(None), ExerciseTemplate.user_id == user_id))
+        .order_by(ExerciseTemplate.name)
+        .all()
+    )
+    allowed = _CATALOGUE_EQUIPMENT.get(equipment)
+    picked = {m.strip().lower() for m in muscles or [] if isinstance(m, str) and m.strip()}
+    primaries: dict[int, set[str]] = {}
+    if picked:
+        for tid, mg in (db.session.query(ExerciseMuscleMapping.exercise_template_id, ExerciseMuscleMapping.muscle_group)
+                        .filter(ExerciseMuscleMapping.is_primary == True)):
+            primaries.setdefault(tid, set()).add(mg.lower())
+    variants: dict[str, list[str]] = {}
+    for t in templates:
+        equip = (t.equipment or '').strip()
+        if allowed is not None and equip not in allowed:
+            continue
+        if picked and not primaries.get(t.id, set()) & picked:
+            continue
+        names = variants.setdefault(t.name, [])
+        if equip and equip not in names:
+            names.append(equip)
+    return '\n'.join(f"{name} ({' | '.join(eq)})" if eq else name for name, eq in variants.items())
+
+
+def _build_prompt(data: dict, generate_type: str, user_context: dict | None = None, catalogue: str = '') -> str:
     goal               = data['goal']
     experience         = data['experience']
     days_per_week      = data['days_per_week']
@@ -937,7 +982,8 @@ def _build_prompt(data: dict, generate_type: str, user_context: dict | None = No
 
         training_status_section = '\n'.join(lines) + '\n\n'
 
-    ex_obj = '{"exercise":"<name>","sets":<N>,"reps":"<range e.g. 6-8 or 12>","rpe":<6-9 or null>,"superset":<"A" or null>}'
+    ex_name = '<name exactly as in EXERCISE LIBRARY, one equipment in brackets, e.g. Bicep Curl (Cable)>' if catalogue else '<name>'
+    ex_obj = '{"exercise":"' + ex_name + '","sets":<N>,"reps":"<range e.g. 6-8 or 12>","rpe":<6-9 or null>,"superset":<"A" or null>}'
     note = '"superset_note":<one short sentence or null>'
     if generate_type == 'routine':
         json_format = (
@@ -957,19 +1003,27 @@ def _build_prompt(data: dict, generate_type: str, user_context: dict | None = No
             'Each exercise must be an object with "exercise", "sets", "reps", "rpe", "superset" keys.'
         )
 
+    equipment_rule = (
+        "Exercises: pick ONLY from the EXERCISE LIBRARY below, which already fits the client's "
+        "equipment. Write each name exactly as listed with one of its equipment options in brackets, "
+        "e.g. \"Bicep Curl (Cable)\"; a name with no brackets is written as is."
+        if catalogue else
+        f"Equipment constraint: ONLY use exercises achievable with the client's equipment.\n"
+        f"   Valid exercise examples: {EQUIP_EXAMPLES.get(equipment, '')}"
+    )
     rules = [
         f"Structure: {structure_rule}",
         f"Sets × Reps: {SET_REP.get(goal, SET_REP['general'])}",
-        f"Equipment constraint: ONLY use exercises achievable with the client's equipment.\n"
-        f"   Valid exercise examples: {EQUIP_EXAMPLES.get(equipment, '')}",
+        equipment_rule,
         f"Injuries: {avoid_directive}",
         f"Supersets: {_superset_directive(goal, experience, session_length_min)}",
     ]
     if notes:
         rules.append(f"Client notes: honor these preferences/requests: {notes}")
-    rules.append(
-        "Use standard exercise names (e.g. 'Bench Press', 'Pull-Up', 'Hip Thrust', 'Dumbbell Row')."
-    )
+    if not catalogue:
+        rules.append(
+            "Use standard exercise names (e.g. 'Bench Press', 'Pull-Up', 'Hip Thrust', 'Dumbbell Row')."
+        )
     rules.append(
         'Timed holds (Plank, Side Plank, Wall Sit, Hollow Hold, L-Sit, Dead Hang): write "reps" as a'
         ' hold duration in seconds with an \'s\' suffix, e.g. "40s" or "30-60s".'
@@ -990,7 +1044,8 @@ def _build_prompt(data: dict, generate_type: str, user_context: dict | None = No
         f"{training_status_section}"
         f"PROGRAMMING RULES — follow exactly:\n"
         f"{rules_block}\n\n"
-        f"Respond with ONLY valid JSON — no markdown, no explanation:\n"
+        + (f"EXERCISE LIBRARY:\n{catalogue}\n\n" if catalogue else '')
+        + f"Respond with ONLY valid JSON — no markdown, no explanation:\n"
         f"{json_format}"
     )
 
@@ -1509,7 +1564,12 @@ def generate_workout():
     try:
 
         user_context = _build_user_context(user_id)
-        prompt = _build_prompt(data, generate_type, user_context)
+        # Muscle picks narrow a single session; a routine's days need the whole library
+        catalogue = _exercise_catalogue(
+            user_id, data.get('equipment', 'full_gym'),
+            data.get('muscles') if generate_type == 'template' else None,
+        )
+        prompt = _build_prompt(data, generate_type, user_context, catalogue)
 
         msg = create_message('generate', user_id, api_key,
             model=COACH_MODEL,

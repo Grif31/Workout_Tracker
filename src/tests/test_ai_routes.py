@@ -314,6 +314,65 @@ class TestGenerateMuscleFocus:
         assert [e['superset_group'] for e in self.exercises] == [None, 1, 1]
 
 
+class TestGenerateCatalogue:
+    """Naming exercises freely, the model missed the library ("Barbell Curl",
+    "Triceps Pushdown") and those picks were dropped: asked for 4 exercises,
+    a user got 2 (2026-12-11). The prompt now lists the library to pick from."""
+
+    def _seed(self):
+        from models import db, ExerciseTemplate, ExerciseMuscleMapping
+        rows = [
+            ('Bicep Curl', 'Barbell', 'Biceps'), ('Bicep Curl', 'Cable', 'Biceps'),
+            ('Tricep Pushdown', 'Cable', 'Triceps'), ('Close Grip Bench Press', 'Barbell', 'Triceps'),
+            ('Bench Press', 'Barbell', 'Chest'), ('Push Up', 'Bodyweight', 'Chest'),
+        ]
+        ids = {}
+        for name, equip, muscle in rows:
+            t = ExerciseTemplate(name=name, equipment=equip)
+            db.session.add(t)
+            db.session.flush()
+            db.session.add(ExerciseMuscleMapping(exercise_template_id=t.id, muscle_group=muscle, is_primary=True))
+            ids[(name, equip)] = t.id
+        db.session.commit()
+        return ids
+
+    def _generate(self, client, token, exercises, **payload):
+        mock_ant = _make_anthropic_mock({'name': 'Probe', 'exercises': exercises})
+        with patch.dict(sys.modules, {'anthropic': mock_ant}):
+            with patch.dict(os.environ, {'ANTHROPIC_API_KEY': 'fake-key'}):
+                res = client.post('/api/ai/generate', json={
+                    'days_per_week': 3, 'goal': 'hypertrophy', 'experience': 'intermediate',
+                    'generate_type': 'template', **payload,
+                }, headers=auth_headers(token))
+        assert res.status_code == 200, res.get_json()
+        prompt = mock_ant.Anthropic.return_value.messages.create.call_args.kwargs['messages'][0]['content']
+        return res.get_json()['exercises'], prompt
+
+    def test_prompt_lists_picked_muscles_exercises_with_their_equipment(self, client, auth_token):
+        self._seed()
+        _, prompt = self._generate(client, auth_token, [], muscles=['Biceps', 'Triceps'])
+        library = prompt.split('EXERCISE LIBRARY:\n', 1)[1].split('\n\n', 1)[0].splitlines()
+        assert library == ['Bicep Curl (Barbell | Cable)', 'Close Grip Bench Press (Barbell)', 'Tricep Pushdown (Cable)']
+
+    def test_prompt_leaves_out_equipment_the_client_lacks(self, client, auth_token):
+        self._seed()
+        _, prompt = self._generate(client, auth_token, [], equipment='bodyweight')
+        library = prompt.split('EXERCISE LIBRARY:\n', 1)[1].split('\n\n', 1)[0].splitlines()
+        assert library == ['Push Up (Bodyweight)']
+
+    def test_bracketed_equipment_picks_that_row(self, client, auth_token):
+        ids = self._seed()
+        exercises, _ = self._generate(client, auth_token, ['Bicep Curl (Cable)', 'Bicep Curl (Barbell)'])
+        assert [e['id'] for e in exercises] == [ids[('Bicep Curl', 'Cable')], ids[('Bicep Curl', 'Barbell')]]
+
+    def test_near_miss_spellings_still_match(self, client, auth_token):
+        ids = self._seed()
+        exercises, _ = self._generate(client, auth_token, ['Triceps Pushdown', 'Close-Grip Bench Press', 'Push-Ups'])
+        assert [e['id'] for e in exercises] == [
+            ids[('Tricep Pushdown', 'Cable')], ids[('Close Grip Bench Press', 'Barbell')], ids[('Push Up', 'Bodyweight')],
+        ]
+
+
 # ---------------------------------------------------------------------------
 # POST /api/ai/save — persistence
 # ---------------------------------------------------------------------------
