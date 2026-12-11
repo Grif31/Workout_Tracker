@@ -18,6 +18,7 @@
 - A badge's back is its own shape, with the date you earned it or the goal still to reach.
 - Open a track in the Trophy Hall and watch your total climb past every badge you've earned to where you are now.
 - Step through the rest of a badge's track without closing it.
+- Turned side on, a badge shows a clean, rounded metal rim.
 
 ### Redesigned: The Coach tab
 - Coach comes first, with your goal, schedule and rank at the top and one button to generate a workout.
@@ -36,6 +37,7 @@
 - Cardio bouts check off like sets, and swipe to delete cleanly.
 - Each cardio bout shows last session's time and distance. Tap it to copy it in, and prefilling previous sets fills cardio too.
 - Timed holds get a target for today: stretch your shortest hold up to your longest, then add 5 seconds to all.
+- Timed hold sets look and check off like lifting sets.
 
 ### Improved: Workouts saved offline
 - When a workout saved offline uploads, Home shows it happening: "Uploading…", then the workout's name with a check mark.
@@ -56,11 +58,13 @@
 - Minimizing a workout or run is smoother: the tab bar and mini bar slide up as the workout slides away, and screens no longer jump when the tab bar hides.
 - Removing an exercise from a workout no longer asks first. Undo puts it back, superset included, and the Undo bar is a cleaner pill at the bottom.
 - Sign up, log in and password reset label every field and show each error under its field. Other forms (workout and template names, routines, bodyweight and measurements) show their errors inline too, instead of a pop-up.
-- The score screens, Weekly Summary and Greek Rank show the shape of the page while they load, and the score ring sweeps smoothly without holding up the breakdown.
+- The score screens, Weekly Summary and Greek Rank show the shape of the page while they load. Score screens open in one piece: the ring sweeps smoothly and the chart fills in after it.
 - Each card has one filled button, so the main action stands out. Secondary Log and Start buttons get a soft tint.
 - With no PRs pinned, Personal Records on your Profile is a small card beside Measurements.
 - Switching from Plans to Coach no longer makes the page jump.
 - The rest timer grows in when it starts and shrinks into its bubble when you minimize it.
+- Dragging to reorder exercises is smoother, with a small lift as you pick one up and a soft tap when you drop it. Cancel puts the old order back.
+- With VoiceOver, move exercises up or down from each row, and every icon button now says what it does.
 
 ### Bug Fixes
 - A workout reminder set between 12 and 1 AM no longer fires at 9 AM.
@@ -69,6 +73,9 @@
 - Swiping back from Home no longer returns you to a finished workout's summary.
 - Typing in a workout stays smooth on long workouts.
 - Regenerating an AI template keeps the muscles it was built around.
+- AI workouts for the muscles you pick work those muscles directly, instead of lifts where they only help.
+- On Android, the back button in reorder mode keeps your new order instead of closing the workout.
+- Days without a workout show in the Year and All Years grids in light mode.
 - Saving a workout no longer closes the app when Apple Health turns the workout down; the workout still saves to Aretē.
 - Editing a workout opens with your sets checked off, so Update saves them without asking.
 - Restore Purchases tells you when there's nothing to restore, instead of appearing to do nothing.
