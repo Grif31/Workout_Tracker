@@ -18,6 +18,7 @@
 - A badge's back is its own shape, with the date you earned it or the goal still to reach.
 - Open a track in the Trophy Hall and watch your total climb past every badge you've earned to where you are now.
 - Step through the rest of a badge's track without closing it.
+- Turn a new badge over to its back right from the unlock screen.
 - Turned side on, a badge shows a clean, rounded metal rim.
 
 ### Redesigned: The Coach tab
@@ -62,6 +63,7 @@
 - Each card has one filled button, so the main action stands out. Secondary Log and Start buttons get a soft tint.
 - With no PRs pinned, Personal Records on your Profile is a small card beside Measurements.
 - Switching from Plans to Coach no longer makes the page jump.
+- Profile, Progress and Coach open with your data already in place, instead of flashing an empty page first.
 - The rest timer grows in when it starts and shrinks into its bubble when you minimize it.
 - Dragging to reorder exercises is smoother, with a small lift as you pick one up and a soft tap when you drop it. Cancel puts the old order back.
 - Hold an exercise near the top or bottom of the list while dragging and the list scrolls with it, so long workouts, templates and AI plans reorder in one drag.
