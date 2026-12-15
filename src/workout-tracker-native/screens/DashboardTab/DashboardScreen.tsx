@@ -615,7 +615,12 @@ export default function DashboardScreen({ navigation }: Props) {
   const fetchActiveRoutine = async (routineId: number) => {
     try {
       const res = await apiFetch(`/api/routines/${routineId}`);
-      if (res.ok) setActiveRoutine(await res.json());
+      if (res.ok) {
+        const routine = await res.json();
+        setActiveRoutine(routine);
+        // Coach starts from it, rather than "No active routine" until its own fetch lands
+        appCache.set('active_routine', routine);
+      }
     } catch { /* silently fail */ }
   };
 

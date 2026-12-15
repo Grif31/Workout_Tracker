@@ -91,6 +91,7 @@ export default function PreloadScreen({ onComplete }: Props) {
       // Fetch weekly goal from AsyncStorage first so profile_stats is accurate
       const goalRaw = await AsyncStorage.getItem(`${WEEKLY_GOAL_KEY}_${user?.id}`);
       const weeklyGoal = goalRaw ? (parseInt(goalRaw, 10) || 3) : 3;
+      appCache.set('weekly_goal', weeklyGoal);
 
       // All calls in parallel
       await Promise.all([

@@ -71,6 +71,16 @@ export default function ProgressOverview({ navigation }: Props) {
   const styles = useMemo(() => createStyles(colors), [colors]);
   const weightUnit: WeightUnit = (user as any)?.weight_unit === 'kg' ? 'kg' : 'lbs';
   const [distanceUnit, setDistanceUnit] = useState<'km' | 'mi'>('mi');
+  // What the preload fetched, read as the state starts rather than in an
+  // effect: an effect runs after the first frame, which then drew the empty
+  // state ("0 of 3 workouts", blank rings) until the next
+  const [seed] = useState(() => ({
+    prog: appCache.get<ProgressResponse>('progress'),
+    score: appCache.get<any>('strength_score'),
+    endurance: appCache.get<any>('endurance_score'),
+    goal: appCache.get<number>('weekly_goal'),
+  }));
+  const seedWeek = seed.prog?.buckets?.[seed.prog.buckets.length - 1];
   const barsAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -86,8 +96,8 @@ export default function ProgressOverview({ navigation }: Props) {
   };
 
   // ── Progress tab state ──────────────────────────────────────────────────────
-  const [progressData, setProgressData] = useState<ProgressBucket[]>([]);
-  const [progressLeadIn, setProgressLeadIn] = useState<ProgressBucket[]>([]);
+  const [progressData, setProgressData] = useState<ProgressBucket[]>(() => seed.prog?.buckets ?? []);
+  const [progressLeadIn, setProgressLeadIn] = useState<ProgressBucket[]>(() => seed.prog?.lead_in ?? []);
   const [chartRange, setChartRange] = useState<ChartRange>('30d');
   // The range progressData belongs to. It trails chartRange while a new range
   // loads, so the old bars stay up (dimmed) with their own labels and goal line.
@@ -95,31 +105,33 @@ export default function ProgressOverview({ navigation }: Props) {
   const shownRangeRef = useRef(shownRange);
   shownRangeRef.current = shownRange;
   // Every range answered this visit, so returning to one paints instantly
-  const rangeCacheRef = useRef<Partial<Record<ChartRange, ProgressResponse>>>({});
+  const rangeCacheRef = useRef<Partial<Record<ChartRange, ProgressResponse>>>(seed.prog ? { '30d': seed.prog } : {});
   // True from a range tap until its answer lands
   const [progressLoading, setProgressLoading] = useState(false);
   const [chartMetric, setChartMetric] = useState<ChartMetric>('volume');
-  const [weeklyGoal, setWeeklyGoal] = useState(3);
-  const [thisWeekCount, setThisWeekCount] = useState(0);
+  const [weeklyGoal, setWeeklyGoal] = useState(seed.goal ?? 3);
+  const [thisWeekCount, setThisWeekCount] = useState(seedWeek?.count ?? 0);
   // Optional, in km; null until the user turns a distance goal on.
   const [weeklyDistanceGoalKm, setWeeklyDistanceGoalKm] = useState<number | null>(null);
-  const [thisWeekDistanceKm, setThisWeekDistanceKm] = useState(0);
+  const [thisWeekDistanceKm, setThisWeekDistanceKm] = useState(seedWeek?.distance_km ?? 0);
   // All-time, from the progress endpoint; null until it answers (or from a
   // backend that predates it). Decides which metric tabs the chart offers.
-  const [metricsLogged, setMetricsLogged] = useState<MetricsLogged | null>(null);
-  const [strengthPercentile, setStrengthPercentile] = useState<number | null>(null);
-  const [strengthRankLabel, setStrengthRankLabel] = useState<string | null>(null);
-  const [endurancePercentile, setEndurancePercentile] = useState<number | null>(null);
-  const [enduranceRankLabel, setEnduranceRankLabel] = useState<string | null>(null);
-  const [strengthHistory, setStrengthHistory] = useState<ScoreSnapshot[]>([]);
-  const [enduranceHistory, setEnduranceHistory] = useState<ScoreSnapshot[]>([]);
-  const [workoutDates, setWorkoutDates] = useState<string[]>([]);
+  const [metricsLogged, setMetricsLogged] = useState<MetricsLogged | null>(seed.prog?.metrics_logged ?? null);
+  const [strengthPercentile, setStrengthPercentile] = useState<number | null>(seed.score?.overall ?? null);
+  const [strengthRankLabel, setStrengthRankLabel] = useState<string | null>(seed.score?.overall_rank?.label ?? null);
+  const [endurancePercentile, setEndurancePercentile] = useState<number | null>(seed.endurance?.overall ?? null);
+  const [enduranceRankLabel, setEnduranceRankLabel] = useState<string | null>(seed.endurance?.overall_rank?.label ?? null);
+  const [strengthHistory, setStrengthHistory] = useState<ScoreSnapshot[]>(seed.score?.history ?? []);
+  const [enduranceHistory, setEnduranceHistory] = useState<ScoreSnapshot[]>(seed.endurance?.history ?? []);
+  const [workoutDates, setWorkoutDates] = useState<string[]>(() => appCache.get<{ dates: string[] }>('workout_dates')?.dates ?? []);
   const thisWeekDays = useMemo(() => {
     const today = new Date();
     return { trained: trainedDaysOfWeek(workoutDates, today), todayIndex: (today.getDay() + 6) % 7 };
   }, [workoutDates]);
-  const [muscleVolume, setMuscleVolume] = useState<MuscleVolumeData | null>(null);
-  const [weeklySummaryPreview, setWeeklySummaryPreview] = useState<WeeklySummaryPreview | null>(null);
+  const [muscleVolume, setMuscleVolume] = useState<MuscleVolumeData | null>(() => appCache.get<MuscleVolumeData>('muscle_volume'));
+  const [weeklySummaryPreview, setWeeklySummaryPreview] = useState<WeeklySummaryPreview | null>(
+    () => appCache.get<WeeklySummaryPreview>('weekly_summary_preview'),
+  );
   const [goalModalVisible, setGoalModalVisible] = useState(false);
   const [workingSetsInfoVisible, setWorkingSetsInfoVisible] = useState(false);
   const [selectedBarIndex, setSelectedBarIndex] = useState<number | null>(null);
@@ -139,6 +151,7 @@ export default function ProgressOverview({ navigation }: Props) {
   const updateWeeklyGoal = (delta: number) => {
     const next = Math.max(1, Math.min(7, weeklyGoal + delta));
     setWeeklyGoal(next);
+    appCache.set('weekly_goal', next);
     AsyncStorage.setItem(`${WEEKLY_GOAL_KEY}_${user?.id}`, String(next));
   };
 
@@ -172,30 +185,6 @@ export default function ProgressOverview({ navigation }: Props) {
   }, [hasMuscleVolume, barsAnim]);
 
   // ── Data fetching ───────────────────────────────────────────────────────────
-  useEffect(() => {
-    const prog = appCache.get<ProgressResponse>('progress');
-    if (prog) {
-      rangeCacheRef.current['30d'] = prog;
-      setProgressData(prog.buckets ?? []);
-      setProgressLeadIn(prog.lead_in ?? []);
-      applyThisWeek(prog);
-    }
-    const score = appCache.get<any>('strength_score');
-    if (score?.overall != null) setStrengthPercentile(score.overall);
-    if (score?.overall_rank?.label) setStrengthRankLabel(score.overall_rank.label);
-    if (score?.history) setStrengthHistory(score.history);
-    const endurance = appCache.get<any>('endurance_score');
-    if (endurance?.overall != null) setEndurancePercentile(endurance.overall);
-    if (endurance?.overall_rank?.label) setEnduranceRankLabel(endurance.overall_rank.label);
-    if (endurance?.history) setEnduranceHistory(endurance.history);
-    const dates = appCache.get<{ dates: string[] }>('workout_dates');
-    if (dates) setWorkoutDates(dates.dates ?? []);
-    const mv = appCache.get<MuscleVolumeData>('muscle_volume');
-    if (mv) setMuscleVolume(mv);
-    const wsp = appCache.get<WeeklySummaryPreview>('weekly_summary_preview');
-    if (wsp) setWeeklySummaryPreview(wsp);
-  }, []);
-
   const showProgress = (range: ChartRange, data: ProgressResponse) => {
     setProgressData(data.buckets ?? []);
     setProgressLeadIn(data.lead_in ?? []);

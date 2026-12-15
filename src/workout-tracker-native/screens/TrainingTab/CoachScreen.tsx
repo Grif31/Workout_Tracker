@@ -170,9 +170,14 @@ export default function CoachScreen({ navigation }: Props) {
   handleTabChangeRef.current = handleTabChange;
 
   // ── Training tab state ──────────────────────────────────────────────────────
-  const [templates, setTemplates] = useState<WorkoutTemplate[]>([]);
-  const [routines, setRoutines] = useState<Routine[]>([]);
-  const [activeRoutine, setActiveRoutine] = useState<ActiveRoutine | null>(null);
+  // From the preload (and Home's routine card) as the state starts: in an
+  // effect, the first frame drew "No active routine" and no templates
+  const [templates, setTemplates] = useState<WorkoutTemplate[]>(() => appCache.get<WorkoutTemplate[]>('templates') ?? []);
+  const [routines, setRoutines] = useState<Routine[]>(() => appCache.get<Routine[]>('routines') ?? []);
+  const [activeRoutine, setActiveRoutine] = useState<ActiveRoutine | null>(() => {
+    const cached = appCache.get<ActiveRoutine>('active_routine');
+    return cached && cached.id === user?.active_routine_id ? cached : null;
+  });
   // Recent workouts by name and date, for the active routine's Up Next (see Home's routine card)
   const [routineHistory, setRoutineHistory] = useState<RotationWorkout[]>(
     () => appCache.get<RotationWorkout[]>('routine_history') ?? [],
@@ -185,7 +190,7 @@ export default function CoachScreen({ navigation }: Props) {
   const templatesAnim = useCollapseAnim(showAllTemplates);
 
   // ── Coach tab state ─────────────────────────────────────────────────────────
-  const [greekRank, setGreekRank] = useState<string>('Neophyte');
+  const [greekRank, setGreekRank] = useState<string>(() => appCache.get<GreekRankData>('greek_rank')?.greek_rank ?? 'Neophyte');
   // null until this account has a profile; the defaults stand in on screen and for generation
   const [savedProfile, setSavedProfile] = useState<CoachProfile | null>(null);
   const coachProfile = savedProfile ?? DEFAULT_PROFILE;
@@ -244,15 +249,6 @@ export default function CoachScreen({ navigation }: Props) {
   const routinesAtLimit = !isPremium && ownRoutineCount >= FREE_ROUTINE_LIMIT;
 
   // ── Data fetching ───────────────────────────────────────────────────────────
-  useEffect(() => {
-    const tmpl = appCache.get<WorkoutTemplate[]>('templates');
-    const rout = appCache.get<Routine[]>('routines');
-    if (tmpl) setTemplates(tmpl);
-    if (rout) setRoutines(rout);
-    const greek = appCache.get<GreekRankData>('greek_rank');
-    if (greek?.greek_rank) setGreekRank(greek.greek_rank);
-  }, []);
-
   // Keyed on the batch, not the array: a vote replaces the array, and replaying
   // the entrance then flashes every card
   useEffect(() => {
@@ -306,7 +302,9 @@ export default function CoachScreen({ navigation }: Props) {
     try {
       const res = await apiFetch(`/api/routines/${user.active_routine_id}`);
       if (!res.ok) return answered(res);
-      setActiveRoutine(await res.json());
+      const routine = await res.json();
+      setActiveRoutine(routine);
+      appCache.set('active_routine', routine);
     } catch {
       return false;
     }

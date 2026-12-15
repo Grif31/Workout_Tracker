@@ -110,7 +110,8 @@ export default function ProfileScreen({ navigation }: Props) {
       setDistanceUnit(v === 'km' ? 'km' : 'mi');
     });
   }, [user?.id]);
-  const [greekRank, setGreekRank]         = useState<string | null>(null);
+  // greek-rank, not strength-score: it needs no gender, so every user has one
+  const [greekRank, setGreekRank]         = useState<string | null>(() => appCache.get<GreekRankData>('greek_rank')?.greek_rank ?? null);
 
   const historyViewKey = `${HISTORY_VIEW_BASE}_${user?.id}`;
   const [historyView, setHistoryView] = useState<HistoryView>('list');
@@ -129,14 +130,17 @@ export default function ProfileScreen({ navigation }: Props) {
     AsyncStorage.setItem(historyViewKey, v);
   };
 
-  const [workouts, setWorkouts]     = useState<Workout[]>([]);
+  // From the preload as the state starts: in an effect, the first frame drew
+  // "No workouts logged yet" and blank stats until the next
+  const [seedWorkouts] = useState(() => appCache.get<{ workouts: Workout[]; total: number; has_more: boolean }>('profile_workouts'));
+  const [workouts, setWorkouts]     = useState<Workout[]>(seedWorkouts?.workouts ?? []);
   const [page, setPage]             = useState(1);
-  const [hasMore, setHasMore]       = useState(true);
+  const [hasMore, setHasMore]       = useState(seedWorkouts?.has_more ?? true);
   const [loadingMore, setLoadingMore] = useState(false);
   const loadingMoreRef              = useRef(false);
-  const [stats, setStats]           = useState<ProfileStats | null>(null);
+  const [stats, setStats]           = useState<ProfileStats | null>(() => appCache.get<ProfileStats>('profile_stats'));
   const [refreshing, setRefreshing] = useState(false);
-  const [prs, setPrs]               = useState<PR[]>([]);
+  const [prs, setPrs]               = useState<PR[]>(() => appCache.get<PR[]>('prs') ?? []);
   // null until the user chooses, and the card shows defaults worked out from their PRs
   const [savedPins, setSavedPins]     = useState<Pin[] | null>(null);
   const [editStep, setEditStep]       = useState<EditStep>('closed');
@@ -154,23 +158,8 @@ export default function ProfileScreen({ navigation }: Props) {
       : require('../../assets/profile-placeholder.png'),
   [user?.profile_pic_url]);
 
-  // Populate from preload cache instantly on mount
   useEffect(() => {
-    const pw = appCache.get<{ workouts: Workout[]; total: number; has_more: boolean }>('profile_workouts');
-    const ps = appCache.get<ProfileStats>('profile_stats');
-    const cachedPrs = appCache.get<PR[]>('prs');
-    // greek-rank, not strength-score: it needs no gender, so every user has one
-    const greek = appCache.get<GreekRankData>('greek_rank');
-    if (pw) {
-      setWorkouts(pw.workouts ?? []);
-      setHasMore(pw.has_more);
-    }
-    if (ps) setStats(ps);
-    if (cachedPrs) setPrs(cachedPrs);
-    if (greek?.greek_rank) {
-      setGreekRank(greek.greek_rank);
-      AsyncStorage.setItem(GREEK_RANK_CACHED_KEY, greek.greek_rank);
-    }
+    if (greekRank) AsyncStorage.setItem(GREEK_RANK_CACHED_KEY, greekRank);
   }, []);
 
   // Load saved pins + profile frame + cached Greek rank from AsyncStorage once on mount
@@ -179,7 +168,8 @@ export default function ProfileScreen({ navigation }: Props) {
       const [pinsRaw, frameRaw, rankRaw] = pairs.map(p => p[1]);
       setSavedPins(prev => prev ?? parseStoredPins(pinsRaw));
       if (frameRaw) setSelectedFrame(frameRaw);
-      if (rankRaw) setGreekRank(rankRaw);
+      // The phone's last-known rank, only when the preload brought none
+      if (rankRaw) setGreekRank(prev => prev ?? rankRaw);
     });
   }, []);
 
