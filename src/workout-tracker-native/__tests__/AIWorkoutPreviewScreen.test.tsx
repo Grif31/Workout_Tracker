@@ -21,13 +21,15 @@ jest.mock('../utils/exerciseCache', () => ({
 
 // Lightweight stand-ins that expose each child's callbacks as buttons, so the
 // tests drive the screen's own list logic (reorder, remove, switch, edit).
-const mockReorder: Record<string, (from: number, to: number) => void> = {};
+const mockReorder: Record<string, (from: number, to: number, count?: number) => void> = {};
+const mockBlockOf: Record<string, ((e: any) => any) | undefined> = {};
 jest.mock('../components/DraggableList', () => ({
   __esModule: true,
   default: (props: any) => {
     const { View } = require('react-native');
     const key = props.data.map((e: any) => e.id).join(',') || 'empty';
     mockReorder[props.data[0]?.name ?? key] = props.onReorder;
+    mockBlockOf[props.data[0]?.name ?? key] = props.blockOf;
     return <View testID="exercise-list">{props.data.map((item: any, i: number) => <View key={props.keyExtractor(item)}>{props.renderItem(item, i)}</View>)}</View>;
   },
   useDragScroll: () => ({ ref: { current: null }, offset: { value: 0 } }),
@@ -383,16 +385,15 @@ describe('AIWorkoutPreviewScreen', () => {
       expect(saved().days[0].superset_groups).toEqual([null, null]);
     });
 
-    it('says so when a drag splits a pair', () => {
-      const { showToast } = require('../utils/toast');
-      showToast.mockClear();
+    it('drags a pair as one block, which stays a pair', async () => {
       const r = renderWith(paired());
-      // The Upper day starts with Squat: drop it between Bench Press and Barbell Row
-      act(() => { mockReorder.Squat(0, 1); });
-      expect(r.queryByText('Bench Press A1')).toBeNull();
-      expect(showToast).toHaveBeenCalledWith('Bench Press and Barbell Row are no longer a superset.');
-      act(() => { mockReorder['Bench Press'](0, 1); });
-      expect(showToast).toHaveBeenCalledTimes(1);
+      expect(mockBlockOf.Squat?.({ superset_group: 1 })).toBe(1);
+      // The Upper day starts with Squat: the pair (rows 1-2) moves above it
+      act(() => { mockReorder.Squat(1, 0, 2); });
+      expect(r.getByText('Bench Press A1')).toBeTruthy();
+      expect(r.getByText('Barbell Row A2')).toBeTruthy();
+      await act(async () => { fireEvent.press(r.getByText('Save Routine')); });
+      expect(saved().days[0].superset_groups).toEqual([1, 1, null]);
     });
 
     it('pairs exercises by hand from the Superset action', async () => {

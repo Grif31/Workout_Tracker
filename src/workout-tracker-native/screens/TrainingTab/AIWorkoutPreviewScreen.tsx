@@ -25,8 +25,7 @@ import UndoBar from '../../components/UndoBar';
 import { muscleGroups } from '../../constants/muscleGroups';
 import { TrainingStackParamsList, PreviewExercise, PreviewDay } from '../../navigation/types';
 import SupersetPickerModal from '../../components/workout/SupersetPickerModal';
-import { normalizeSupersets, pairExercises, removeFromSuperset, supersetPositions, canJoinSuperset, reorderExercises, supersetBreakMessage } from '../../utils/supersets';
-import { showToast } from '../../utils/toast';
+import { normalizeSupersets, pairExercises, removeFromSuperset, supersetPositions, canJoinSuperset, reorderExercises, supersetBlock } from '../../utils/supersets';
 
 type Props = NativeStackScreenProps<TrainingStackParamsList, 'AIWorkoutPreview'>;
 type AllExercise = { id: number; name: string; muscle_group: string; equipment?: string; image_url?: string; exercise_type?: string };
@@ -252,11 +251,8 @@ export default function AIWorkoutPreviewScreen({ route, navigation }: Props) {
     ? getList(editTarget.scope).find(e => e.id === editTarget.exId)
     : null;
 
-  const reorderIn = (scope: Scope) => (from: number, to: number) => {
-    const before = getList(scope);
-    const message = supersetBreakMessage(before, reorderExercises(before, from, to), e => e.id);
-    if (message) showToast(message);
-    setList(scope, prev => reorderExercises(prev, from, to));
+  const reorderIn = (scope: Scope) => (from: number, to: number, count: number) => {
+    setList(scope, prev => reorderExercises(prev, from, to, count));
   };
 
   const renderExerciseList = (scope: Scope, data: PreviewExercise[]) => {
@@ -269,6 +265,7 @@ export default function AIWorkoutPreviewScreen({ route, navigation }: Props) {
       rowHeight={EXERCISE_ROW_HEIGHT}
       gap={spacing.sm}
       onReorder={reorderIn(scope)}
+      blockOf={supersetBlock}
       onDragActiveChange={setListDragging}
       scroll={scroll}
       rowAccessibilityLabel={(item, index) => exerciseEditRowLabel({

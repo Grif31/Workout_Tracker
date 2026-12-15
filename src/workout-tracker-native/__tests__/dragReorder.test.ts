@@ -1,14 +1,18 @@
-import { autoscrollStep, moveSlot, positionsFromKeys, slotForOffset } from '../utils/dragReorder';
+import { autoscrollStep, placeUnit, positionsFromKeys, unitsFromKeys } from '../utils/dragReorder';
 
 const KEYS = ['a', 'b', 'c', 'd', 'e'];
 
-// What the caller's onReorder does to its array
-const splice = (keys: string[], from: number, to: number) => {
+// What the caller's onReorder(from, to, count) does to its array
+const splice = (keys: string[], from: number, to: number, count = 1) => {
   const next = [...keys];
-  const [moved] = next.splice(from, 1);
-  next.splice(to, 0, moved);
+  const moved = next.splice(from, count);
+  next.splice(to, 0, ...moved);
   return next;
 };
+const singles = (keys: string[]) => unitsFromKeys(keys);
+// The slot a single row at `start` lands in after moving dy at this step
+const landing = (start: number, dy: number, step: number) =>
+  placeUnit(singles(KEYS), start, start + dy / step)[KEYS[start]];
 
 describe('positionsFromKeys', () => {
   it('puts each key in its index', () => {
@@ -20,72 +24,88 @@ describe('positionsFromKeys', () => {
   });
 });
 
-describe('slotForOffset', () => {
-  const step = 64;
-
-  it('stays put until the row is past halfway to the next slot', () => {
-    expect(slotForOffset(2, 31, step, 5)).toBe(2);
-    expect(slotForOffset(2, 33, step, 5)).toBe(3);
-    expect(slotForOffset(2, -33, step, 5)).toBe(1);
+describe('unitsFromKeys', () => {
+  it('makes every row its own unit with no blocks', () => {
+    expect(unitsFromKeys(['a', 'b'])).toEqual([['a'], ['b']]);
   });
 
-  it('counts whole steps', () => {
-    expect(slotForOffset(0, step * 3, step, 5)).toBe(3);
-    expect(slotForOffset(4, -step * 2, step, 5)).toBe(2);
+  it('joins neighbouring rows with the same block id', () => {
+    expect(unitsFromKeys(KEYS, [null, 1, 1, 2, 2])).toEqual([['a'], ['b', 'c'], ['d', 'e']]);
   });
 
-  it('clamps to the first and last slot', () => {
-    expect(slotForOffset(1, -step * 9, step, 5)).toBe(0);
-    expect(slotForOffset(3, step * 9, step, 5)).toBe(4);
+  it('keeps rows with no block apart, and splits a block id that is not contiguous', () => {
+    expect(unitsFromKeys(KEYS, [null, null, 1, null, 1])).toEqual([['a'], ['b'], ['c'], ['d'], ['e']]);
   });
 });
 
-describe('moveSlot', () => {
-  const start = positionsFromKeys(KEYS);
+describe('placeUnit with single rows', () => {
+  const step = 64;
 
-  it('moving down shifts the rows between up a slot', () => {
-    expect(moveSlot(start, 1, 3)).toEqual({ a: 0, b: 3, c: 1, d: 2, e: 4 });
+  it('stays put until the row is past halfway to the next slot', () => {
+    expect(landing(2, 31, step)).toBe(2);
+    expect(landing(2, 33, step)).toBe(3);
+    expect(landing(2, -33, step)).toBe(1);
   });
 
-  it('moving up shifts the rows between down a slot', () => {
-    expect(moveSlot(start, 3, 0)).toEqual({ a: 1, b: 2, c: 3, d: 0, e: 4 });
+  it('counts whole steps', () => {
+    expect(landing(0, step * 3, step)).toBe(3);
+    expect(landing(4, -step * 2, step)).toBe(2);
   });
 
-  it('returns the same map when nothing moves', () => {
-    expect(moveSlot(start, 2, 2)).toBe(start);
+  it('clamps to the first and last slot', () => {
+    expect(landing(1, -step * 9, step)).toBe(0);
+    expect(landing(3, step * 9, step)).toBe(4);
   });
 
-  it('does not touch the map it was given', () => {
-    moveSlot(start, 0, 4);
-    expect(start).toEqual({ a: 0, b: 1, c: 2, d: 3, e: 4 });
+  it('shifts the rows between toward where the row came from', () => {
+    expect(placeUnit(singles(KEYS), 1, 3)).toEqual({ a: 0, b: 3, c: 1, d: 2, e: 4 });
+    expect(placeUnit(singles(KEYS), 3, 0)).toEqual({ a: 1, b: 2, c: 3, d: 0, e: 4 });
+  });
+
+  it('leaves the map as the data has it at the starting slot', () => {
+    expect(placeUnit(singles(KEYS), 2, 2)).toEqual(positionsFromKeys(KEYS));
+  });
+});
+
+describe('placeUnit with blocks', () => {
+  // a, [b c], d, [e f g], h
+  const keys = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  const units = unitsFromKeys(keys, [null, 1, 1, null, 2, 2, 2, null]);
+
+  it('moves a block as one, its rows kept in order', () => {
+    // [b c] dragged down past d
+    expect(placeUnit(units, 1, 2)).toEqual(positionsFromKeys(['a', 'd', 'b', 'c', 'e', 'f', 'g', 'h']));
+  });
+
+  it('passes a block once past half of it', () => {
+    // d (slot 3) over the three-row block below: 1.5 rows to pass it
+    expect(placeUnit(units, 2, 3 + 1.4)['d']).toBe(3);
+    expect(placeUnit(units, 2, 3 + 1.6)['d']).toBe(6);
+  });
+
+  it('never lands a row inside a block', () => {
+    for (let top = -1; top <= keys.length; top += 0.25) {
+      const map = placeUnit(units, 0, top);
+      expect([0, 2, 3, 6, 7]).toContain(map['a']);
+    }
   });
 
   // The design rests on this: the map a drag leaves on screen is the map the
-  // reordered data rebuilds, so a drop needs no reset.
-  it('matches the reordered data for every move', () => {
-    for (let from = 0; from < KEYS.length; from++) {
-      for (let to = 0; to < KEYS.length; to++) {
-        expect(moveSlot(start, from, to)).toEqual(positionsFromKeys(splice(KEYS, from, to)));
+  // reordered data rebuilds, so a drop needs no reset
+  it('matches the reordered data for every unit and every drop point', () => {
+    units.forEach((unit, u) => {
+      const from = keys.indexOf(unit[0]);
+      for (let top = -2; top <= keys.length + 2; top += 0.25) {
+        const map = placeUnit(units, u, top);
+        expect(map).toEqual(positionsFromKeys(splice(keys, from, map[unit[0]], unit.length)));
       }
-    }
+    });
   });
 
-  it('matches after a drag that wanders back and forth before the drop', () => {
-    // The dragged row's slot as the finger moves: down past two rows, back up
-    // past its start, then down again
-    const path = [1, 2, 3, 2, 1, 0, 1, 2];
-    let positions = start;
-    let at = path[0];
-    for (const slot of path.slice(1)) {
-      positions = moveSlot(positions, at, slot);
-      at = slot;
-    }
-    expect(positions).toEqual(positionsFromKeys(splice(KEYS, path[0], at)));
-  });
-
-  it('skips slots when the finger jumps several rows in one frame', () => {
-    const positions = moveSlot(moveSlot(start, 0, 3), 3, 1);
-    expect(positions).toEqual(positionsFromKeys(splice(KEYS, 0, 1)));
+  it('only ever depends on where the unit is now, so a wandering drag ends where it is dropped', () => {
+    const path = [4, 6, 1, 0, 5, 2];
+    const end = path.reduce((_m, top) => placeUnit(units, 3, top), positionsFromKeys(keys));
+    expect(end).toEqual(placeUnit(units, 3, 2));
   });
 });
 

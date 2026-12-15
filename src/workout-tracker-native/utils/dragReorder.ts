@@ -2,7 +2,8 @@
 // call them on the UI thread; plain functions to everything else.
 //
 // Rows are placed by slot, not by array order: `positions` maps each row's key
-// to the slot it is drawn in. A drag only edits this map, and the map rebuilt
+// to the slot it is drawn in. A drag moves a unit (one row, or a superset's
+// rows together) and only edits this map, and the map rebuilt
 // from the reordered data matches what is already on screen, so a drop leaves
 // nothing to reset.
 
@@ -15,26 +16,51 @@ export function positionsFromKeys(keys: string[]): Positions {
   return out;
 }
 
-/** The slot a dragged row is over: it takes a slot once it is past halfway. */
-export function slotForOffset(startSlot: number, dy: number, step: number, count: number): number {
+/**
+ * What moves together: runs of neighbouring rows that share a block id (a
+ * superset), and every other row on its own. Keys in data order.
+ */
+export function unitsFromKeys(keys: string[], blocks?: (string | number | null | undefined)[]): string[][] {
   'worklet';
-  return Math.max(0, Math.min(count - 1, startSlot + Math.round(dy / step)));
+  const out: string[][] = [];
+  for (let i = 0; i < keys.length; i++) {
+    const b = blocks?.[i];
+    if (i > 0 && b != null && b === blocks?.[i - 1]) out[out.length - 1].push(keys[i]);
+    else out.push([keys[i]]);
+  }
+  return out;
 }
 
-/** Puts the row in slot `from` into slot `to`; the rows between shift one slot toward `from`. */
-export function moveSlot(positions: Positions, from: number, to: number): Positions {
+/**
+ * The map with unit `lifted` (a single row or a block) placed where its top
+ * edge is, `top` in slots (fractional while dragging), and the other units
+ * in their own order around it. The lifted unit passes a neighbour once it is
+ * past halfway, and never lands inside another block.
+ */
+export function placeUnit(units: string[][], lifted: number, top: number): Positions {
   'worklet';
-  if (from === to) return positions;
-  const out: Positions = {};
-  const keys = Object.keys(positions);
-  for (let i = 0; i < keys.length; i++) {
-    const s = positions[keys[i]];
-    let next = s;
-    if (s === from) next = to;
-    else if (from < to && s > from && s <= to) next = s - 1;
-    else if (to < from && s >= to && s < from) next = s + 1;
-    out[keys[i]] = next;
+  let before = 0;
+  let edge = 0;
+  for (let i = 0; i < units.length; i++) {
+    if (i === lifted) continue;
+    const size = units[i].length;
+    if (top < edge + size / 2) break;
+    edge += size;
+    before++;
   }
+  const out: Positions = {};
+  let slot = 0;
+  let passed = 0;
+  const place = (unit: string[]) => {
+    for (let k = 0; k < unit.length; k++) out[unit[k]] = slot++;
+  };
+  for (let i = 0; i < units.length; i++) {
+    if (i === lifted) continue;
+    if (passed === before) place(units[lifted]);
+    place(units[i]);
+    passed++;
+  }
+  if (passed === before) place(units[lifted]);
   return out;
 }
 

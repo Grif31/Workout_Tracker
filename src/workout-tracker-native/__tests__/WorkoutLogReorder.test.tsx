@@ -93,18 +93,18 @@ describe('WorkoutLog reorder mode', () => {
     fireEvent.press(getByText('Done'));
     expect(queryByText('Reorder Exercises')).toBeNull();
     expect(order(getAllByText)).toEqual(['Squat', 'Barbell Row', 'Bench Press']);
-    expect(require('../utils/toast').showToast).not.toHaveBeenCalled();
   });
 
-  it('Cancel restores the order and a superset the move dissolved', () => {
-    const { getByText, getByLabelText, getAllByText, queryByText } = renderLog(
+  it('moves a superset as one, and Cancel restores the order', () => {
+    const { getByText, getByLabelText, getAllByText, queryByText, UNSAFE_getAllByType } = renderLog(
       strength('Bench Press', 1, 1), strength('Barbell Row', 3, 1), strength('Squat', 2),
     );
     fireEvent.press(getByText('Reorder'));
+    // Moving A2 down carries A1 with it past Squat, still a pair
     a11yMove(getByLabelText('Superset A2, Barbell Row, 2 sets'), 'moveDown');
-    // Squat now splits the pair, so it is no longer a superset
-    expect(getByLabelText('Barbell Row, 2 sets')).toBeTruthy();
-    expect(require('../utils/toast').showToast).toHaveBeenCalledWith('Bench Press and Barbell Row are no longer a superset.');
+    expect(UNSAFE_getAllByType(ExerciseReorderRow).map((r: any) => r.props.name)).toEqual(['Squat', 'Bench Press', 'Barbell Row']);
+    expect(getByLabelText('Superset A1, Bench Press, 2 sets')).toBeTruthy();
+    expect(getByLabelText('Superset A2, Barbell Row, 2 sets')).toBeTruthy();
 
     fireEvent.press(getByText('Cancel'));
     expect(queryByText('Reorder Exercises')).toBeNull();

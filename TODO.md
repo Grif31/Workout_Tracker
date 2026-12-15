@@ -1347,7 +1347,7 @@ Resolves the GPS question in Phase 6's open questions. Two features that depend 
 - [x] (2026-12-09) **VoiceOver**: `rowAccessibilityLabel` makes each row one element with Move up / Move down actions and announces the new position. On in WorkoutLog, TemplateDetail and AIWorkoutPreview; Home's arrange rows hold their own buttons, so not there
 - [x] (2026-12-09) **Reduce Motion**: neighbour slides and the drop go through `motionTiming` (the dragged row still follows the finger); removed from the guardrail's raw-animation allowance
 - [x] (2026-12-09) **WorkoutLog reorder mode**: Cancel puts back the order and superset keys from entry; Android back closes the overlay keeping the order (no handler meant it closed the workout); reorder rows show the superset rail and chip. Tests in `__tests__/WorkoutLogReorder.test.tsx`
-- [x] (2026-12-11, toast only; not yet on a device) **Superset feedback**: a reorder that splits a superset says so in a toast (`supersetBreakMessage` in `utils/supersets.ts`, in WorkoutLog, TemplateDetail and AIWorkoutPreview); dragging a group as one is still §29. Original: dropping an exercise between A1 and A2, or a member away from its group, dissolves the pair silently (`normalizeSupersets`). At least a toast; better, drag the group as one (§29)
+- [x] (2026-12-15, not yet on a device) **Superset feedback**: a superset now drags as one block (§29), so a reorder can't split one. The 2026-12-11 toast (b5f7015) was removed with it, having no way left to fire. Original: dropping an exercise between A1 and A2, or a member away from its group, dissolves the pair silently (`normalizeSupersets`). At least a toast; better, drag the group as one (§29)
 - [x] (2026-12-11, not yet on a device) **One "Reorder" item replaces Move Up / Move Down**: shown when there are 2+ exercises; the row gets a 2 pt accent border and is centred once the overlay measures itself. Original: in WorkoutLog's exercise menu (owner, 2026-12-09: proposed). Today each is one step per menu trip and the moved block can leave the viewport. The item opens reorder mode with that exercise highlighted (accent border) and scrolled into view; it does not lift on its own, a drag still starts with a hold. The menu drops from 10 items to 9. The header's Reorder button stays. No tests reference the old items
 
 ### Rewrite plan: DraggableList on Reanimated + Gesture Handler (written and reviewed 2026-12-09)
@@ -1368,7 +1368,7 @@ Resolves the GPS question in Phase 6's open questions. Two features that depend 
 
 Estimate: about 2½–3 days, step 6 the least predictable.
 
-**Afterwards:** Part B's variable heights become `positions` holding pixel offsets from measured heights (only `slotForOffset`/`moveSlot` change). Drag a superset as one: the run of member keys moves as a block. A toast when a drop dissolves a superset (compare groups before and after `normalizeSupersets` in the commit) is small enough to fold into step 3.
+**Afterwards:** Part B's variable heights become `positions` holding pixel offsets from measured heights (only `placeUnit` changes: it already places units of several rows). Supersets drag as one since 2026-12-15 (`blockOf`, units in `utils/dragReorder.ts`).
 - [x] (2026-12-11, rewrite step 4) **Autoscroll** when the finger nears the top/bottom of the enclosing ScrollView, so long lists (WorkoutLog's exercise reorder) stop being capped by what fits on screen
 - [x] (2026-12-11, device checklist; Home's arrange mode is behind the flag and wasn't checked) Verify each of the four call sites still behaves, especially `WorkoutLog` (the memo/stable-props note in the component header) and the swipe-to-delete rows in `TemplateDetailScreen`
 
@@ -2040,7 +2040,7 @@ Leave out anything that rewards skipping rest or training through illness (no "w
 - [ ] Measure: how often generated plans keep their pairs vs unpair them before saving (needs a privacy-policy check before recording anything)
 - [x] (2026-11-23: nothing to change) The Coach's workout context mentions supersets, so it doesn't read A1/A2 as separate unrelated work. No Coach prompt lists workouts exercise by exercise: they get per-muscle set counts, PRs and the routine rotation, which a superset doesn't change. Revisit if a prompt ever lists a workout's exercises
 - [x] Rest between members: optional short rest (Off by default; 10-60s) in Profile > Workout Settings, `workout_superset_rest_${uid}`. Runs only with auto-start rest on; the full rest still follows the round. Not in the in-workout settings sheet yet
-- [ ] Drag a whole superset as one unit in reorder mode
+- [x] (2026-12-15, not yet on a device) Drag a whole superset as one unit: `DraggableList`'s `blockOf` (an exercise's `superset_group`, `supersetBlock`) in WorkoutLog's reorder mode, TemplateDetail and AIWorkoutPreview. Holding any member lifts the whole superset; a single row can't land inside one; VoiceOver Move up / Move down step the block. Changing A1/A2 order or pulling a member out by dragging is gone (owner's choice): Remove from Superset unpairs
 - [x] CHANGELOG + help/FAQ entry in the new Help & FAQ screen (FAQ 2026-11-23, "How do supersets work?")
 - [ ] What's New bullet for the store listing
 

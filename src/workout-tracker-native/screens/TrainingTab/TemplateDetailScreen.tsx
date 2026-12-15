@@ -28,7 +28,7 @@ import { useDiscardGuard } from '../../utils/useDiscardGuard';
 import { captureAndShare } from '../../utils/shareCapture';
 import TemplateShareCard from '../../components/share/TemplateShareCard';
 import SupersetPickerModal from '../../components/workout/SupersetPickerModal';
-import { normalizeSupersets, restoreExercise, pairExercises, removeFromSuperset, supersetPositions, canJoinSuperset, reorderExercises, supersetBreakMessage } from '../../utils/supersets';
+import { normalizeSupersets, restoreExercise, pairExercises, removeFromSuperset, supersetPositions, canJoinSuperset, reorderExercises, supersetBlock } from '../../utils/supersets';
 
 type Props = NativeStackScreenProps<TrainingStackParamsList, 'TemplateDetail'>;
 type Exercise = TemplateExercise;
@@ -349,11 +349,8 @@ export default function TemplateDetailScreen({ route, navigation }: Props) {
             gap={spacing.sm}
             onDragActiveChange={setListDragging}
             scroll={scroll}
-            onReorder={(from, to) => {
-              const message = supersetBreakMessage(exercises, reorderExercises(exercises, from, to), e => e.id);
-              if (message) showToast(message);
-              setExercises(prev => reorderExercises(prev, from, to));
-            }}
+            blockOf={supersetBlock}
+            onReorder={(from, to, count) => setExercises(prev => reorderExercises(prev, from, to, count))}
             rowAccessibilityLabel={(item, index) => exerciseEditRowLabel({
               name: item.name, programming: progMap[item.id], supersetLabel: supersetPos[index]?.label,
             })}

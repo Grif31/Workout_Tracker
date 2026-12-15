@@ -82,7 +82,7 @@ import PlateCalculatorModal from './PlateCalculatorModal';
 import UndoBar from './UndoBar';
 import { syncFinishedWorkout } from '../utils/healthSync';
 import type { NewAchievement } from '../utils/achievements';
-import { normalizeSupersets, restoreExercise, pairExercises, removeFromSuperset, supersetPositions, completesRound, nextInRound, canJoinSuperset, logOrder, reorderExercises, supersetBreakMessage } from '../utils/supersets';
+import { normalizeSupersets, restoreExercise, pairExercises, removeFromSuperset, supersetPositions, completesRound, nextInRound, canJoinSuperset, logOrder, reorderExercises, supersetBlock } from '../utils/supersets';
 
 type EditableSetField = 'reps' | 'weight';
 
@@ -1219,14 +1219,6 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
     });
   };
 
-  // normalizeSupersets drops a member left away from its partners: say so,
-  // or the A1/A2 chips just vanish
-  const announceSupersetBreak = useCallback((from: number, to: number) => {
-    const before = exercisesRef.current;
-    const message = supersetBreakMessage(before, reorderExercises(before, from, to), e => e.uid);
-    if (message) showToast(message);
-  }, []);
-
   // Keyed on the grouping alone: `exercises` changes on every keystroke, and a
   // new supersetPos would rebuild renderExercise and re-render every cell
   const supersetKey = exercises.map(e => e.superset_group ?? '-').join(',');
@@ -1240,10 +1232,9 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
   // once-a-second rest-timer tick, defeating the memo and re-rendering every
   // row each second, mid-drag included.
   const reorderKeyExtractor = useCallback((item: ExerciseEntry) => item.uid, []);
-  const handleReorderExercises = useCallback((from: number, to: number) => {
-    announceSupersetBreak(from, to);
-    setExercises(prev => reorderExercises(prev, from, to));
-  }, [announceSupersetBreak]);
+  const handleReorderExercises = useCallback((from: number, to: number, count: number) => {
+    setExercises(prev => reorderExercises(prev, from, to, count));
+  }, []);
   const reorderRowLabel = useCallback((item: ExerciseEntry, index: number) => exerciseReorderRowLabel({
     name: item.name,
     setCount: item.sets.length,
@@ -2001,6 +1992,7 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
               gap={spacing.sm}
               onDragActiveChange={setReorderDragging}
               onReorder={handleReorderExercises}
+              blockOf={supersetBlock}
               renderItem={renderReorderRow}
               rowAccessibilityLabel={reorderRowLabel}
               scroll={reorderScroll}

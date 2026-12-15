@@ -66,7 +66,7 @@
 - Dragging to reorder exercises is smoother, with a small lift as you pick one up and a soft tap when you drop it. Cancel puts the old order back.
 - Hold an exercise near the top or bottom of the list while dragging and the list scrolls with it, so long workouts, templates and AI plans reorder in one drag.
 - Reorder in an exercise's menu replaces Move Up and Move Down. It opens Reorder with that exercise outlined and in view.
-- Moving an exercise out of its superset, or between two partners, now tells you the superset was split.
+- A superset moves as one when you drag it to reorder, so dragging never splits it up.
 - With VoiceOver, move exercises up or down from each row, and every icon button now says what it does.
 
 ### Bug Fixes

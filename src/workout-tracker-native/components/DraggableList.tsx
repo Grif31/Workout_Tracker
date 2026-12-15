@@ -7,9 +7,11 @@ import Reanimated, {
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
-import { autoscrollStep, moveSlot, Positions, positionsFromKeys, slotForOffset } from '../utils/dragReorder';
+import { autoscrollStep, placeUnit, Positions, positionsFromKeys, unitsFromKeys } from '../utils/dragReorder';
 
 // Long-press-drag reorder list for fixed-height rows (all `rowHeight` tall).
+// Neighbouring rows with the same `blockOf` id (a superset) lift and move as
+// one block, and nothing can be dropped inside a block.
 // In a scroll view, pass `scroll` from useDragScroll() and render a
 // Reanimated.ScrollView with its ref: a row held near the visible top or
 // bottom edge scrolls it. Without `scroll` the list must fit on screen.
@@ -32,14 +34,18 @@ type Props<T> = {
   data: T[];
   keyExtractor: (item: T) => string;
   renderItem: (item: T, index: number) => React.ReactNode;
-  onReorder: (from: number, to: number) => void;
+  /** Move `count` rows starting at `from` so the first lands at `to` (an index in the new order) */
+  onReorder: (from: number, to: number, count: number) => void;
+  /** Rows next to each other with the same id move as one block; null or undefined for a row on its own */
+  blockOf?: (item: T) => string | number | null | undefined;
   rowHeight: number;
   gap?: number;
   /** Fires with true while a row is being dragged — use to disable outer scroll. */
   onDragActiveChange?: (active: boolean) => void;
   /**
    * Makes each row one VoiceOver element with this label and Move up / Move
-   * down actions, the only way to reorder without dragging. Leave it out when
+   * down actions (a block's row moves its whole block), the only way to
+   * reorder without dragging. Leave it out when
    * a row holds its own buttons, which a single element would hide.
    */
   rowAccessibilityLabel?: (item: T, index: number) => string;
@@ -74,11 +80,18 @@ const A11Y_MOVE_ACTIONS = { up: { name: 'moveUp', label: 'Move up' }, down: { na
 
 type Shared = {
   positions: SharedValue<Positions>;
-  /** Key of the lifted row, '' when none; cleared only once the drop has committed */
+  /** What moves together, keys in data order; rebuilt with `positions` */
+  units: SharedValue<string[][]>;
+  /** Key of the held row, '' when none; cleared only once the drop has committed */
   activeKey: SharedValue<string>;
+  /** The lifted unit's index in `units`, and each of its keys' row within it */
+  liftedUnit: SharedValue<number>;
+  liftedRows: SharedValue<Record<string, number>>;
   /** The lifted row is springing into its slot: a second hold is ignored until it commits */
   dropping: SharedValue<boolean>;
+  /** The lifted unit's top slot at the lift */
   startSlot: SharedValue<number>;
+  /** The lifted unit's top edge */
   dragY: SharedValue<number>;
   lift: SharedValue<number>;
   lastTick: SharedValue<number>;
@@ -94,17 +107,19 @@ type Shared = {
 type AutoState = { ready: boolean; pos: number; viewTop: number; viewHeight: number; listTop: number };
 const AUTO_IDLE: AutoState = { ready: false, pos: 0, viewTop: 0, viewHeight: 0, listTop: 0 };
 
-/** Puts the lifted row at its start + finger travel + autoscroll, and moves its slot when it crosses one. */
-function dragTo(s: Shared, key: string, count: number, step: number, onTick: () => void) {
+/** Puts the lifted unit at its start + finger travel + autoscroll, and re-places it when it passes a neighbour. */
+function dragTo(s: Shared, count: number, step: number, onTick: () => void) {
   'worklet';
+  const units = s.units.get();
+  const u = s.liftedUnit.get();
+  const unit = units[u];
+  if (!unit) return;
   const start = s.startSlot.get() * step;
-  const y = Math.max(0, Math.min((count - 1) * step, start + s.translation.get() + s.scrolled.get()));
+  const y = Math.max(0, Math.min((count - unit.length) * step, start + s.translation.get() + s.scrolled.get()));
   s.dragY.set(y);
-  const map = s.positions.get();
-  const from = map[key];
-  const to = slotForOffset(s.startSlot.get(), y - start, step, count);
-  if (from === undefined || to === from) return;
-  s.positions.set(moveSlot(map, from, to));
+  const map = placeUnit(units, u, y / step);
+  if (map[unit[0]] === s.positions.get()[unit[0]]) return;
+  s.positions.set(map);
   const now = Date.now();
   if (now - s.lastTick.get() >= TICK_MIN_MS) {
     s.lastTick.set(now);
@@ -115,7 +130,7 @@ function dragTo(s: Shared, key: string, count: number, step: number, onTick: () 
 type JsCallbacks = {
   onLift: (key: string) => void;
   onTick: () => void;
-  onCommit: (from: number, to: number) => void;
+  onCommit: (from: number, to: number, count: number) => void;
 };
 
 type RowProps<T> = {
@@ -123,6 +138,9 @@ type RowProps<T> = {
   itemKey: string;
   index: number;
   count: number;
+  /** Units in the list, and which one this row is in: Move up / down and dragging go by unit */
+  unitCount: number;
+  unitIndex: number;
   step: number;
   rowHeight: number;
   isActive: boolean;
@@ -134,20 +152,32 @@ type RowProps<T> = {
 };
 
 function DraggableRowInner<T>({
-  item, itemKey, index, count, step, rowHeight, isActive, renderItem, a11yLabel, onAccessibilityAction, shared, js,
+  item, itemKey, index, count, unitCount, unitIndex, step, rowHeight, isActive, renderItem, a11yLabel, onAccessibilityAction,
+  shared, js,
 }: RowProps<T>) {
-  const { positions, activeKey, dropping, startSlot, dragY, lift, translation, scrolled, fingerY, auto } = shared;
+  const {
+    positions, units, activeKey, liftedUnit, liftedRows, dropping, startSlot, dragY, lift, translation, scrolled, fingerY, auto,
+  } = shared;
   const { onLift, onTick, onCommit } = js;
 
   // Memoized: WorkoutLog re-renders every second for its clock, and a gesture
   // rebuilt mid-drag would reattach its handlers
   const gesture = useMemo(() => Gesture.Pan()
     .activateAfterLongPress(LONG_PRESS_MS)
-    .enabled(count > 1)
+    .enabled(unitCount > 1)
     .onStart(e => {
       if (activeKey.get() !== '') return;
-      const slot = positions.get()[itemKey] ?? index;
+      const all = units.get();
+      let u = 0;
+      while (u < all.length && all[u].indexOf(itemKey) < 0) u++;
+      if (u === all.length) return;
+      const unit = all[u];
+      const rows: Record<string, number> = {};
+      for (let k = 0; k < unit.length; k++) rows[unit[k]] = k;
+      const slot = positions.get()[unit[0]] ?? index - rows[itemKey];
       activeKey.set(itemKey);
+      liftedUnit.set(u);
+      liftedRows.set(rows);
       startSlot.set(slot);
       dragY.set(slot * step);
       translation.set(0);
@@ -161,25 +191,27 @@ function DraggableRowInner<T>({
       if (activeKey.get() !== itemKey || dropping.get()) return;
       translation.set(e.translationY);
       fingerY.set(e.absoluteY);
-      dragTo(shared, itemKey, count, step, onTick);
+      dragTo(shared, count, step, onTick);
     })
     .onFinalize(e => {
       if (activeKey.get() !== itemKey || dropping.get()) return;
       dropping.set(true);
+      const unit = units.get()[liftedUnit.get()] ?? [itemKey];
       const from = startSlot.get();
-      const to = positions.get()[itemKey] ?? from;
+      const to = positions.get()[unit[0]] ?? from;
       lift.set(withSpring(1, SETTLE_SPRING));
       // Commits even if interrupted, or the list would stay locked
       dragY.set(withSpring(to * step, { ...SETTLE_SPRING, velocity: e.velocityY }, () => {
-        scheduleOnRN(onCommit, from, to);
+        scheduleOnRN(onCommit, from, to, unit.length);
       }));
     }),
-  [itemKey, index, count, step, shared, positions, activeKey, dropping, startSlot, dragY, lift, translation, scrolled, auto,
-    fingerY, onLift, onTick, onCommit]);
+  [itemKey, index, count, unitCount, step, shared, positions, units, activeKey, liftedUnit, liftedRows, dropping, startSlot,
+    dragY, lift, translation, scrolled, auto, fingerY, onLift, onTick, onCommit]);
 
   const placed = useAnimatedStyle(() => {
-    if (activeKey.get() === itemKey) {
-      return { transform: [{ translateY: dragY.get() }, { scale: lift.get() }] };
+    const row = liftedRows.get()[itemKey];
+    if (row !== undefined) {
+      return { transform: [{ translateY: dragY.get() + row * step }, { scale: lift.get() }] };
     }
     const slot = positions.get()[itemKey] ?? index;
     return { transform: [{ translateY: withTiming(slot * step, SLIDE) }, { scale: 1 }] };
@@ -189,10 +221,10 @@ function DraggableRowInner<T>({
     accessible: true,
     accessibilityLabel: a11yLabel,
     // VoiceOver's gesture; TalkBack lists the actions in its own menu
-    accessibilityHint: Platform.OS === 'ios' && count > 1 ? 'Swipe up or down to move' : undefined,
+    accessibilityHint: Platform.OS === 'ios' && unitCount > 1 ? 'Swipe up or down to move' : undefined,
     accessibilityActions: [
-      ...(index > 0 ? [A11Y_MOVE_ACTIONS.up] : []),
-      ...(index < count - 1 ? [A11Y_MOVE_ACTIONS.down] : []),
+      ...(unitIndex > 0 ? [A11Y_MOVE_ACTIONS.up] : []),
+      ...(unitIndex < unitCount - 1 ? [A11Y_MOVE_ACTIONS.down] : []),
     ],
     onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => onAccessibilityAction(index, e.nativeEvent.actionName),
   };
@@ -214,16 +246,31 @@ function DraggableRowInner<T>({
 const DraggableRow = React.memo(DraggableRowInner) as typeof DraggableRowInner;
 
 function DraggableList<T>({
-  data, keyExtractor, renderItem, onReorder, rowHeight, gap = 0, onDragActiveChange, rowAccessibilityLabel, scroll,
+  data, keyExtractor, renderItem, onReorder, blockOf, rowHeight, gap = 0, onDragActiveChange, rowAccessibilityLabel, scroll,
 }: Props<T>) {
   const step = rowHeight + gap;
   const count = data.length;
   const listHeight = count > 0 ? count * step - gap : 0;
   const keys = data.map(keyExtractor);
-  const keyOrder = keys.join('|');
+  const blockIds = blockOf ? data.map(blockOf) : undefined;
+  const keyOrder = keys.join('|') + '#' + (blockIds?.join('|') ?? '');
+  const unitList = useMemo(() => unitsFromKeys(keys, blockIds), [keyOrder]);
+  // Per row: its unit's index, and where that unit starts in the data
+  const unitAt = useMemo(() => {
+    const out: { unit: number; start: number; size: number }[] = [];
+    let start = 0;
+    unitList.forEach((unit, u) => {
+      unit.forEach(() => out.push({ unit: u, start, size: unit.length }));
+      start += unit.length;
+    });
+    return out;
+  }, [unitList]);
 
   const positions = useSharedValue<Positions>(positionsFromKeys(keys));
+  const units = useSharedValue<string[][]>(unitList);
   const activeKey = useSharedValue('');
+  const liftedUnit = useSharedValue(-1);
+  const liftedRows = useSharedValue<Record<string, number>>({});
   const dropping = useSharedValue(false);
   const startSlot = useSharedValue(0);
   const dragY = useSharedValue(0);
@@ -234,8 +281,12 @@ function DraggableList<T>({
   const fingerY = useSharedValue(0);
   const auto = useSharedValue<AutoState>(AUTO_IDLE);
   const shared = useMemo<Shared>(
-    () => ({ positions, activeKey, dropping, startSlot, dragY, lift, lastTick, translation, scrolled, fingerY, auto }),
-    [positions, activeKey, dropping, startSlot, dragY, lift, lastTick, translation, scrolled, fingerY, auto],
+    () => ({
+      positions, units, activeKey, liftedUnit, liftedRows, dropping, startSlot, dragY, lift, lastTick, translation, scrolled,
+      fingerY, auto,
+    }),
+    [positions, units, activeKey, liftedUnit, liftedRows, dropping, startSlot, dragY, lift, lastTick, translation, scrolled,
+      fingerY, auto],
   );
   const listRef = useAnimatedRef<Reanimated.View>();
 
@@ -250,7 +301,9 @@ function DraggableList<T>({
   // parent declined) and whenever rows come or go. Never mid-drag: the UI
   // thread owns the map then.
   useLayoutEffect(() => {
-    if (liftedKey === null) positions.set(positionsFromKeys(keys));
+    if (liftedKey !== null) return;
+    positions.set(positionsFromKeys(keys));
+    units.set(unitList);
   }, [keyOrder, liftedKey]);
 
   const onTick = useCallback(() => { Haptics.selectionAsync(); }, []);
@@ -282,7 +335,7 @@ function DraggableList<T>({
     scrollTo(scroll.ref, 0, pos, false);
     scrolled.set(scrolled.get() + pos - a.pos);
     auto.set({ ...a, pos });
-    dragTo(shared, key, count, step, onTick);
+    dragTo(shared, count, step, onTick);
   }, [scroll, shared, activeKey, dropping, auto, fingerY, scrolled, listRef, listHeight, count, step, onTick]);
   const autoscrollFrames = useFrameCallback(autoscroll, false);
 
@@ -293,26 +346,35 @@ function DraggableList<T>({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   }, [autoscrollFrames]);
 
-  const onCommit = useCallback((from: number, to: number) => {
+  const onCommit = useCallback((from: number, to: number, count: number) => {
     unstable_batchedUpdates(() => {
       setLiftedKey(null);
-      if (from !== to) latest.current.onReorder(from, to);
+      if (from !== to) latest.current.onReorder(from, to, count);
     });
     autoscrollFrames.setActive(false);
     activeKey.set('');
+    liftedUnit.set(-1);
+    liftedRows.set({});
     dropping.set(false);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft);
     latest.current.onDragActiveChange?.(false);
-  }, [activeKey, dropping, autoscrollFrames]);
+  }, [activeKey, liftedUnit, liftedRows, dropping, autoscrollFrames]);
 
   const js = useMemo<JsCallbacks>(() => ({ onLift, onTick, onCommit }), [onLift, onTick, onCommit]);
 
+  // Steps the row's whole unit past the neighbouring unit
   const onAccessibilityAction = useCallback((index: number, action: string) => {
-    const to = action === 'moveUp' ? index - 1 : action === 'moveDown' ? index + 1 : -1;
-    if (to < 0 || to >= count) return;
-    latest.current.onReorder(index, to);
-    AccessibilityInfo.announceForAccessibility(`Moved to position ${to + 1} of ${count}`);
-  }, [count]);
+    const at = unitAt[index];
+    if (!at) return;
+    const up = action === 'moveUp';
+    if (!up && action !== 'moveDown') return;
+    const other = unitAt[up ? at.start - 1 : at.start + at.size];
+    if (!other) return;
+    latest.current.onReorder(at.start, up ? other.start : at.start + other.size, at.size);
+    AccessibilityInfo.announceForAccessibility(`Moved to position ${other.unit + 1} of ${unitList.length}`);
+  }, [unitAt, unitList]);
+
+  const liftedSet = liftedKey === null ? null : unitList.find(unit => unit.includes(liftedKey)) ?? [liftedKey];
 
   return (
     // collapsable={false}: Android would flatten a style-only view, and autoscroll measures it
@@ -324,9 +386,11 @@ function DraggableList<T>({
           itemKey={keys[index]}
           index={index}
           count={count}
+          unitCount={unitList.length}
+          unitIndex={unitAt[index]?.unit ?? index}
           step={step}
           rowHeight={rowHeight}
-          isActive={keys[index] === liftedKey}
+          isActive={!!liftedSet?.includes(keys[index])}
           renderItem={renderItem}
           a11yLabel={rowAccessibilityLabel?.(item, index)}
           onAccessibilityAction={onAccessibilityAction}

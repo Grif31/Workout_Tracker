@@ -54,7 +54,9 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-function renderList(names = NAMES, onReorder = jest.fn(), onDragActiveChange = jest.fn(), scroll?: any) {
+function renderList(
+  names = NAMES, onReorder = jest.fn(), onDragActiveChange = jest.fn(), scroll?: any, blockOf?: (n: string) => number | null,
+) {
   const list = () => (
     <DraggableList
       data={names}
@@ -66,6 +68,7 @@ function renderList(names = NAMES, onReorder = jest.fn(), onDragActiveChange = j
       rowAccessibilityLabel={n => n}
       renderItem={n => <Text>{n}</Text>}
       scroll={scroll}
+      blockOf={blockOf}
     />
   );
   const utils = render(list());
@@ -103,7 +106,7 @@ describe('DraggableList', () => {
     drag('Bench', STEP * 0.6, STEP * 1.6);
     expect(Haptics.selectionAsync).toHaveBeenCalled();
     release('Bench');
-    expect(onReorder).toHaveBeenCalledWith(0, 2);
+    expect(onReorder).toHaveBeenCalledWith(0, 2, 1);
     expect(onDragActiveChange).toHaveBeenLastCalledWith(false);
     expect(Haptics.impactAsync).toHaveBeenLastCalledWith('soft');
     expect(StyleSheet.flatten(row('Bench').props.style).zIndex).toBeUndefined();
@@ -121,14 +124,14 @@ describe('DraggableList', () => {
     const { drag, release, onReorder } = renderList();
     drag('Row', -STEP * 10);
     release('Row');
-    expect(onReorder).toHaveBeenCalledWith(2, 0);
+    expect(onReorder).toHaveBeenCalledWith(2, 0, 1);
   });
 
   it('commits the slot it finally rests in after crossing back', () => {
     const { drag, release, onReorder } = renderList();
     drag('Bench', STEP * 1.6, STEP * 0.8);
     release('Bench');
-    expect(onReorder).toHaveBeenCalledWith(0, 1);
+    expect(onReorder).toHaveBeenCalledWith(0, 1, 1);
   });
 
   it('a reorder leaves every row in its new slot, rendered in the new data order', () => {
@@ -160,7 +163,7 @@ describe('DraggableList', () => {
     // The held row stays under the finger; its neighbours have moved up
     expect(NAMES.map(translateY)).toEqual([STEP * 1.6, 0, STEP]);
     release('Bench');
-    expect(onReorder).toHaveBeenCalledWith(0, 2);
+    expect(onReorder).toHaveBeenCalledWith(0, 2, 1);
     restyle();
     expect(NAMES.map(translateY)).toEqual([0, STEP, 2 * STEP]);
   });
@@ -178,7 +181,7 @@ describe('DraggableList', () => {
 
     act(() => holdDrop!());
     expect(onReorder).toHaveBeenCalledTimes(1);
-    expect(onReorder).toHaveBeenCalledWith(0, 2);
+    expect(onReorder).toHaveBeenCalledWith(0, 2, 1);
     expect(onDragActiveChange).toHaveBeenLastCalledWith(false);
   });
 
@@ -202,8 +205,57 @@ describe('DraggableList', () => {
     const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
     expect(row('Bench').props.accessibilityActions.map((a: any) => a.name)).toEqual(['moveDown']);
     act(() => { row('Squat').props.onAccessibilityAction({ nativeEvent: { actionName: 'moveUp' } }); });
-    expect(onReorder).toHaveBeenCalledWith(1, 0);
+    expect(onReorder).toHaveBeenCalledWith(1, 0, 1);
     expect(announce).toHaveBeenCalledWith('Moved to position 1 of 3');
+  });
+});
+
+describe('DraggableList blocks (supersets)', () => {
+  // Bench and Row are a superset; Squat and Curl stand alone
+  const LIST = ['Bench', 'Row', 'Squat', 'Curl'];
+  const blockOf = (n: string) => (n === 'Bench' || n === 'Row' ? 1 : null);
+  const renderBlocks = (onReorder = jest.fn()) => renderList(LIST, onReorder, jest.fn(), undefined, blockOf);
+  const zIndex = (u: ReturnType<typeof renderBlocks>, name: string) => StyleSheet.flatten(u.row(name).props.style).zIndex;
+
+  it('holding any member lifts the whole superset, drawn above the rest', () => {
+    const u = renderBlocks();
+    u.drag('Row', 2 * STEP);
+    u.restyle();
+    expect(LIST.map(u.translateY)).toEqual([2 * STEP, 3 * STEP, 0, STEP]);
+    expect([zIndex(u, 'Bench'), zIndex(u, 'Row')]).toEqual([100, 100]);
+    expect(zIndex(u, 'Squat')).toBeUndefined();
+    u.release('Row');
+    expect(u.onReorder).toHaveBeenCalledWith(0, 2, 2);
+  });
+
+  it('a single row never lands inside a superset', () => {
+    const u = renderBlocks();
+    // Squat dragged up a row would sit between Bench and Row: it stays put
+    u.drag('Squat', -STEP);
+    u.release('Squat');
+    expect(u.onReorder).not.toHaveBeenCalled();
+    // Past half the pair, it goes above it
+    u.drag('Squat', -1.1 * STEP);
+    u.release('Squat');
+    expect(u.onReorder).toHaveBeenCalledWith(2, 0, 1);
+  });
+
+  it('Move up / Move down step the whole superset past its neighbour', () => {
+    const onReorder = jest.fn();
+    const u = renderBlocks(onReorder);
+    const { AccessibilityInfo } = require('react-native');
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+    expect(u.row('Row').props.accessibilityActions.map((a: any) => a.name)).toEqual(['moveDown']);
+    act(() => { u.row('Row').props.onAccessibilityAction({ nativeEvent: { actionName: 'moveDown' } }); });
+    expect(onReorder).toHaveBeenLastCalledWith(0, 1, 2);
+    expect(announce).toHaveBeenLastCalledWith('Moved to position 2 of 3');
+    act(() => { u.row('Squat').props.onAccessibilityAction({ nativeEvent: { actionName: 'moveUp' } }); });
+    expect(onReorder).toHaveBeenLastCalledWith(2, 0, 1);
+  });
+
+  it('a list that is one superset does not drag', () => {
+    const u = renderList(['Bench', 'Row'], jest.fn(), jest.fn(), undefined, blockOf);
+    expect(u.row('Bench').props.testGesture.handlers.enabled).toBe(false);
   });
 });
 
@@ -259,7 +311,7 @@ describe('DraggableList autoscroll', () => {
     expect(Reanimated.scrollTo).toHaveBeenLastCalledWith(scroll.ref, 0, 100, false);
     utils.release('Ex 0');
     // 265 pt of finger travel + 100 scrolled = 365 pt, past halfway into slot 6
-    expect(utils.onReorder).toHaveBeenCalledWith(0, 6);
+    expect(utils.onReorder).toHaveBeenCalledWith(0, 6, 1);
   });
 
   it('scrolls at the same speed on a 120 Hz screen', () => {
@@ -276,7 +328,7 @@ describe('DraggableList autoscroll', () => {
     expect(Math.max(...scrolls())).toBe(LIST_H - VIEW_H);
     expect(scrolls().filter(p => p === LIST_H - VIEW_H)).toHaveLength(1);
     utils.release('Ex 0');
-    expect(utils.onReorder).toHaveBeenCalledWith(0, 9);
+    expect(utils.onReorder).toHaveBeenCalledWith(0, 9, 1);
   });
 
   it('does not scroll above the top of the content', () => {
@@ -297,7 +349,7 @@ describe('DraggableList autoscroll', () => {
     expect(scrolls()[0]).toBe(110);
     expect(Math.min(...scrolls())).toBe(0);
     utils.release('Ex 3');
-    expect(utils.onReorder).toHaveBeenCalledWith(3, 0);
+    expect(utils.onReorder).toHaveBeenCalledWith(3, 0, 1);
   });
 
   it('a finger away from the edges does not scroll', () => {

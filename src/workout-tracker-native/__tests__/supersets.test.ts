@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import {
   normalizeSupersets, pairExercises, removeFromSuperset, supersetPositions,
-  completesRound, nextInRound, currentExerciseIndex, logOrder, restoreExercise, reorderExercises, supersetBreakMessage,
+  completesRound, nextInRound, currentExerciseIndex, logOrder, restoreExercise, reorderExercises, supersetBlock,
   type SupersetMember,
 } from '../utils/supersets';
 
@@ -79,43 +79,18 @@ describe('reorderExercises', () => {
     expect(view(reorderExercises(list, 2, 1))).toEqual(['Bench', 'Squat', 'Row']);
   });
 
+  it('moves a whole superset when given its size', () => {
+    const list = [named('Bench', 1), named('Row', 1), named('Squat')];
+    expect(view(reorderExercises(list, 0, 1, 2))).toEqual(['Squat', 'Bench1', 'Row1']);
+    expect(list.map(supersetBlock)).toEqual([1, 1, null]);
+  });
+
   it('returns the same array for a move to the same place or out of range', () => {
     const list = [named('Bench'), named('Row')];
     expect(reorderExercises(list, 1, 1)).toBe(list);
     expect(reorderExercises(list, 1, 2)).toBe(list);
     expect(reorderExercises(list, -1, 0)).toBe(list);
-  });
-});
-
-describe('supersetBreakMessage', () => {
-  const key = (e: { name: string }) => e.name;
-  const moved = (list: ReturnType<typeof named>[], from: number, to: number) =>
-    supersetBreakMessage(list, reorderExercises(list, from, to), key);
-
-  it('says nothing when every superset survives', () => {
-    expect(moved([named('Bench', 1), named('Row', 1), named('Squat')], 2, 0)).toBeNull();
-    expect(moved([named('Bench'), named('Squat')], 0, 1)).toBeNull();
-  });
-
-  it('names both exercises of a pair the move split', () => {
-    expect(moved([named('Bench', 1), named('Row', 1), named('Squat')], 2, 1))
-      .toBe('Bench and Row are no longer a superset.');
-  });
-
-  it('names a tri-set that ended', () => {
-    expect(moved([named('Bench', 1), named('Row', 1), named('Fly', 1), named('Squat')], 3, 1))
-      .toBe('Bench, Row and Fly are no longer a superset.');
-  });
-
-  it('names the exercise that left a superset that carries on', () => {
-    expect(moved([named('Bench', 1), named('Row', 1), named('Fly', 1), named('Squat')], 2, 3))
-      .toBe('Fly left its superset.');
-  });
-
-  it('counts the supersets when one move splits two', () => {
-    // Row (in A) lands between C1 and C2, ending both
-    const list = [named('Bench', 1), named('Row', 1), named('Squat'), named('Curl', 2), named('Dip', 2)];
-    expect(moved(list, 1, 3)).toBe('That move split up 2 supersets.');
+    expect(reorderExercises(list, 0, 1, 2)).toBe(list);
   });
 });
 
