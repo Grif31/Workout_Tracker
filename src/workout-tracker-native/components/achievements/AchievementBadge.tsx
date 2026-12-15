@@ -77,20 +77,33 @@ function AchievementBadge({ badgeKey, size, threshold, weightUnit, locked, acces
         <Path d={MARBLE_VEINS} fill="none" stroke={MARBLE_VEIN} strokeWidth={0.6} opacity={0.6} />
       )}
       {band[0] > 0 && !!art.band && (
-        <Path
-          d={art.band}
-          fill="none"
-          stroke="url(#rim)"
-          strokeWidth={band[0]}
-          strokeDasharray={band[1] === 'none' ? undefined : band[1]}
-        />
+        <>
+          {/* Raised like the rim: its shadow falls below and right */}
+          <Path
+            d={art.band}
+            fill="none"
+            stroke={EDGE}
+            strokeWidth={band[0]}
+            strokeDasharray={band[1] === 'none' ? undefined : band[1]}
+            transform="translate(0.4 0.55)"
+          />
+          <Path
+            d={art.band}
+            fill="none"
+            stroke="url(#rim)"
+            strokeWidth={band[0]}
+            strokeDasharray={band[1] === 'none' ? undefined : band[1]}
+          />
+        </>
       )}
       {!!art.extra && (
         <Path d={art.extra} fill="none" stroke="url(#rim)" strokeWidth={2.4} strokeLinecap="round" />
       )}
       {!!art.detail && (
         <>
-          <Path d={art.detail} fill="none" stroke="rgba(0,0,0,0.5)" strokeWidth={0.85} strokeLinecap="round" transform="translate(0.35 0.45)" />
+          {/* Cut in: the wall away from the light in shadow, the near one lit */}
+          <Path d={art.detail} fill="none" stroke={EDGE} strokeWidth={0.85} strokeLinecap="round" transform="translate(-0.15 -0.15)" />
+          <Path d={art.detail} fill="none" stroke={LIGHT} strokeWidth={0.85} strokeLinecap="round" transform="translate(0.15 0.15)" />
           <Path d={art.detail} fill="none" stroke="url(#ink)" strokeWidth={0.85} strokeLinecap="round" opacity={0.8} />
         </>
       )}
@@ -105,6 +118,7 @@ function AchievementBadge({ badgeKey, size, threshold, weightUnit, locked, acces
       {bar && (
         <>
           <Path d={bar} fill="rgba(0,0,0,0.5)" transform="translate(0.5 0.6)" />
+          <Path d={bar} fill={LIGHT} transform="translate(-0.3 -0.35)" />
           <Path d={bar} fill="url(#ink)" />
         </>
       )}
@@ -112,14 +126,23 @@ function AchievementBadge({ badgeKey, size, threshold, weightUnit, locked, acces
         <SvgText x={32} y={36} fill="url(#ink)" textAnchor="middle" {...STAMP_FONT}>?</SvgText>
       )}
       {!!look.label && (
-        <SvgText x={32} y={23.5} fill="url(#ink)" textAnchor="middle" fontSize={5.4} fontWeight="800" letterSpacing={0.8}>
-          {look.label}
-        </SvgText>
+        <>
+          <SvgText x={32.35} y={23.95} fill={EDGE} textAnchor="middle" fontSize={5.4} fontWeight="800" letterSpacing={0.8}>
+            {look.label}
+          </SvgText>
+          <SvgText x={31.8} y={23.25} fill={LIGHT} textAnchor="middle" fontSize={5.4} fontWeight="800" letterSpacing={0.8}>
+            {look.label}
+          </SvgText>
+          <SvgText x={32} y={23.5} fill="url(#ink)" textAnchor="middle" fontSize={5.4} fontWeight="800" letterSpacing={0.8}>
+            {look.label}
+          </SvgText>
+        </>
       )}
       {!!look.stamp && (
         <>
-          {/* Embossed: a dark copy just below */}
+          {/* Struck up: dark below and right, lit above and left */}
           <SvgText x={32.4} y={art.stampY + 0.6} fill={EDGE} textAnchor="middle" {...STAMP_FONT}>{look.stamp}</SvgText>
+          <SvgText x={31.7} y={art.stampY - 0.35} fill={LIGHT} textAnchor="middle" {...STAMP_FONT}>{look.stamp}</SvgText>
           <SvgText x={32} y={art.stampY} fill="url(#ink)" textAnchor="middle" {...STAMP_FONT}>{look.stamp}</SvgText>
         </>
       )}

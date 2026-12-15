@@ -7,6 +7,10 @@ import {
 import { layoutBack, type BackLayout, type BackLineSpec } from '../../utils/badgeBackLayout';
 import { BADGE_VIEWBOX, gradientStops } from './AchievementBadge';
 
+// An engraving's walls: the one facing away from the top-left light in shadow, the other catching it
+const CUT_SHADOW = 'rgba(0,0,0,0.6)';
+const CUT_LIGHT = 0.22;
+
 /** x mirrored about the badge's centre line: the outline as seen from behind */
 export const BACK_MIRROR = 'translate(64 0) scale(-1 1)';
 
@@ -155,22 +159,38 @@ function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progr
         {!!art.band && <Path d={art.band} fill="none" stroke="url(#rim)" strokeWidth={1.2} strokeDasharray="1.2 1" />}
       </G>
       {fitted.layout.rules.map((r, i) => (
-        <Line key={`r${i}`} x1={r.x1} x2={r.x2} y1={r.y} y2={r.y} stroke={ink.rule} strokeWidth={0.4} opacity={0.7} />
-      ))}
-      {fitted.layout.lines.map((l, i) => (
-        <React.Fragment key={`l${i}`}>
-          {l.emboss && (
-            <SvgText x={l.x + 0.35} y={l.y + 0.45} fill="rgba(0,0,0,0.5)" textAnchor="middle"
-              fontSize={l.size} fontWeight={l.weight} letterSpacing={l.spacing} fontStyle={l.italic ? 'italic' : 'normal'}>
-              {l.text}
-            </SvgText>
-          )}
-          <SvgText x={l.x} y={l.y} fill={l.tone === 'strong' ? ink.strong : ink.soft} textAnchor="middle"
-            fontSize={l.size} fontWeight={l.weight} letterSpacing={l.spacing} fontStyle={l.italic ? 'italic' : 'normal'}>
-            {l.text}
-          </SvgText>
+        <React.Fragment key={`r${i}`}>
+          <Line x1={r.x1} x2={r.x2} y1={r.y - 0.12} y2={r.y - 0.12} stroke={CUT_SHADOW} strokeWidth={0.4} />
+          <Line x1={r.x1} x2={r.x2} y1={r.y + 0.12} y2={r.y + 0.12} stroke={ink.strong} strokeWidth={0.4} opacity={CUT_LIGHT} />
+          <Line x1={r.x1} x2={r.x2} y1={r.y} y2={r.y} stroke={ink.rule} strokeWidth={0.4} opacity={0.7} />
         </React.Fragment>
       ))}
+      {fitted.layout.lines.map((l, i) => {
+        const color = l.tone === 'strong' ? ink.strong : ink.soft;
+        // The cut's walls: a hairline, about a device pixel. Wider, they read as
+        // a raised letter's side rather than a cut
+        const lip = l.emboss ? 0.14 : 0.1;
+        const text = {
+          textAnchor: 'middle' as const, fontSize: l.size, fontWeight: l.weight, letterSpacing: l.spacing,
+          fontStyle: l.italic ? 'italic' as const : 'normal' as const,
+        };
+        return (
+          <React.Fragment key={`l${i}`}>
+            <Defs>
+              {/* A V-cut lit from the top left: the upper wall faces away, the lower one catches the light */}
+              <LinearGradient id={`cut${i}`} gradientUnits="userSpaceOnUse" x1="0" y1={l.y - l.size * 0.75} x2="0" y2={l.y}>
+                <Stop offset={0} stopColor={color} stopOpacity={0.5} />
+                <Stop offset={0.55} stopColor={color} stopOpacity={0.85} />
+                <Stop offset={1} stopColor={color} stopOpacity={1} />
+              </LinearGradient>
+            </Defs>
+            <SvgText x={l.x - lip} y={l.y - lip} fill={CUT_SHADOW} {...text}>{l.text}</SvgText>
+            <SvgText x={l.x + lip} y={l.y + lip} fill={ink.strong} opacity={CUT_LIGHT} {...text}>{l.text}</SvgText>
+            <SvgText x={l.x} y={l.y} fill={ink.faceEnd} {...text}>{l.text}</SvgText>
+            <SvgText x={l.x} y={l.y} fill={`url(#cut${i})`} {...text}>{l.text}</SvgText>
+          </React.Fragment>
+        );
+      })}
     </Svg>
   );
 }

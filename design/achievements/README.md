@@ -22,6 +22,7 @@ Run from `tools/` after `npm ci` (clipper-lib, for the even band offsets).
 | `gen_track.js <sheet> <out>` | Track ladder, Plates and the locked-badge flip |
 | `gen_journey.js <sheet> <out>` | Your Journey redesign, score button closed and open |
 | `gen_frames.js <out> [options-out]` | Profile frame sheet; with a second path, the Demigod ornament options. `REVIEW=<out>` writes every frame at hero, 72 and 44 px on dark, light grey and white with measured reach (`ONLYR=5,6` limits the ranks) |
+| `gen_badge.js <sheet> <out> ["Title\|Title"]` | The `Badge` component for the Aretē Social Mockups canvas (`project/Badge.dc.html`), with the listed badges embedded (default: the ones the social boards use). Rerun and republish it after a sheet change, or to add a badge a board needs |
 | `export_rn.js <sheet> <out.ts>` | Writes the sheet's shapes, bands, icons, crowns, metals and each outline's room for back text to the app's `constants/badgeArt.ts`. Rerun after any sheet change; never edit that file by hand |
 | `render*.js` | Plain-HTML renders of badges or artboards for screenshots (`ONLY`, `SIZE`, `COLS` env vars on `render.js`) |
 

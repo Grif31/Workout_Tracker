@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Animated, Dimensions, Modal, NativeScrollEvent, NativeSyntheticEvent, PanResponder, Pressable, ScrollView,
+  Animated, Dimensions, Modal, NativeScrollEvent, NativeSyntheticEvent, PanResponder, Pressable,
   StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
+// Gesture handler's, so a drag on a badge can hold the pager off while it turns the badge
+import { GestureHandlerRootView, ScrollView } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,12 +12,14 @@ import { useTheme, type Colors } from '../../context/ThemeContext';
 import { spacing, radius } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 import AchievementBadge from './AchievementBadge';
+import BadgeBack from './BadgeBack';
 import BadgeGlow from './BadgeGlow';
+import FlipBadge from './FlipBadge';
 import SetDownBadge from './SetDownBadge';
 import AchievementShareCard from '../share/AchievementShareCard';
 import { captureAndShare } from '../../utils/shareCapture';
 import { motionSpring, motionTiming } from '../../utils/motion';
-import { orderUnlocks, shareLine, unlockLine, type NewAchievement } from '../../utils/achievements';
+import { badgeDate, earnedLine, orderUnlocks, shareLine, unlockLine, type NewAchievement } from '../../utils/achievements';
 import { BACK_INK, badgeAccessibilityLabel, badgeLook } from '../../constants/achievements';
 import type { BadgeMetal } from '../../constants/badgeArt';
 import type { DistanceUnit } from '../../utils/units';
@@ -36,9 +40,15 @@ interface Props {
 const BADGE = 150;
 const DISMISS_DRAG = 80;
 const SIDE = 20;
+/** A press this soon after a drag is the drag's own lift, not a tap */
+const DRAG_PRESS_MS = 250;
 
-/** One new badge: set down the first time its page is shown, its glow lit on landing */
-function UnlockPage({ item, width, play, lead, weightUnit, distanceUnit, reduceMotion, onLand }: {
+/**
+ * One new badge: set down the first time its page is shown, its glow lit on
+ * landing. Once down it turns over to its engraved back like it does in the
+ * Trophy Hall: tapped, or dragged round.
+ */
+function UnlockPage({ item, width, play, lead, weightUnit, distanceUnit, reduceMotion, pager, onLand }: {
   item: NewAchievement;
   width: number;
   play: boolean;
@@ -46,17 +56,32 @@ function UnlockPage({ item, width, play, lead, weightUnit, distanceUnit, reduceM
   weightUnit: string;
   distanceUnit: DistanceUnit;
   reduceMotion: boolean;
+  pager: React.RefObject<ScrollView | null>;
   onLand?: () => void;
 }) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const look = badgeLook(item.key, { threshold: item.threshold, weightUnit });
   const glow = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
+  // Not turnable mid-fall: the drop and a drag would fight over the badge
+  const [down, setDown] = useState(false);
+  const [flipped, setFlipped] = useState(false);
+  const lastDrag = useRef(0);
 
   const landed = () => {
     if (!reduceMotion) motionTiming(glow, { toValue: 1, duration: 360, useNativeDriver: true }).start();
+    setDown(true);
     onLand?.();
   };
+
+  const label = badgeAccessibilityLabel(item.title, { earnedAt: item.earned_at });
+  const unit = item.unit ?? distanceUnit;
+  const earned = {
+    date: badgeDate(item.earned_at),
+    countLine: earnedLine(item.key, item.threshold, unit, distanceUnit) || null,
+  };
+  const backLabel = [`Back of ${item.title}`, `earned ${earned.date}`, earned.countLine].filter(Boolean).join(', ');
+  const front = <AchievementBadge badgeKey={item.key} size={BADGE} threshold={item.threshold} weightUnit={weightUnit} />;
 
   return (
     <View style={[styles.page, { width }]}>
@@ -66,10 +91,39 @@ function UnlockPage({ item, width, play, lead, weightUnit, distanceUnit, reduceM
           // The first badge lands hard; the ones swiped to after it, lighter
           haptic={lead ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Medium}
         >
-          <AchievementBadge
-            badgeKey={item.key} size={BADGE} threshold={item.threshold} weightUnit={weightUnit}
-            accessibilityLabel={badgeAccessibilityLabel(item.title, { earnedAt: item.earned_at })}
-          />
+          {down ? (
+            <Pressable
+              onPress={() => {
+                if (Date.now() - lastDrag.current < DRAG_PRESS_MS) return;
+                setFlipped(f => !f);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={flipped ? backLabel : label}
+              accessibilityHint={flipped ? 'Turns the badge back over' : 'Turns the badge over'}
+            >
+              <FlipBadge
+                size={BADGE}
+                flipped={flipped}
+                shape={look.art}
+                metal={look.metal}
+                blocks={pager}
+                onDragStart={() => { lastDrag.current = Date.now(); }}
+                onDragEnd={isBack => { lastDrag.current = Date.now(); setFlipped(isBack); }}
+                front={front}
+                back={
+                  <BadgeBack
+                    badgeKey={item.key} size={BADGE} title={item.title} threshold={item.threshold}
+                    weightUnit={weightUnit} earned={earned}
+                  />
+                }
+              />
+            </Pressable>
+          ) : (
+            <AchievementBadge
+              badgeKey={item.key} size={BADGE} threshold={item.threshold} weightUnit={weightUnit}
+              accessibilityLabel={label}
+            />
+          )}
         </SetDownBadge>
       </BadgeGlow>
       <Text style={styles.title}>{item.title}</Text>
@@ -174,6 +228,8 @@ export default function AchievementUnlockSheet({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={() => close()} statusBarTranslucent>
+      {/* A Modal is its own root on Android, outside the app's gesture root */}
+      <GestureHandlerRootView style={styles.root}>
       <View style={styles.offscreen} collapsable={false} pointerEvents="none">
         <AchievementShareCard
           ref={shareRef}
@@ -218,6 +274,7 @@ export default function AchievementUnlockSheet({
               weightUnit={weightUnit}
               distanceUnit={distanceUnit}
               reduceMotion={reduceMotion}
+              pager={pagerRef}
             />
           ))}
         </ScrollView>
@@ -264,11 +321,13 @@ export default function AchievementUnlockSheet({
           <Text style={[styles.hallLinkText, { color: colors.accent }]}>See your Trophy Hall</Text>
         </TouchableOpacity>
       </Animated.View>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
 
 const createStyles = (colors: Colors) => StyleSheet.create({
+  root: { flex: 1 },
   offscreen: { position: 'absolute', left: -9999, top: -9999 },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)' },
   sheet: {

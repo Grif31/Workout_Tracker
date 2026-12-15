@@ -78,6 +78,8 @@ export function gestureHandlerStub() {
   return {
     Gesture: new Proxy({}, { get: () => () => builder }),
     GestureDetector: ({ children }: any) => children,
+    // The real one installs the native module on first render, which Jest doesn't have
+    GestureHandlerRootView: require('react-native').View,
   };
 }
 

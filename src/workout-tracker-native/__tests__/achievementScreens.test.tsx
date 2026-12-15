@@ -269,6 +269,17 @@ describe('AchievementUnlockSheet', () => {
     expect(secondLandings()).toBe(1);
   });
 
+  it('turns the badge over to its engraved back once it has landed', async () => {
+    const { findByLabelText, getByLabelText } = render(
+      <AchievementUnlockSheet items={[items[1]]} visible weightUnit="lbs" distanceUnit="mi" reduceMotion onClose={jest.fn()} onOpenTrophyHall={jest.fn()} />,
+    );
+    await findByLabelText(/^Hekaton/, {}, { timeout: 3000 });
+    // Set down first: until then it's only a picture
+    await waitFor(() => expect(getByLabelText(/^Hekaton/).props.accessibilityHint).toBe('Turns the badge over'), { timeout: 3000 });
+    fireEvent.press(getByLabelText(/^Hekaton/));
+    expect(getByLabelText('Back of Hekaton, earned Sep 28, 2026, Your 100th workout')).toBeTruthy();
+  });
+
   it('has no pager dots for a single badge', () => {
     const { getByText, queryByLabelText } = render(
       <AchievementUnlockSheet items={[items[1]]} visible weightUnit="lbs" distanceUnit="mi" reduceMotion onClose={jest.fn()} onOpenTrophyHall={jest.fn()} />,

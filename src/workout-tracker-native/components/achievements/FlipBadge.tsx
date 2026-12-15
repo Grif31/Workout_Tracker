@@ -5,7 +5,7 @@ import Reanimated, {
   Easing, ReduceMotion, SensorType, cancelAnimation, useAnimatedProps, useAnimatedReaction,
   useAnimatedSensor, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue,
 } from 'react-native-reanimated';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector, type PanGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
 import Svg, { ClipPath, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
@@ -26,6 +26,8 @@ interface Props {
   onDragStart: () => void;
   /** A drag came to rest: whether the back is showing */
   onDragEnd: (flipped: boolean) => void;
+  /** A scroll view the badge sits in, held off while a drag on the badge turns it (the unlock sheet's pager) */
+  blocks?: Parameters<PanGesture['blocksExternalGesture']>[0];
 }
 
 const FADE_MS = 200;
@@ -58,6 +60,12 @@ const PHONE_MS = 16;
 const PHONE_SETTLE = 0.012;
 // How dark a face gets turned side on, away from the light
 const SHADE = 0.55;
+// How dark the edge gets where it meets a face: the rim is rounded, so it
+// turns from the light toward either face. Slices and the band share it, so
+// the edge doesn't change as the band takes over side on
+const EDGE_ROUND = 0.5;
+const edgeShade = (t: number) => EDGE_ROUND * t * t;
+const BAND_ROUND = [0, 0.25, 0.5, 0.75, 1] as const;
 
 const AnimatedRect = Reanimated.createAnimatedComponent(Rect);
 
@@ -111,10 +119,13 @@ function EdgeBand({ angle, size, top, height, radius, rim }: {
   angle: SharedValue<number>; size: number; top: number; height: number; radius: number; rim: GradientStop[];
 }) {
   const width = size * THICKNESS;
-  // The whole rim gradient top to bottom, as the edge shows it just before side
-  // on: half of it, one side's column, read lighter than the edge beside it
+  // Top to bottom as every slice grades, and dark toward both faces as the slices are
   const colors = useMemo(() => rim.map(st => st[1]) as [string, string, ...string[]], [rim]);
   const locations = useMemo(() => rim.map(st => st[0]) as [number, number, ...number[]], [rim]);
+  const round = useMemo(
+    () => BAND_ROUND.map(x => `rgba(0,0,0,${edgeShade(Math.abs(2 * x - 1)).toFixed(3)})`) as [string, string, ...string[]],
+    [],
+  );
   const style = useAnimatedStyle(() => ({
     opacity: Math.abs(Math.cos((angle.get() * Math.PI) / 180)) < BAND_COS ? 1 : 0,
     transform: [{ perspective: PERSPECTIVE }, { rotateY: `${angle.get() + 90}deg` }],
@@ -125,24 +136,38 @@ function EdgeBand({ angle, size, top, height, radius, rim }: {
       pointerEvents="none"
     >
       <RimGradient colors={colors} locations={locations} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={StyleSheet.absoluteFill} />
+      <RimGradient colors={round} locations={BAND_ROUND as unknown as [number, number, ...number[]]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
     </Reanimated.View>
   );
 }
 
 /**
- * One slice: the outline and its fittings in the rim's metal, graded corner to
- * corner as the face's rim is. Every slice grades the same way, so the order
- * they stack in doesn't show.
+ * One slice: the outline and its fittings in the rim's metal, graded top to
+ * bottom over the outline's whole height, as the band is: seen nearly side on
+ * a slice squeezes to a column, and any grade across it would change as the
+ * band takes over. `shade` darkens slices toward the faces, the same either
+ * side, so the order they stack in doesn't show.
  */
-const Silhouette = memo(function Silhouette({ shape, metal, size }: { shape: BadgeArtKey; metal: BadgeMetal; size: number }) {
+const Silhouette = memo(function Silhouette({ shape, metal, size, shade }: {
+  shape: BadgeArtKey; metal: BadgeMetal; size: number; shade: number;
+}) {
   const art = BADGE_ART[shape];
+  const [top, bottom] = art.span;
   return (
     <Svg width={size} height={size} viewBox={BADGE_VIEWBOX}>
       <Defs>
-        <LinearGradient id="edge" x1="0" y1="0" x2="1" y2="1">{gradientStops(BADGE_METALS[metal].rim)}</LinearGradient>
+        <LinearGradient id="edge" gradientUnits="userSpaceOnUse" x1="0" y1={top - 1.5} x2="0" y2={bottom + 1.5}>
+          {gradientStops(BADGE_METALS[metal].rim)}
+        </LinearGradient>
       </Defs>
       {!!art.extra && <Path d={art.extra} fill="none" stroke="url(#edge)" strokeWidth={2.4} strokeLinecap="round" />}
       <Path d={art.shape} fill="url(#edge)" stroke="url(#edge)" strokeWidth={3} strokeLinejoin="round" />
+      {shade > 0.005 && (
+        <G opacity={shade}>
+          {!!art.extra && <Path d={art.extra} fill="none" stroke="#000" strokeWidth={2.4} strokeLinecap="round" />}
+          <Path d={art.shape} fill="#000" stroke="#000" strokeWidth={3} strokeLinejoin="round" />
+        </G>
+      )}
     </Svg>
   );
 });
@@ -249,7 +274,7 @@ function Faded({ angle, back, children }: { angle: SharedValue<number>; back: bo
  * changes, or under the finger. With Reduce Motion on it crossfades and can't
  * be dragged.
  */
-export default function FlipBadge({ front, back, flipped, size, shape, metal, onDragStart, onDragEnd }: Props) {
+export default function FlipBadge({ front, back, flipped, size, shape, metal, onDragStart, onDragEnd, blocks }: Props) {
   const fade = useRef(reduceMotion()).current;
   const angle = useSharedValue(flipped ? 180 : 0);
   // Where the badge rests, or is heading: a drag can leave it any number of turns round
@@ -280,7 +305,7 @@ export default function FlipBadge({ front, back, flipped, size, shape, metal, on
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       handlers.current.onDragEnd(isBack);
     };
-    return Gesture.Pan()
+    const pan = Gesture.Pan()
       .enabled(!fade)
       .activeOffsetX([-DRAG_SLOP, DRAG_SLOP])
       .onStart(() => {
@@ -301,7 +326,8 @@ export default function FlipBadge({ front, back, flipped, size, shape, metal, on
       .onFinalize(() => {
         lift.set(withSpring(1, SETTLE));
       });
-  }, [size, fade, angle, rest, startAngle, lift]);
+    return blocks ? pan.blocksExternalGesture(blocks) : pan;
+  }, [size, fade, angle, rest, startAngle, lift, blocks]);
 
   const half = (size * THICKNESS) / 2;
   const slices = Math.min(MAX_SLICES, Math.max(3, Math.ceil((half * 2 * PixelRatio.get()) / SLICE_DEVICE_PX)));
@@ -336,11 +362,14 @@ export default function FlipBadge({ front, back, flipped, size, shape, metal, on
               angle={angle} size={size} rim={BADGE_METALS[metal].rim} radius={0.5 * unit}
               top={(spanTop + 8) * unit} height={(spanBottom - spanTop) * unit}
             />
-            {Array.from({ length: slices }, (_, i) => (
-              <Slice key={i} angle={angle} depth={-half + ((i + 0.5) / slices) * 2 * half}>
-                <Silhouette shape={shape} metal={metal} size={size} />
-              </Slice>
-            ))}
+            {Array.from({ length: slices }, (_, i) => {
+              const at = (i + 0.5) / slices;
+              return (
+                <Slice key={i} angle={angle} depth={-half + at * 2 * half}>
+                  <Silhouette shape={shape} metal={metal} size={size} shade={edgeShade(Math.abs(2 * at - 1))} />
+                </Slice>
+              );
+            })}
             <Side angle={angle} turned={0} phone={phone} shape={shape} size={size} mirrored={false} strength={strength}>
               {frontFace}
             </Side>
