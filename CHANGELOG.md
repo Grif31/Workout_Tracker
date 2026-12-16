@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.4 (2026-12-08)
+## 1.2.4 (2026-12-15)
 
 ### New: Supersets
 - Pair exercises into a superset from the exercise menu. Partners are marked A1, A2 and sit together in your log.
@@ -78,12 +78,19 @@
 - Swiping back from Home no longer returns you to a finished workout's summary.
 - Typing in a workout stays smooth on long workouts.
 - Regenerating an AI template keeps the muscles it was built around.
-- AI workouts for the muscles you pick work those muscles directly, instead of lifts where they only help.
 - On Android, the back button in reorder mode keeps your new order instead of closing the workout.
 - Days without a workout show in the Year and All Years grids in light mode.
 - Saving a workout no longer closes the app when Apple Health turns the workout down; the workout still saves to Aretē.
 - Editing a workout opens with your sets checked off, so Update saves them without asking.
 - Restore Purchases tells you when there's nothing to restore, instead of appearing to do nothing.
+
+## Server (2026-12-11)
+
+Backend only; live for every app version.
+
+### Bug Fixes
+- AI workouts for the muscles you pick work those muscles directly, instead of lifts where they only help.
+- AI workouts no longer come back short. The Coach picks exercises from the library, by name and equipment, so a lift it names is never dropped for lack of a match.
 
 ## Server (2026-12-01)
 
