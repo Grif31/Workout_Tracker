@@ -411,3 +411,59 @@ class TestTokenRevocation:
         legacy = pyjwt.encode(claims, secret, algorithm='HS256')
 
         assert self._me(client, legacy).status_code == 200
+
+
+class TestEmailCase:
+    """Signup used to store the address as typed while the reset routes
+    lowercase what they're sent, so a mixed-case account could never reset."""
+
+    def _legacy_user(self, app):
+        # A row from before signup lowercased: the address kept its capitals.
+        from werkzeug.security import generate_password_hash
+        with app.app_context():
+            db.session.add(User(username='legacy', email='John.Doe@Example.com',
+                                password=generate_password_hash('password123')))
+            db.session.commit()
+
+    def test_mixed_case_account_gets_a_reset_code(self, client, app):
+        self._legacy_user(app)
+        otp = _get_otp_for(client, 'john.doe@example.com')
+        assert otp
+
+    def test_mixed_case_account_can_complete_a_reset(self, client, app):
+        self._legacy_user(app)
+        otp = _get_otp_for(client, 'John.Doe@Example.com')
+        assert client.post('/api/verify-otp', json={'email': 'john.doe@example.com', 'otp': otp}).status_code == 200
+        res = client.post('/api/reset-password', json={
+            'email': 'john.doe@example.com', 'otp': otp, 'new_password': 'newpass123'})
+        assert res.status_code == 200
+        res = client.post('/api/login', json={'identifier': 'John.Doe@Example.com', 'password': 'newpass123'})
+        assert res.status_code == 200
+
+    def test_login_ignores_email_case(self, client, app):
+        self._legacy_user(app)
+        res = client.post('/api/login', json={'identifier': 'JOHN.DOE@EXAMPLE.COM', 'password': 'password123'})
+        assert res.status_code == 200
+
+    def test_signup_stores_email_lowercased(self, client, app):
+        res = client.post('/api/signup', json={
+            'username': 'jane', 'email': 'Jane@Example.com', 'password': 'password123'})
+        assert res.status_code == 201
+        with app.app_context():
+            assert User.query.filter_by(username='jane').first().email == 'jane@example.com'
+
+    def test_signup_rejects_a_case_variant_of_an_existing_email(self, client, app):
+        self._legacy_user(app)
+        res = client.post('/api/signup', json={
+            'username': 'other', 'email': 'john.doe@example.com', 'password': 'password123'})
+        assert res.status_code == 400
+        assert 'email' in res.get_json()['message'].lower()
+
+    def test_social_sign_in_links_to_a_mixed_case_account(self, client, app):
+        self._legacy_user(app)
+        with patch('routes.auth_routes._extract_social_identity',
+                   return_value=('john.doe@example.com', None)):
+            res = client.post('/api/auth/social', json={'provider': 'google', 'token': 't'})
+        assert res.status_code == 200
+        with app.app_context():
+            assert User.query.count() == 1

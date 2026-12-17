@@ -237,6 +237,11 @@ def register_device_token():
     data = g.validated
     token = data['token']
     platform = data['platform']
+    # A token is one phone. If another account still holds it (its logout
+    # couldn't deregister, e.g. offline), that account's pushes would land here.
+    DeviceToken.query.filter(
+        DeviceToken.token == token, DeviceToken.user_id != int(user_id)
+    ).delete(synchronize_session=False)
     existing = DeviceToken.query.filter_by(user_id=user_id).first()
     if existing:
         existing.token = token

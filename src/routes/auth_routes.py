@@ -7,6 +7,7 @@ import threading
 import requests as http_requests
 from datetime import datetime, timedelta, timezone
 from flask import Blueprint, request, jsonify, current_app, g
+from sqlalchemy import func
 from models import db, User
 from werkzeug.security import check_password_hash, generate_password_hash
 from flask_jwt_extended import (
@@ -30,6 +31,12 @@ def _str_field(data, key):
     return value if isinstance(value, str) else ''
 
 
+def _user_by_email(email):
+    # Case-insensitive: accounts made before signup lowercased the address
+    # still hold it as typed, and the reset routes lowercase what they're sent.
+    return User.query.filter(func.lower(User.email) == email.strip().lower()).first()
+
+
 @auth_bp.route('/api/login', methods=['POST'])
 @limiter.limit('10 per minute')
 def login():
@@ -40,9 +47,7 @@ def login():
     if not identifier or not password:
         return jsonify({'message': 'Invalid credentials'}), 401
 
-    user = User.query.filter(
-        (User.email == identifier) | (User.username == identifier)
-    ).first()
+    user = _user_by_email(identifier) or User.query.filter_by(username=identifier).first()
 
     if user and check_password_hash(user.password, password):
         access  = create_access_token(identity=str(user.id))
@@ -58,14 +63,14 @@ def signup():
     try:
         data = g.validated
         username = data.get('username', '').strip()
-        email = data.get('email', '').strip()
+        email = data.get('email', '').strip().lower()
         password = data.get('password', '')
 
         if not username or not email or not password:
             return jsonify({'message': 'All fields required'}), 400
         if len(password) < 6:
             return jsonify({'message': 'Password must be at least 6 characters'}), 400
-        if User.query.filter_by(email=email).first():
+        if _user_by_email(email):
             return jsonify({'message': 'Email already in use'}), 400
         if User.query.filter_by(username=username).first():
             return jsonify({'message': 'Username taken'}), 400
@@ -106,7 +111,7 @@ def forgot_password():
     SAFE  = jsonify({'message': 'If that email is registered, a code has been sent.'}), 200
     if not email:
         return SAFE
-    user = User.query.filter_by(email=email).first()
+    user = _user_by_email(email)
     if not user:
         return SAFE
     raw_otp = str(secrets.randbelow(900000) + 100000)  # always 6 digits: 100000–999999
@@ -127,7 +132,7 @@ def verify_otp():
     otp   = _str_field(data, 'otp').strip()
     if not email or not otp:
         return jsonify({'message': 'Email and code are required.'}), 400
-    user    = User.query.filter_by(email=email).first()
+    user    = _user_by_email(email)
     INVALID = jsonify({'message': 'Invalid or expired code.'}), 400
     if not user or not user.reset_otp_hash or not user.reset_otp_expiry:
         return INVALID
@@ -160,7 +165,7 @@ def reset_password():
         return jsonify({'message': 'Email, code, and new password are required.'}), 400
     if len(new_password) < 6:
         return jsonify({'message': 'Password must be at least 6 characters.'}), 400
-    user = User.query.filter_by(email=email).first()
+    user = _user_by_email(email)
     INVALID = jsonify({'message': 'Invalid or expired code.'}), 400
 
     def _clear_otp():
@@ -247,8 +252,9 @@ def social_auth():
 
     if not email:
         return jsonify({'message': 'Could not retrieve email from provider. Try email/password login.'}), 400
+    email = email.strip().lower()
 
-    user = User.query.filter_by(email=email).first()
+    user = _user_by_email(email)
     if not user:
         # Create a new account for this social identity
         base = email.split('@')[0]
