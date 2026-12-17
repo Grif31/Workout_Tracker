@@ -44,7 +44,10 @@ const THICKNESS = 0.045;
 // screen, and each step showed along the slanted sides of the rim
 const SLICE_DEVICE_PX = 2;
 const MAX_SLICES = 24;
-// The band shows only this close to side on (cos 0.03 is about 1.7 degrees)
+// The band shows under the slices this close to side on (cos 0.03 is about
+// 1.7 degrees), filling the gaps between slices of thin fittings (a hanger's
+// ring) that are already showing there. Any wider and iOS draws it through the
+// face as a stripe down the middle
 const BAND_COS = 0.03;
 // Past a tap's wobble, so a tap still flips
 const DRAG_SLOP = 8;
@@ -92,14 +95,16 @@ function Face({ angle, turned, depth, children }: {
 
 /**
  * A slice of the edge. Seen from either side, so the edge is solid all the way
- * round. Nothing of it shows face on, nor side on, where the band takes over:
- * there each slice is a hairline whose near end, drawn larger, stuck out past
- * the band top and bottom.
+ * round. Nothing of it shows face on, nor within `hideCos` of side on, where
+ * the band takes over: there each slice is a hairline whose near end, drawn
+ * larger, stuck out past the band top and bottom.
  */
-function Slice({ angle, depth, children }: { angle: SharedValue<number>; depth: number; children: React.ReactNode }) {
+function Slice({ angle, depth, hideCos, children }: {
+  angle: SharedValue<number>; depth: number; hideCos: number; children: React.ReactNode;
+}) {
   const style = useAnimatedStyle(() => {
     const sin = sinOf(angle.get());
-    const sideOn = Math.abs(Math.cos((angle.get() * Math.PI) / 180)) < BAND_COS;
+    const sideOn = Math.abs(Math.cos((angle.get() * Math.PI) / 180)) < hideCos;
     return {
       opacity: Math.abs(sin) > 0.02 && !sideOn ? 1 : 0,
       transform: [{ perspective: PERSPECTIVE }, { translateX: depth * sin }, { rotateY: `${angle.get()}deg` }],
@@ -331,6 +336,12 @@ export default function FlipBadge({ front, back, flipped, size, shape, metal, on
 
   const half = (size * THICKNESS) / 2;
   const slices = Math.min(MAX_SLICES, Math.max(3, Math.ceil((half * 2 * PixelRatio.get()) / SLICE_DEVICE_PX)));
+  // The slices give way to the band only once they'd stop overlapping: where
+  // the badge's own width, turned, is down to a slice's spacing. Handed over
+  // at a fixed 1.7 degrees the badge dropped the far side of its edge and
+  // looked to shrink for a frame
+  const sliceGap = (half * 2) / slices;
+  const hideCos = Math.min(BAND_COS, sliceGap / size);
   // Side on, the edge spans the taller outline, its stroke included
   const unit = size / 80;
   const spanTop = BADGE_ART[shape].span[0] - 1.5;
@@ -365,7 +376,7 @@ export default function FlipBadge({ front, back, flipped, size, shape, metal, on
             {Array.from({ length: slices }, (_, i) => {
               const at = (i + 0.5) / slices;
               return (
-                <Slice key={i} angle={angle} depth={-half + at * 2 * half}>
+                <Slice key={i} angle={angle} depth={-half + at * 2 * half} hideCos={hideCos}>
                   <Silhouette shape={shape} metal={metal} size={size} shade={edgeShade(Math.abs(2 * at - 1))} />
                 </Slice>
               );

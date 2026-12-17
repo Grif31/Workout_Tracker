@@ -6,6 +6,9 @@ import type { BadgeArtKey, BadgeMetal } from './badgeArt';
 
 // Badge colours, separate from the Aretē rank gold (#FFD700) and PR gold on purpose
 export const OLIVE = '#A3B18A';
+/** The crown's leaves in the light (top) and turned away from it (bottom) */
+export const OLIVE_LIGHT = '#C9D4B3';
+export const OLIVE_DARK = '#6F7E58';
 export const MARBLE_VEIN = '#A39D8E';
 /** Marks on a locked badge (TODO §27: #8E8E93 on #232325 keeps the "?" readable) */
 export const LOCKED_MARK = '#8E8E93';

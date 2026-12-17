@@ -4,7 +4,8 @@ import {
   BADGE_ART, BADGE_METALS, GLINT_STOPS, GLOSS_STOPS, LEAP_PEG, MARBLE_VEINS, PLATE_BARS, ROUND_CROWN,
   type BadgeMetal, type GradientStop,
 } from '../../constants/badgeArt';
-import { MARBLE_VEIN, OLIVE, UNFOUND_HIDDEN, badgeLook, type BadgeLook } from '../../constants/achievements';
+import { MARBLE_VEIN, UNFOUND_HIDDEN, badgeLook, type BadgeLook } from '../../constants/achievements';
+import OliveCrown from './OliveCrown';
 
 // Every badge is a 64-unit enamel pin drawn in this box (design/achievements, Badges.dc.html)
 export const BADGE_VIEWBOX = '-8 -8 80 80';
@@ -67,7 +68,7 @@ function AchievementBadge({ badgeKey, size, threshold, weightUnit, locked, acces
       accessibilityRole={accessibilityLabel ? 'image' : undefined}
     >
       <MetalDefs metal={look.metal} />
-      {crown && <Path d={crown} fill={OLIVE} />}
+      {crown && <OliveCrown d={crown} />}
       <Path d={art.shape} fill={SHADOW} transform="translate(0.8 1.6)" />
       <Path d={art.shape} fill="none" stroke={EDGE} strokeWidth={4.4} strokeLinejoin="round" />
       <Path d={art.shape} fill="url(#face)" stroke="url(#rim)" strokeWidth={3} strokeLinejoin="round" />

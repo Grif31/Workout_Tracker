@@ -2,10 +2,11 @@ import React, { memo, useMemo } from 'react';
 import Svg, { Defs, G, LinearGradient, Line, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { BADGE_ART, BADGE_METALS, GLOSS_STOPS, ROUND_CROWN, type BadgeArtKey } from '../../constants/badgeArt';
 import {
-  BACK_INK, BADGE_MEANINGS, OLIVE, UNFOUND_HIDDEN, UNFOUND_HIDDEN_BACK, badgeLook,
+  BACK_INK, BADGE_MEANINGS, UNFOUND_HIDDEN, UNFOUND_HIDDEN_BACK, badgeLook,
 } from '../../constants/achievements';
 import { layoutBack, type BackLayout, type BackLineSpec } from '../../utils/badgeBackLayout';
 import { BADGE_VIEWBOX, gradientStops } from './AchievementBadge';
+import OliveCrown from './OliveCrown';
 
 // An engraving's walls: the one facing away from the top-left light in shadow, the other catching it
 const CUT_SHADOW = 'rgba(0,0,0,0.6)';
@@ -144,7 +145,7 @@ function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progr
         <LinearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">{gradientStops(GLOSS_STOPS)}</LinearGradient>
       </Defs>
       {/* The outline turned over, fittings and all, so the badge is one object from either side */}
-      <G transform={BACK_MIRROR}>{crown && <Path d={crown} fill={OLIVE} />}</G>
+      <G transform={BACK_MIRROR}>{crown && <OliveCrown d={crown} mirrored />}</G>
       <G transform="translate(0.8 1.6)">
         <Path d={art.shape} fill="rgba(0,0,0,0.45)" transform={BACK_MIRROR} />
       </G>

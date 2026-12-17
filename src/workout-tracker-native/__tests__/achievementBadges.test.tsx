@@ -111,7 +111,7 @@ describe('AchievementBadge', () => {
     const top = render(<AchievementBadge badgeKey="workouts_8" threshold={1000} size={64} />);
     const lower = render(<AchievementBadge badgeKey="workouts_7" threshold={500} size={64} />);
     const lockedTop = render(<AchievementBadge badgeKey="workouts_8" threshold={1000} size={64} locked />);
-    const crown = (t: ReturnType<typeof render>) => t.UNSAFE_root.findAll(n => n.props.fill === '#A3B18A').length > 0;
+    const crown = (t: ReturnType<typeof render>) => t.UNSAFE_root.findAll(n => n.props.fill === 'url(#olive)').length > 0;
     expect(crown(top)).toBe(true);
     expect(crown(lower)).toBe(false);
     expect(crown(lockedTop)).toBe(false);
