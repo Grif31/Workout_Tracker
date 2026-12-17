@@ -15,6 +15,17 @@ jest.mock('../utils/units', () => ({
   WeightUnit: {},
 }));
 
+// Counts chart mounts, so a test can tell a tab kept mounted from one rebuilt
+const mockChartMounts = { count: 0 };
+jest.mock('react-native-gifted-charts', () => {
+  const { useEffect } = require('react');
+  const Chart = () => {
+    useEffect(() => { mockChartMounts.count += 1; }, []);
+    return null;
+  };
+  return { LineChart: Chart, BarChart: Chart };
+});
+
 const nav = createMockNavigation();
 const route = createMockRoute('ExerciseDetail', {
   exerciseId: 1,
@@ -183,5 +194,41 @@ describe('ExerciseDetailScreen editing a custom exercise', () => {
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("Couldn't Save Exercise", 'Exercise Already Exists'));
     expect(editNav.setParams).not.toHaveBeenCalled();
     alertSpy.mockRestore();
+  });
+});
+
+describe('ExerciseDetailScreen switching tabs', () => {
+  // Inside the Charts tab's default three-month range, so the charts draw
+  const daysAgo = (n: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() - n);
+    return d;
+  };
+  const apiDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const session = (d: Date, weight: number) => ({
+    date: apiDate(d), workout_name: 'Push Day', sets: [{ reps: 5, weight }],
+    best_1rm: weight * (1 + 5 / 30), best_set: { reps: 5, weight }, volume: weight * 5,
+  });
+  const twoSessions = { ...mockApiStats, history: [session(daysAgo(3), 265), session(daysAgo(10), 260)] };
+
+  beforeEach(() => {
+    mockChartMounts.count = 0;
+    mockFetchSequence([{ data: twoSessions }]);
+  });
+
+  it('keeps the charts mounted through a trip to another tab and back', async () => {
+    // Opened on Charts, as the Coach's plateau card does
+    const onCharts = createMockRoute('ExerciseDetail', { exerciseId: 1, exerciseName: 'Bench Press', initialTab: 'charts' });
+    const r = render(<ExerciseDetailScreen navigation={nav as any} route={onCharts as any} />);
+    await waitFor(() => expect(mockChartMounts.count).toBeGreaterThan(0));
+    const drawn = mockChartMounts.count;
+
+    fireEvent.press(r.getByText('History'));
+    await waitFor(() => expect(r.getByText(daysAgo(3).toLocaleDateString())).toBeTruthy());
+    fireEvent.press(r.getByText('Charts'));
+    fireEvent.press(r.getByText('Overview'));
+    fireEvent.press(r.getByText('Charts'));
+
+    expect(mockChartMounts.count).toBe(drawn);
   });
 });

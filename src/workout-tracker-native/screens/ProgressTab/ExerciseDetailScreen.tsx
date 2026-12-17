@@ -168,6 +168,10 @@ export default function ExerciseDetailScreen({ route, navigation }: Props) {
   // fades in underneath, so both are visible mid-crossfade instead of a
   // fade-to-black-then-back-in.
   const [prevTab, setPrevTab] = useState<TabKey | null>(null);
+  // A tab stays mounted once opened, hidden while another shows. Mounted fresh
+  // on every switch, the Charts tab redrew all three charts each time, and
+  // again inside the fading copy of the tab being left
+  const [visited, setVisited] = useState<ReadonlySet<TabKey>>(() => new Set([initialTab ?? 'overview']));
   const [loading, setLoading] = useState(true);
   const [exerciseType, setExerciseType] = useState<'strength' | 'cardio' | 'duration'>(route.params.exerciseType ?? 'strength');
   const [holdStats, setHoldStats] = useState<HoldStats | null>(null);
@@ -261,6 +265,9 @@ export default function ExerciseDetailScreen({ route, navigation }: Props) {
   const prevFadeAnim = useRef(new Animated.Value(0)).current;
   const statAnims = useRef(Array.from({ length: 7 }, () => new Animated.Value(0))).current;
   const histAnims = useRef<Animated.Value[]>([]);
+  // Entrances play on a tab's first showing only: it stays mounted after that
+  const statsShown = useRef(false);
+  const historyShown = useRef(false);
 
   // Charts tab only exists once there's enough data for at least one chart
   const hasAnyChart = exerciseType === 'cardio'
@@ -296,6 +303,7 @@ export default function ExerciseDetailScreen({ route, navigation }: Props) {
     motionTiming(tabAnimRef, { toValue: idx, duration: 200, easing: EASE_IN_OUT, useNativeDriver: true }).start();
 
     setPrevTab(activeTab);
+    setVisited(v => (v.has(tab) ? v : new Set(v).add(tab)));
     contentFadeAnim.setValue(0);
     prevFadeAnim.setValue(1);
     setActiveTab(tab);
@@ -469,7 +477,8 @@ export default function ExerciseDetailScreen({ route, navigation }: Props) {
   }, [cardioHistory, rangeCutoff, distanceUnit, cycling]);
 
   useEffect(() => {
-    if (activeTab !== 'overview' || stats.totalSets === 0) return;
+    if (activeTab !== 'overview' || stats.totalSets === 0 || statsShown.current) return;
+    statsShown.current = true;
     statAnims.forEach(a => a.setValue(0));
     Animated.stagger(50, statAnims.map(a =>
       motionTiming(a, { toValue: 1, duration: 260, useNativeDriver: true })
@@ -482,7 +491,11 @@ export default function ExerciseDetailScreen({ route, navigation }: Props) {
       : exerciseType === 'duration' ? holdHistory.length
       : historySessions.length;
     if (count === 0) return;
-    while (histAnims.current.length < count) histAnims.current.push(new Animated.Value(0));
+    // Rows added after the first showing (an edited workout) appear as they are
+    const first = !historyShown.current;
+    while (histAnims.current.length < count) histAnims.current.push(new Animated.Value(first ? 0 : 1));
+    if (!first) return;
+    historyShown.current = true;
     histAnims.current.slice(0, count).forEach(a => a.setValue(0));
     Animated.stagger(60, histAnims.current.slice(0, count).map(a =>
       motionTiming(a, { toValue: 1, duration: 260, useNativeDriver: true })
@@ -1111,17 +1124,21 @@ export default function ExerciseDetailScreen({ route, navigation }: Props) {
         </View>
 
         <View style={styles.crossfadeContainer} {...swipeResponder.panHandlers}>
-          {prevTab && (
+          {/* Keyed, so a tab keeps its place in the tree as it goes from showing
+              to fading out to hidden, and nothing in it remounts */}
+          {visibleTabs.filter(t => visited.has(t.key)).map(({ key }) => (
             <Animated.View
-              style={[styles.section, styles.crossfadeOverlay, { opacity: prevFadeAnim }]}
-              pointerEvents="none"
+              key={key}
+              style={
+                key === activeTab ? [styles.section, { opacity: contentFadeAnim }]
+                  : key === prevTab ? [styles.section, styles.crossfadeOverlay, { opacity: prevFadeAnim }]
+                  : styles.hiddenTab
+              }
+              pointerEvents={key === activeTab ? 'auto' : 'none'}
             >
-              {renderTabContent(prevTab)}
+              {renderTabContent(key)}
             </Animated.View>
-          )}
-          <Animated.View style={[styles.section, { opacity: contentFadeAnim }]}>
-            {renderTabContent(activeTab)}
-          </Animated.View>
+          ))}
         </View>
         </View>
       </ScrollView>
@@ -1265,6 +1282,9 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
+  },
+  hiddenTab: {
+    display: 'none',
   },
   sectionTitle: {
     fontSize: typography.fontSize.md,
