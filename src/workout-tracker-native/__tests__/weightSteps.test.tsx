@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, fireEvent, act, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Keyboard } from 'react-native';
+import { Keyboard, TextInput } from 'react-native';
 import { createMockNavigation, createMockRoute } from './testUtils';
 import {
   STEP_GROUPS, STEP_OPTIONS, defaultSteps, loadWeightSteps, saveWeightSteps, stepFor, weightStepsForCoach,
@@ -105,4 +105,33 @@ it("the keyboard's buttons move by the focused exercise's jump", async () => {
   fireEvent(r.getByDisplayValue('135'), 'focus');
   fireEvent.press(r.getByText('-2.5'));
   expect(r.getByDisplayValue('132.5')).toBeTruthy();
+});
+
+it('drops its pending keyboard scroll when the log closes', async () => {
+  const listeners: Record<string, (e: any) => void> = {};
+  jest.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, cb: any) => {
+    listeners[name] = cb;
+    return { remove: jest.fn() };
+  }) as any);
+  const originalState = (TextInput as any).State;
+  const currentlyFocusedInput = jest.fn(() => null);
+  (TextInput as any).State = { ...originalState, currentlyFocusedInput };
+  try {
+    const r = render(
+      <WorkoutLog
+        prefill={{ name: 'Push', notes: '', exercises: [{ name: 'Bench Press', exercise_template_id: 11, exercise_type: 'strength', equipment: 'Barbell', sets: [{ reps: '8', weight: '135' }] }] } as any}
+        onSubmit={jest.fn()} onCancel={jest.fn()}
+      />,
+    );
+    await act(async () => {});
+    act(() => Object.entries(listeners).forEach(([name, cb]) => {
+      if (/Show$/.test(name)) cb({ endCoordinates: { screenY: 500, height: 300 }, duration: 0 });
+    }));
+    fireEvent(r.getByDisplayValue('135'), 'focus');
+    r.unmount();
+    await new Promise(resolve => setTimeout(resolve, 150));
+    expect(currentlyFocusedInput).not.toHaveBeenCalled();
+  } finally {
+    (TextInput as any).State = originalState;
+  }
 });
