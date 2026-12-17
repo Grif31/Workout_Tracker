@@ -267,10 +267,10 @@ export function stalledUrgency(daysSinceLastPr: number): 'ok' | 'watch' | 'stale
   return 'ok';
 }
 
+// Rounds the total, not the seconds part: 24.995 min must read 25:00, not 24:60.
 export function fmtMinSec(mins: number): string {
-  const m = Math.floor(mins);
-  const s = Math.round((mins - m) * 60);
-  return `${m}:${String(s).padStart(2, '0')}`;
+  const total = Math.round(mins * 60);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
 export function fmtPrValue(e: PREventItem, unit: string, distanceUnit: 'km' | 'mi'): string {

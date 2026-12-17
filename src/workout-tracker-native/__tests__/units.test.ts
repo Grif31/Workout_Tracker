@@ -1,4 +1,4 @@
-import { toDisplayWeight, toDisplayVolume, convertWeight, roundTenth } from '../utils/units';
+import { toDisplayWeight, toDisplayVolume, fmtVolume, convertWeight, roundTenth } from '../utils/units';
 
 describe('toDisplayWeight', () => {
   it('formats an integer value with no decimal', () => {
@@ -22,6 +22,13 @@ describe('toDisplayWeight', () => {
     expect(toDisplayWeight(null, 'lbs')).toBe('—');
     // @ts-expect-error exercising runtime guard against missing values
     expect(toDisplayWeight(undefined, 'kg')).toBe('—');
+  });
+});
+
+describe('fmtVolume', () => {
+  it('formats a volume already in the user unit without converting', () => {
+    expect(fmtVolume(500, 'kg')).toBe('500 kg');
+    expect(fmtVolume(2500, 'kg')).toBe('2.5k kg');
   });
 });
 

@@ -5,14 +5,11 @@ import ExerciseDetailScreen from '../screens/ProgressTab/ExerciseDetailScreen';
 
 jest.mock('theme/spacing', () => ({ spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 }, radius: { sm: 8, md: 12, lg: 16, full: 9999 } }));
 jest.mock('theme/typography', () => ({ typography: { fontSize: { sm: 14, md: 16, lg: 20 }, fontWeight: { regular: '400', bold: 'bold' }, title: {}, body: {}, button: {} } }));
-// Mocked by path so it keeps applying however the screen imports it: a
-// virtual mock of a bare specifier silently stops matching when the screen's
-// import changes, and suppresses the "module not found" that would reveal it.
-jest.mock('../utils/units', () => ({
-  toDisplayWeight: (v: number) => v,
-  toDisplayVolume: (v: number) => v,
-  convertWeight: (v: number) => v,
-  WeightUnit: {},
+// The real units module, not identity stubs: stubs hid a kg user's Max Vol /
+// Set being converted as if it were lbs.
+let mockWeightUnit = 'lbs';
+jest.mock('../context/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 1, weight_unit: mockWeightUnit } }),
 }));
 
 const nav = createMockNavigation();
@@ -67,7 +64,19 @@ describe('ExerciseDetailScreen', () => {
 
   it('shows Max Vol / Set from the backend-computed max_set_volume, not a client recomputation', async () => {
     const { getByText } = render(<ExerciseDetailScreen navigation={nav as any} route={route as any} />);
-    await waitFor(() => expect(getByText(/1,500|1500/)).toBeTruthy());
+    await waitFor(() => expect(getByText('1.5k lbs')).toBeTruthy());
+  });
+
+  it('shows a kg user their Max Vol / Set in kg as sent, without converting it again', async () => {
+    // Stored weights are in the user's current unit, so max_set_volume is too.
+    mockWeightUnit = 'kg';
+    try {
+      const { getByText, queryByText } = render(<ExerciseDetailScreen navigation={nav as any} route={route as any} />);
+      await waitFor(() => expect(getByText('1.5k kg')).toBeTruthy());
+      expect(queryByText('680 kg')).toBeNull();
+    } finally {
+      mockWeightUnit = 'lbs';
+    }
   });
 
   it('dates a history session on its own day, not the day before', async () => {

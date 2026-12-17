@@ -19,7 +19,7 @@ import { fmtHold } from '../../components/workout/types';
 import { GPS_DISTANCE_UNIT_KEY, elevationLabel, toDisplayDistance, toDisplayElevation } from '../../utils/units';
 import { usePurchase } from '../../context/PurchaseContext';
 import { SCORE_RANK_COLORS } from '../../constants/strengthRanks';
-import { fmtOrdinal } from '../../utils/prFormat';
+import { fmtOrdinal, fmtMinSec } from '../../utils/prFormat';
 import Collapsible, { useCollapseAnim } from '../../components/Collapsible';
 import SegmentedControl from '../../components/SegmentedControl';
 
@@ -303,12 +303,6 @@ export default function PersonalRecordsScreen({ navigation }: Props) {
     const q = query.toLowerCase();
     return cardioSections.filter(s => s.title.toLowerCase().includes(q));
   }, [cardioSections, query]);
-
-  const fmtTime = (mins: number) => {
-    const m = Math.floor(mins);
-    const s = Math.round((mins - m) * 60);
-    return `${m}:${String(s).padStart(2, '0')}`;
-  };
 
   // distance_km is always true km — convert to the user's preferred unit for display.
   const fmtDistance = (km: number) => {
@@ -647,7 +641,7 @@ export default function PersonalRecordsScreen({ navigation }: Props) {
                 </View>
                 <View style={styles.rowRight}>
                   <Text style={[styles.rowValue, { color: colors.prGold }]}>
-                    {item.kind === 'time' ? fmtTime(item.time_min)
+                    {item.kind === 'time' ? fmtMinSec(item.time_min)
                       : item.kind === 'hold' ? fmtHold(item.time_min)
                         : item.kind === 'elevation' ? `${Math.round(toDisplayElevation(item.metres, distanceUnit))} ${elevationLabel(distanceUnit)}`
                           : fmtDistance(item.distance_km)}

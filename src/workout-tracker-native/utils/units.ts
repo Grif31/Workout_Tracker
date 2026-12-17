@@ -21,11 +21,16 @@ export function toDisplayWeight(value: number, unit: WeightUnit): string {
 // Workout volume is the exception: the backend always reports it in lbs
 // (canonical), so it does get converted for kg users.
 export function toDisplayVolume(lbs: number, unit: WeightUnit): string {
-  const val = unit === 'kg' ? lbs * KG_PER_LB : lbs;
-  const suffix = unit;
-  if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}M ${suffix}`;
-  if (val >= 1_000) return `${(val / 1_000).toFixed(1)}k ${suffix}`;
-  return `${Math.round(val)} ${suffix}`;
+  return fmtVolume(unit === 'kg' ? lbs * KG_PER_LB : lbs, unit);
+}
+
+// For volumes the backend computes from stored weights (per-exercise stats),
+// which are already in the user's unit: converting them again would show a
+// kg user 45% of the real figure.
+export function fmtVolume(val: number, unit: WeightUnit): string {
+  if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}M ${unit}`;
+  if (val >= 1_000) return `${(val / 1_000).toFixed(1)}k ${unit}`;
+  return `${Math.round(val)} ${unit}`;
 }
 
 // Exact volume for surfaces that show a precise total (Workout Details'
