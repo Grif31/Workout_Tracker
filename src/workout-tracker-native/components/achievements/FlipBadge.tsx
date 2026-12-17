@@ -13,7 +13,7 @@ import { BADGE_ART, BADGE_METALS, type BadgeArtKey, type BadgeMetal, type Gradie
 import { reduceMotion } from '../../utils/motion';
 import { BADGE_VIEWBOX, gradientStops } from './AchievementBadge';
 import { BACK_MIRROR } from './BadgeBack';
-import { badgeRestAngle, showsBack } from './badgeSpin';
+import { GLINT_TILT, GLINT_WIDTH, badgeRestAngle, glintOffset, glintStrength, showsBack } from './badgeSpin';
 
 interface Props {
   front: React.ReactNode;
@@ -51,10 +51,6 @@ const MAX_SLICES = 24;
 const BAND_COS = 0.03;
 // Past a tap's wobble, so a tap still flips
 const DRAG_SLOP = 8;
-// The glint: a soft bright band, in badge units, that crosses the face
-const GLINT_WIDTH = 18;
-const GLINT_PARK = 1.7;
-const GLINT_TILT = 20;
 // Tilting the phone about 25 degrees from how it's held carries the glint across
 const PHONE_GAIN = 2.8;
 // How fast "how it's held" catches up with the phone, per reading every
@@ -198,7 +194,7 @@ function Shade({ angle, turned, shape, size, mirrored }: {
  * moves when the phone does. Mounted only without Reduce Motion: unmounting
  * stops the sensor.
  */
-function PhoneTilt({ tilt }: { tilt: SharedValue<number> }) {
+export function PhoneTilt({ tilt }: { tilt: SharedValue<number> }) {
   const gravity = useAnimatedSensor(SensorType.GRAVITY, { interval: PHONE_MS });
   const held = useSharedValue<{ x: number; y: number } | null>(null);
   useAnimatedReaction(() => gravity.sensor.get(), g => {
@@ -226,9 +222,7 @@ function Glint({ angle, turned, phone, shape, size, mirrored, strength }: {
   shape: BadgeArtKey; size: number; mirrored: boolean; strength: number;
 }) {
   const props = useAnimatedProps(() => {
-    const t = sinOf(angle.get() + turned) + phone.get();
-    const at = t === 0 ? -GLINT_PARK : Math.sign(t) * (-GLINT_PARK + 2.8 * Math.min(1.25, Math.abs(t)));
-    return { x: 32 + at * 44 - GLINT_WIDTH / 2 };
+    return { x: 32 + glintOffset(sinOf(angle.get() + turned) + phone.get()) - GLINT_WIDTH / 2 };
   });
   return (
     <View style={styles.face} pointerEvents="none">
@@ -346,7 +340,7 @@ export default function FlipBadge({ front, back, flipped, size, shape, metal, on
   const unit = size / 80;
   const spanTop = BADGE_ART[shape].span[0] - 1.5;
   const spanBottom = BADGE_ART[shape].span[1] + 1.5;
-  const strength = metal === 'locked' ? 0.22 : 0.55;
+  const strength = glintStrength(metal === 'locked');
 
   const lifted = useAnimatedStyle(() => ({ transform: [{ scale: lift.get() }] }));
 

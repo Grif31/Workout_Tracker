@@ -16,3 +16,21 @@ export function showsBack(restAngle: number): boolean {
   'worklet';
   return Math.abs(Math.round(restAngle / 180)) % 2 === 1;
 }
+
+// The glint: a soft bright band, in badge units, that crosses the face
+export const GLINT_WIDTH = 18;
+const GLINT_PARK = 1.7;
+export const GLINT_TILT = 20;
+export const glintStrength = (locked: boolean) => (locked ? 0.22 : 0.55);
+
+/**
+ * Where the glint's middle sits across a face, in badge units from its
+ * centre. `t` is how far the face has turned (the sine of its angle) plus the
+ * phone's tilt: still, the glint rests off the face, and turning carries it
+ * across from the side it tilts toward.
+ */
+export function glintOffset(t: number): number {
+  'worklet';
+  const at = t === 0 ? -GLINT_PARK : Math.sign(t) * (-GLINT_PARK + 2.8 * Math.min(1.25, Math.abs(t)));
+  return at * 44;
+}

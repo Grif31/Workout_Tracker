@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BADGE_ART, BADGE_METALS, ROUND_CROWN, type BadgeArtKey, type BadgeMetal } from '../../../constants/badgeArt';
-import { OLIVE_LIGHT } from '../../../constants/achievements';
+import { OLIVE } from '../../../constants/achievements';
+import { GLINT_TILT, GLINT_WIDTH, glintOffset, glintStrength } from '../badgeSpin';
 import { mapBadgeUVs, pathShapes } from './pathShapes';
 
 // All in badge units: the face is 64 across, the art's viewBox 80.
@@ -15,6 +16,8 @@ export const HALF_THICKNESS = CORE_DEPTH / 2 + BEVEL_DEPTH;
 // Faces sit just proud of the metal caps, so they never fight them for depth
 const FACE_LIFT = 0.04;
 const CROWN_DEPTH = 0.9;
+// Fittings (rings, finials) are stroked 2.4 wide in the art: tubes that thick
+const FITTING_RADIUS = 1.2;
 
 // Tuning
 const RIM_ROUGHNESS = 0.28;
@@ -22,15 +25,16 @@ const LOCKED_ROUGHNESS = 0.6;
 // How dark a face gets turned side on, as FlipBadge's faces do
 const FACE_SHADE = 0.55;
 // The crown is lit by the room as well as the lights. Its leaves face the
-// viewer, where the room is brightest: at 0.45 they still came out near white
-const CROWN_ENV = 0.15;
+// viewer, where the room is brightest: at 0.45 they came out near white, and
+// from OLIVE_LIGHT at 0.15 still too pale a green
+const CROWN_ENV = 0.08;
 
 export interface BadgeMeshes {
   group: THREE.Group;
   /** Give the faces their pictures once captured */
   setFaces: (front: THREE.Texture, back: THREE.Texture) => void;
-  /** Turn it, in degrees: 0 shows the front */
-  setTurn: (deg: number) => void;
+  /** Turn it, in degrees (0 shows the front), and the phone's tilt for the glint */
+  setTurn: (deg: number, phone: number) => void;
   dispose: () => void;
 }
 
@@ -53,6 +57,57 @@ function faceGeometry(shapes: THREE.Shape[], back: boolean): THREE.BufferGeometr
   return geo;
 }
 
+/** Each stroked subpath as a tube, round at the ends as the art's linecap is */
+function fittingGeometries(d: string): THREE.BufferGeometry[] {
+  const out: THREE.BufferGeometry[] = [];
+  for (const path of pathShapes(d)) {
+    const pts = path.getPoints(8)
+      .filter((p, k, all) => k === 0 || p.distanceTo(all[k - 1]) > 1e-3)
+      .map(p => new THREE.Vector3(p.x, p.y, 0));
+    if (pts.length < 2) continue;
+    const curve = pts.length === 2 ? new THREE.LineCurve3(pts[0], pts[1]) : new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    const segments = Math.max(4, Math.ceil(curve.getLength() * 2));
+    out.push(new THREE.TubeGeometry(curve, segments, FITTING_RADIUS, 10, false));
+    for (const end of [pts[0], pts[pts.length - 1]]) {
+      out.push(new THREE.SphereGeometry(FITTING_RADIUS, 10, 8).translate(end.x, end.y, end.z));
+    }
+  }
+  return out;
+}
+
+// The glint as FlipBadge draws it: a band GLINT_WIDTH wide, tilted GLINT_TILT
+// degrees, fading in and out across its width. `mirror` -1 for the back, whose
+// x runs the other way as the viewer sees it
+const GLINT_VERTEX = `
+varying vec2 vPos;
+void main() {
+  vPos = position.xy;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const GLINT_FRAGMENT = `
+uniform float center;
+uniform float strength;
+uniform float mirror;
+varying vec2 vPos;
+void main() {
+  // Across the band: the art's rotate(tilt) about the centre, undone, with y up
+  float u = mirror * vPos.x * ${Math.cos((GLINT_TILT * Math.PI) / 180).toFixed(5)} - vPos.y * ${Math.sin((GLINT_TILT * Math.PI) / 180).toFixed(5)};
+  float a = strength * max(0.0, 1.0 - abs(u - center) / ${(GLINT_WIDTH / 2).toFixed(1)});
+  gl_FragColor = vec4(1.0, 1.0, 1.0, a);
+}`;
+
+function glintMaterial(strength: number, mirror: number) {
+  return new THREE.ShaderMaterial({
+    vertexShader: GLINT_VERTEX,
+    fragmentShader: GLINT_FRAGMENT,
+    uniforms: { center: { value: 0 }, strength: { value: strength }, mirror: { value: mirror } },
+    transparent: true,
+    depthWrite: false,
+    // Drawn over the face on the very same triangles
+    depthFunc: THREE.LessEqualDepth,
+  });
+}
+
 export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean): BadgeMeshes {
   const art = BADGE_ART[shape];
   const outline = pathShapes(art.shape);
@@ -70,12 +125,19 @@ export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean
   group.add(new THREE.Mesh(body, rim));
   owned.push(body, rim);
 
+  if (art.extra) {
+    for (const geo of fittingGeometries(art.extra)) {
+      group.add(new THREE.Mesh(geo, rim));
+      owned.push(geo);
+    }
+  }
+
   if (crown) {
     const leaves = new THREE.ExtrudeGeometry(pathShapes(art.crown ?? ROUND_CROWN), {
       depth: CROWN_DEPTH, bevelEnabled: true, bevelThickness: 0.25, bevelSize: 0.2, bevelSegments: 2, curveSegments: 6,
     });
     leaves.translate(0, 0, -CROWN_DEPTH / 2);
-    const olive = new THREE.MeshStandardMaterial({ color: OLIVE_LIGHT, metalness: 0, roughness: 0.55, envMapIntensity: CROWN_ENV });
+    const olive = new THREE.MeshStandardMaterial({ color: OLIVE, metalness: 0, roughness: 0.55, envMapIntensity: CROWN_ENV });
     group.add(new THREE.Mesh(leaves, olive));
     owned.push(leaves, olive);
   }
@@ -87,6 +149,9 @@ export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean
   // are, only darkened as they turn from the viewer. Lit, they came out washed
   // out, nearly white
   let faceMats: THREE.MeshBasicMaterial[] = [];
+  const strength = glintStrength(metal === 'locked');
+  const glints = [glintMaterial(strength, 1), glintMaterial(strength, -1)];
+  owned.push(...glints);
 
   return {
     group,
@@ -95,9 +160,18 @@ export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean
       faceMats = [front, back].map(map => new THREE.MeshBasicMaterial({ map, toneMapped: false }));
       group.add(new THREE.Mesh(frontGeo, faceMats[0]));
       group.add(new THREE.Mesh(backGeo, faceMats[1]));
+      glints.forEach((material, k) => {
+        const glint = new THREE.Mesh(k ? backGeo : frontGeo, material);
+        glint.renderOrder = 1;
+        group.add(glint);
+      });
     },
-    setTurn(deg) {
+    setTurn(deg, phone) {
       group.rotation.y = (deg * Math.PI) / 180;
+      const sin = Math.sin(group.rotation.y);
+      // The back is turned a half turn further: its sine is the front's, negated
+      glints[0].uniforms.center.value = glintOffset(sin + phone);
+      glints[1].uniforms.center.value = glintOffset(-sin + phone);
       const light = 1 - FACE_SHADE * (1 - Math.abs(Math.cos(group.rotation.y)));
       faceMats.forEach(m => m.color.setScalar(light));
     },

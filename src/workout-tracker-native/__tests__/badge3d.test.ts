@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mapBadgeUVs, pathShapes } from '../components/achievements/badge3d/pathShapes';
 import { HALF_THICKNESS, buildBadge } from '../components/achievements/badge3d/scene';
 import { BADGE_ART, type BadgeArtKey } from '../constants/badgeArt';
+import { glintOffset } from '../components/achievements/badgeSpin';
 
 const bounds = (shape: THREE.Shape) => {
   const box = new THREE.Box2();
@@ -69,8 +70,9 @@ describe('the badge mesh', () => {
     const crowned = buildBadge('plate', 'marble', true);
     expect(crowned.group.children).toHaveLength(plain.group.children.length + 1);
     crowned.setFaces(new THREE.Texture(), new THREE.Texture());
-    expect(crowned.group.children).toHaveLength(plain.group.children.length + 3);
-    const faces = crowned.group.children.slice(-2) as THREE.Mesh[];
+    // Two faces, and a glint over each
+    expect(crowned.group.children).toHaveLength(plain.group.children.length + 5);
+    const faces = crowned.group.children.slice(-4, -2) as THREE.Mesh[];
     const zs = faces.map(m => { m.geometry.computeBoundingBox(); return m.geometry.boundingBox!.max.z; });
     expect(zs[0]).toBeGreaterThan(HALF_THICKNESS);
     expect(zs[1]).toBeLessThan(-HALF_THICKNESS);
@@ -78,5 +80,43 @@ describe('the badge mesh', () => {
     expect((faces[1].geometry.getAttribute('normal') as THREE.BufferAttribute).getZ(0)).toBe(-1);
     plain.dispose();
     crowned.dispose();
+  });
+});
+
+describe('every badge in 3D', () => {
+  it('builds each shape, with its fittings as metal tubes', () => {
+    for (const key of Object.keys(BADGE_ART) as BadgeArtKey[]) {
+      const badge = buildBadge(key, 'silver', false);
+      const meshes = badge.group.children as THREE.Mesh[];
+      const tubes = meshes.filter(m => m.geometry instanceof THREE.TubeGeometry);
+      expect(tubes.length).toBe(BADGE_ART[key].extra ? (BADGE_ART[key].extra.match(/M/g) ?? []).length : 0);
+      for (const m of meshes) {
+        m.geometry.computeBoundingBox();
+        const box = m.geometry.boundingBox!;
+        // Nothing NaN, and nothing past the art's 80-unit viewBox
+        expect(Number.isFinite(box.min.x + box.max.x + box.min.y + box.max.y)).toBe(true);
+        expect(Math.max(-box.min.x, box.max.x, -box.min.y, box.max.y)).toBeLessThanOrEqual(40);
+      }
+      badge.dispose();
+    }
+  });
+
+  it('carries the glint across the face as FlipBadge does, mirrored on the back', () => {
+    const badge = buildBadge('plate', 'gold', false);
+    badge.setFaces(new THREE.Texture(), new THREE.Texture());
+    const glints = (badge.group.children as THREE.Mesh[])
+      .map(m => m.material)
+      .filter((m): m is THREE.ShaderMaterial => m instanceof THREE.ShaderMaterial);
+    expect(glints).toHaveLength(2);
+    badge.setTurn(0, 0);
+    // Face on and still, it rests off the face
+    expect(glints[0].uniforms.center.value).toBeCloseTo(glintOffset(0));
+    expect(Math.abs(glints[0].uniforms.center.value)).toBeGreaterThan(40);
+    badge.setTurn(20, 0.1);
+    const sin = Math.sin((20 * Math.PI) / 180);
+    expect(glints[0].uniforms.center.value).toBeCloseTo(glintOffset(sin + 0.1));
+    expect(glints[1].uniforms.center.value).toBeCloseTo(glintOffset(-sin + 0.1));
+    expect(glints[1].uniforms.mirror.value).toBe(-1);
+    badge.dispose();
   });
 });

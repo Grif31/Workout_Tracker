@@ -12,6 +12,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { BadgeArtKey, BadgeMetal } from '../../constants/badgeArt';
 import { badgeRestAngle, showsBack } from './badgeSpin';
 import { buildBadge } from './badge3d/scene';
+import { PhoneTilt } from './FlipBadge';
 
 /**
  * SPIKE: the badge as a real 3D object (three.js on expo-gl), in place of
@@ -75,6 +76,8 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
   const rest = useSharedValue(flipped ? 180 : 0);
   const startAngle = useSharedValue(0);
   const lift = useSharedValue(1);
+  // The phone's tilt from how it's held, for the glint
+  const phone = useSharedValue(0);
   const [ready, setReady] = useState(false);
   const [glReady, setGlReady] = useState(false);
   const [faces, setFaces] = useState<{ front: string; back: string } | null>(null);
@@ -173,11 +176,14 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
     const g = { context, renderer, scene, badge, dirty: true, frame: 0 };
     gl.current = g;
     let last = NaN;
+    let lastPhone = NaN;
     const draw = () => {
       if (gl.current !== g) return;
       const a = angle.get();
-      if (a !== last || g.dirty) {
-        badge.setTurn(a);
+      const p = phone.get();
+      if (a !== last || p !== lastPhone || g.dirty) {
+        badge.setTurn(a, p);
+        lastPhone = p;
         renderer.render(scene, camera);
         context.endFrameEXP();
         last = a;
@@ -230,6 +236,7 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
   return (
     <GestureDetector gesture={gesture}>
       <Reanimated.View style={[{ width: size, height: size }, lifted]} collapsable={false}>
+        <PhoneTilt tilt={phone} />
         <View style={styles.offscreen} pointerEvents="none">
           <View ref={frontRef} collapsable={false} style={{ width: texturePts, height: texturePts }}>
             {React.cloneElement(front, { size: texturePts })}
