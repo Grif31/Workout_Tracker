@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BADGE_ART, BADGE_METALS, ROUND_CROWN, type BadgeArtKey, type BadgeMetal } from '../../../constants/badgeArt';
-import { OLIVE } from '../../../constants/achievements';
+import { OLIVE_LIGHT } from '../../../constants/achievements';
 import { mapBadgeUVs, pathShapes } from './pathShapes';
 
 // All in badge units: the face is 64 across, the art's viewBox 80.
@@ -19,13 +19,18 @@ const CROWN_DEPTH = 0.9;
 // Tuning
 const RIM_ROUGHNESS = 0.28;
 const LOCKED_ROUGHNESS = 0.6;
-const FACE_ROUGHNESS = 0.5;
-const FACE_ENV = 0.35;
+// How dark a face gets turned side on, as FlipBadge's faces do
+const FACE_SHADE = 0.55;
+// The crown is lit by the room as well as the lights. Its leaves face the
+// viewer, where the room is brightest: at 0.45 they still came out near white
+const CROWN_ENV = 0.15;
 
 export interface BadgeMeshes {
   group: THREE.Group;
   /** Give the faces their pictures once captured */
   setFaces: (front: THREE.Texture, back: THREE.Texture) => void;
+  /** Turn it, in degrees: 0 shows the front */
+  setTurn: (deg: number) => void;
   dispose: () => void;
 }
 
@@ -70,7 +75,7 @@ export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean
       depth: CROWN_DEPTH, bevelEnabled: true, bevelThickness: 0.25, bevelSize: 0.2, bevelSegments: 2, curveSegments: 6,
     });
     leaves.translate(0, 0, -CROWN_DEPTH / 2);
-    const olive = new THREE.MeshStandardMaterial({ color: OLIVE, metalness: 0, roughness: 0.55 });
+    const olive = new THREE.MeshStandardMaterial({ color: OLIVE_LIGHT, metalness: 0, roughness: 0.55, envMapIntensity: CROWN_ENV });
     group.add(new THREE.Mesh(leaves, olive));
     owned.push(leaves, olive);
   }
@@ -78,17 +83,23 @@ export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean
   const frontGeo = faceGeometry(outline, false);
   const backGeo = faceGeometry(outline, true);
   owned.push(frontGeo, backGeo);
-  let faceMats: THREE.Material[] = [];
+  // The faces are pictures already drawn with their own light: shown as they
+  // are, only darkened as they turn from the viewer. Lit, they came out washed
+  // out, nearly white
+  let faceMats: THREE.MeshBasicMaterial[] = [];
 
   return {
     group,
     setFaces(front, back) {
       faceMats.forEach(m => m.dispose());
-      faceMats = [front, back].map(map => new THREE.MeshStandardMaterial({
-        map, metalness: 0, roughness: FACE_ROUGHNESS, envMapIntensity: FACE_ENV, transparent: false,
-      }));
+      faceMats = [front, back].map(map => new THREE.MeshBasicMaterial({ map, toneMapped: false }));
       group.add(new THREE.Mesh(frontGeo, faceMats[0]));
       group.add(new THREE.Mesh(backGeo, faceMats[1]));
+    },
+    setTurn(deg) {
+      group.rotation.y = (deg * Math.PI) / 180;
+      const light = 1 - FACE_SHADE * (1 - Math.abs(Math.cos(group.rotation.y)));
+      faceMats.forEach(m => m.color.setScalar(light));
     },
     dispose() {
       owned.forEach(o => o.dispose());

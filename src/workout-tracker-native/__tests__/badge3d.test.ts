@@ -44,7 +44,7 @@ describe('badge outline to three shapes', () => {
     for (let k = 0; k < pos.count; k++) {
       // Back in SVG units, the viewBox runs -8..72
       expect(uv.getX(k) * 80 - 8).toBeCloseTo(pos.getX(k) + 32);
-      expect((1 - uv.getY(k)) * 80 - 8).toBeCloseTo(32 - pos.getY(k));
+      expect(uv.getY(k) * 80 - 8).toBeCloseTo(32 - pos.getY(k));
     }
     mapBadgeUVs(geo, true);
     expect(geo.getAttribute('uv').getX(0)).toBeCloseTo(1 - uv.getX(0));

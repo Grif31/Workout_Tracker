@@ -6,6 +6,7 @@ import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpri
 import { Gesture, GestureDetector, type PanGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
+import './badge3d/hermesGlobals';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { BadgeArtKey, BadgeMetal } from '../../constants/badgeArt';
@@ -45,8 +46,7 @@ const TEXTURE_PX = 1024;
 const CAPTURE_DELAY_MS = 120;
 
 // Tuning
-const AMBIENT = 0.5;
-const KEY = 2.2;
+const KEY = 1.4;
 const FILL = 0.6;
 const ENVIRONMENT = 0.9;
 
@@ -57,10 +57,12 @@ THREE.ColorManagement.enabled = false;
 function uploadTexture(gl: ExpoWebGLRenderingContext, uri: string): THREE.Texture {
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-  // expo-gl takes a file in place of pixels
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, { localUri: uri } as unknown as ImageData);
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  // expo-gl reads only file:// URIs, and loads nothing (silently) from a bare
+  // path, which is what view-shot's tmpfile gives on iOS
+  const fileUri = uri.startsWith('file://') ? uri : `file://${uri}`;
+  // expo-gl takes a file in place of pixels. It loads the top row first and
+  // can't flip it (no UNPACK_FLIP_Y_WEBGL): mapBadgeUVs puts the top at v 0
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, { localUri: fileUri } as unknown as ImageData);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -133,6 +135,9 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
       width, height, style: {}, clientWidth: width, clientHeight: height,
       addEventListener: () => {}, removeEventListener: () => {},
     } as unknown as HTMLCanvasElement;
+    // three reads the drawing size off gl.canvas (resetState), which expo-gl's context lacks
+    const glWithCanvas = context as unknown as { canvas?: HTMLCanvasElement };
+    if (!glWithCanvas.canvas) glWithCanvas.canvas = canvas;
     const renderer = new THREE.WebGLRenderer({ canvas, context: context as unknown as WebGL2RenderingContext, alpha: true });
     renderer.setPixelRatio(1);
     renderer.setSize(width, height, false);
@@ -146,7 +151,6 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
     const camera = new THREE.PerspectiveCamera((2 * Math.atan(view / 2 / distance) * 180) / Math.PI, width / height, distance / 4, distance * 4);
     camera.position.set(0, 0, distance);
 
-    scene.add(new THREE.AmbientLight(0xffffff, AMBIENT * Math.PI));
     const key = new THREE.DirectionalLight(0xffffff, KEY);
     key.position.set(-0.6, 0.9, 1);
     scene.add(key);
@@ -173,7 +177,7 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
       if (gl.current !== g) return;
       const a = angle.get();
       if (a !== last || g.dirty) {
-        badge.group.rotation.y = (a * Math.PI) / 180;
+        badge.setTurn(a);
         renderer.render(scene, camera);
         context.endFrameEXP();
         last = a;

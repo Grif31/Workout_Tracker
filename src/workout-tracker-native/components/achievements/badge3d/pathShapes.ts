@@ -136,7 +136,8 @@ export function mapBadgeUVs(geometry: THREE.BufferGeometry, mirrored: boolean) {
   for (let k = 0; k < pos.count; k++) {
     const [x, y] = [pos.getX(k), pos.getY(k)];
     uv[k * 2] = mirrored ? (40 - x) / 80 : (x + 40) / 80;
-    uv[k * 2 + 1] = (y + 40) / 80;
+    // v runs down the picture, top row first, as expo-gl loads it
+    uv[k * 2 + 1] = (40 - y) / 80;
   }
   geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
 }
