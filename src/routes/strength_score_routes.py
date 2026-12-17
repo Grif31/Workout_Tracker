@@ -6,6 +6,11 @@ from models import db, Exercise, Set, Workout, User, ExerciseTemplate, PersonalR
 strength_score_bp = Blueprint('strength_score_bp', __name__)
 
 
+# Sets of up to this many reps are close enough to a max for their Epley
+# estimate to outrank a lighter logged single
+_LOW_REP_MAX = 5
+
+
 def _percentile_data_by_key(user_id, templates_by_key, gender, unit_to_lbs, bw_lbs, age_factor):
     """Best-1RM + percentile for every standards_key in templates_by_key.
 
@@ -30,6 +35,25 @@ def _percentile_data_by_key(user_id, templates_by_key, gender, unit_to_lbs, bw_l
             Exercise.exercise_template_id.in_(all_ids),
             Set.reps == 1,
             Set.weight.isnot(None),
+            # A warm-up single is a step on the way up, not a max
+            db.or_(Set.set_type.is_(None), Set.set_type != 'W'),
+        )
+        .group_by(Exercise.exercise_template_id)
+        .all()
+    )
+    low_rep_1rm_by_template = dict(
+        db.session.query(
+            Exercise.exercise_template_id,
+            db.func.max(Set.weight * (1 + Set.reps / 30.0)),
+        )
+        .join(Set, Set.exercise_id == Exercise.id)
+        .join(Workout, Exercise.workout_id == Workout.id)
+        .filter(
+            Workout.user_id == user_id,
+            Exercise.exercise_template_id.in_(all_ids),
+            Set.reps >= 2,
+            Set.reps <= _LOW_REP_MAX,
+            Set.weight > 0,
         )
         .group_by(Exercise.exercise_template_id)
         .all()
@@ -55,13 +79,18 @@ def _percentile_data_by_key(user_id, templates_by_key, gender, unit_to_lbs, bw_l
     for standards_key, template_ids in templates_by_key.items():
         true_1rm = _best_for(true_1rm_by_template, template_ids)
         est_1rm = _best_for(est_1rm_by_template, template_ids)
-        true_1rms[standards_key] = true_1rm
-        # A logged true 1RM (an actual single-rep set) is more trustworthy than
-        # an Epley estimate from a different, submaximal set — the formula can
-        # overshoot at higher rep ranges and claim a user is stronger than their
-        # real, achieved single. Prefer the true 1RM whenever one exists; only
-        # fall back to the estimate when no true 1RM has been logged at all.
-        best_1rms[standards_key] = true_1rm if true_1rm > 0 else est_1rm
+        low_rep_1rm = _best_for(low_rep_1rm_by_template, template_ids)
+        # A logged single beats an Epley estimate from a high-rep set, which
+        # can overshoot and claim more than the lifter's real best. But only a
+        # heavier single: a light one (225 x 1) used to hide 405 x 2 entirely.
+        # Within a few reps the estimate is close, so a heavier low-rep set wins.
+        if true_1rm > 0:
+            best = max(true_1rm, low_rep_1rm)
+        else:
+            best = est_1rm
+        best_1rms[standards_key] = best
+        # Reported only when the number shown is that single
+        true_1rms[standards_key] = true_1rm if true_1rm > 0 and best == true_1rm else 0.0
 
     # Pull-up / Dip bodyweight fallback: standards (and logged weighted sets)
     # are on the ADDED-weight scale, so estimate added 1RM as Epley total
