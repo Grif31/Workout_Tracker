@@ -9,6 +9,8 @@ import { typography } from '../../theme/typography';
 import AchievementBadge from './AchievementBadge';
 import BadgeBack, { backLines, fitBack, underLines } from './BadgeBack';
 import FlipBadge from './FlipBadge';
+import Badge3D from './Badge3D';
+import { reduceMotion } from '../../utils/motion';
 import AchievementShareCard from '../share/AchievementShareCard';
 import { captureAndShare } from '../../utils/shareCapture';
 import { amountText, badgeDate, earnedLine, goalText, shareLine, type EarnedState, type LadderBadge, type Track } from '../../utils/achievements';
@@ -44,6 +46,9 @@ const FLIP_DELAY_MS = 600;
 const STRIP_BADGE = 48;
 const STRIP_ITEM = STRIP_BADGE + spacing.sm;
 /** A press this soon after a drag is the drag's own lift, not a tap */
+// SPIKE: the plate drawn as a real 3D object
+const BADGE_3D_ART: BadgeArtKey[] = ['plate'];
+
 const DRAG_PRESS_MS = 250;
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 const LIFT_IN = { duration: 280, easing: EASE_OUT };
@@ -198,26 +203,31 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
             accessibilityHint={flipped ? 'Turns the badge back over' : 'Turns the badge over'}
           >
             <StepIn key={detail.key} dir={stepDir}>
-            <FlipBadge
-              size={size}
-              flipped={flipped}
-              shape={look.art}
-              metal={look.metal}
-              onDragStart={() => { lastDrag.current = Date.now(); stopFlipTimer(); }}
-              onDragEnd={isBack => { lastDrag.current = Date.now(); setFlipped(isBack); }}
-              front={
-                <AchievementBadge
-                  badgeKey={detail.key} size={size} threshold={detail.threshold}
-                  weightUnit={weightUnit} locked={!earned}
-                />
-              }
-              back={
-                <BadgeBack
-                  badgeKey={detail.key} size={size} title={detail.title} threshold={detail.threshold}
-                  weightUnit={weightUnit} earned={earnedBack} progress={progress}
-                />
-              }
-            />
+            {(() => {
+              const turning = {
+                size,
+                flipped,
+                shape: look.art,
+                metal: look.metal,
+                onDragStart: () => { lastDrag.current = Date.now(); stopFlipTimer(); },
+                onDragEnd: (isBack: boolean) => { lastDrag.current = Date.now(); setFlipped(isBack); },
+                front: (
+                  <AchievementBadge
+                    badgeKey={detail.key} size={size} threshold={detail.threshold}
+                    weightUnit={weightUnit} locked={!earned}
+                  />
+                ),
+                back: (
+                  <BadgeBack
+                    badgeKey={detail.key} size={size} title={detail.title} threshold={detail.threshold}
+                    weightUnit={weightUnit} earned={earnedBack} progress={progress}
+                  />
+                ),
+              };
+              return BADGE_3D_ART.includes(look.art) && !reduceMotion()
+                ? <Badge3D {...turning} crown={'top' in look && !!look.top && look.metal === 'marble'} />
+                : <FlipBadge {...turning} />;
+            })()}
             </StepIn>
           </Pressable>
           {under.length > 0 && (

@@ -146,6 +146,11 @@ jest.mock('react-native-view-shot', () => ({
   captureRef: jest.fn(() => Promise.resolve('file://mock.png')),
 }));
 
+// No GL in jest: the 3D badge stays on its flat stand-in
+jest.mock('expo-gl', () => ({
+  GLView: () => null,
+}));
+
 jest.mock('expo-sharing', () => ({
   shareAsync: jest.fn(() => Promise.resolve()),
   isAvailableAsync: jest.fn(() => Promise.resolve(true)),
