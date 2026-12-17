@@ -6,6 +6,7 @@ Backend only; live for every app version.
 
 ### Bug Fixes
 - Admin dashboard: "today" follows Eastern time (`ADMIN_TZ` overrides), not the server's UTC, so workouts logged on a US evening count as today instead of showing 0.
+- Strength Score: a lighter single no longer hides a heavier set of 2 to 5 reps, so a 405 x 2 lift scores from about 432 instead of a 225 single. Warm-up singles no longer count as your 1RM.
 
 ## 1.2.4 (2026-12-15)
 

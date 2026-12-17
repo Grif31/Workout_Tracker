@@ -69,6 +69,34 @@ class TestTrueOneRepMaxPriority:
         bench = next(e for e in body['big6'] if e['exercise'] == 'Bench Press')
         assert bench['estimated_1rm'] == 300
 
+    def test_heavier_low_rep_set_beats_a_lighter_single(self, client, auth_token, registered_user):
+        # A 225 single used to hide 405 x 2 entirely (a 405 RDL scored as 225)
+        client.patch('/api/me', json={'gender': 'male', 'bodyweight': 185}, headers=auth_headers(auth_token))
+        tid = create_standards_exercise(client, auth_token, 'Bench Press', 'Bench Press')
+
+        post_strength_workout(client, auth_token, tid, 'Bench Press', [{'reps': 1, 'weight': 185}])
+        # 275 x 2 -> 275 * (1 + 2/30) = 293.3
+        post_strength_workout(client, auth_token, tid, 'Bench Press', [{'reps': 2, 'weight': 275}])
+
+        body = client.get('/api/stats/strength-score', headers=auth_headers(auth_token)).get_json()
+        bench = next(e for e in body['big6'] if e['exercise'] == 'Bench Press')
+        assert bench['estimated_1rm'] == 293.3
+        assert bench['is_true_1rm'] is False
+
+    def test_warm_up_single_is_not_a_true_1rm(self, client, auth_token, registered_user):
+        client.patch('/api/me', json={'gender': 'male', 'bodyweight': 185}, headers=auth_headers(auth_token))
+        tid = create_standards_exercise(client, auth_token, 'Bench Press', 'Bench Press')
+
+        post_strength_workout(client, auth_token, tid, 'Bench Press', [
+            {'reps': 1, 'weight': 135, 'set_type': 'W'},
+            {'reps': 6, 'weight': 250},
+        ])
+
+        body = client.get('/api/stats/strength-score', headers=auth_headers(auth_token)).get_json()
+        bench = next(e for e in body['big6'] if e['exercise'] == 'Bench Press')
+        assert bench['estimated_1rm'] == 300
+        assert bench['is_true_1rm'] is False
+
 
 class TestStrengthScoreHistory:
     """GET /api/stats/strength-score/history — the standalone snapshot list the
