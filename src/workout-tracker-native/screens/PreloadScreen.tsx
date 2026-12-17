@@ -8,9 +8,10 @@ import { appCache } from '../utils/appCache';
 import { toLocalDateStr } from '../utils/date';
 import { writeWidgetGreekRank, writeWidgetSnapshot, writeWidgetWeek } from '../utils/widgetData';
 import { buildScores } from '../utils/widgetSnapshot';
-import SplashView from '../components/SplashView';
+import { SPLASH_BG } from '../components/SplashOverlay';
 
-type Props = { onComplete: () => void };
+// Drives the bar on SplashOverlay, which RootNav lays over this screen
+type Props = { progress: Animated.Value; onComplete: () => void };
 
 // apiFetch has no timeout, so one stalled request on a bad connection would
 // hold the splash until the OS gives up. Past this the app opens anyway: every
@@ -53,9 +54,8 @@ function writeWidgetsFromPreload(userId: number | undefined) {
   }
 }
 
-export default function PreloadScreen({ onComplete }: Props) {
+export default function PreloadScreen({ progress, onComplete }: Props) {
   const { user } = useAuth();
-  const progress = useRef(new Animated.Value(0)).current;
   const completed = useRef(0);
   const finished = useRef(false);
   const finish = () => {
@@ -105,37 +105,9 @@ export default function PreloadScreen({ onComplete }: Props) {
     return () => clearTimeout(giveUp);
   }, []);
 
-  return (
-    <SplashView>
-      {/* Bar sits on the fixed splash background — fixed white, not theme tokens */}
-      <View style={styles.barTrack}>
-        <Animated.View
-          style={[
-            styles.barFill,
-            {
-              width: progress.interpolate({
-                inputRange: [0, 1],
-                outputRange: ['0%', '100%'],
-              }),
-            },
-          ]}
-        />
-      </View>
-    </SplashView>
-  );
+  return <View style={styles.container} />;
 }
 
 const styles = StyleSheet.create({
-  barTrack: {
-    width: '50%',
-    height: 3,
-    borderRadius: 2,
-    overflow: 'hidden',
-    backgroundColor: 'rgba(255,255,255,0.18)',
-  },
-  barFill: {
-    height: '100%',
-    borderRadius: 2,
-    backgroundColor: '#fff',
-  },
+  container: { flex: 1, backgroundColor: SPLASH_BG },
 });

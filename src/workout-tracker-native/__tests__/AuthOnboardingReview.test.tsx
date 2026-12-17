@@ -1,4 +1,5 @@
 import React from 'react';
+import { Animated } from 'react-native';
 import { render, fireEvent, act } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { mockFetch, createMockNavigation, createMockRoute } from './testUtils';
@@ -50,7 +51,7 @@ describe('PreloadScreen', () => {
     // Every request hangs forever
     (global.fetch as jest.Mock) = jest.fn(() => new Promise(() => {}));
     const onComplete = jest.fn();
-    render(<PreloadScreen onComplete={onComplete} />);
+    render(<PreloadScreen progress={new Animated.Value(0)} onComplete={onComplete} />);
 
     await act(async () => { jest.advanceTimersByTime(PRELOAD_MAX_WAIT_MS - 100); });
     expect(onComplete).not.toHaveBeenCalled();

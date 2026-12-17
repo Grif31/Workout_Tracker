@@ -13,13 +13,13 @@ Read the root `CLAUDE.md` and `src/workout-tracker-native/CLAUDE.md` first. In p
 - **Native driver where possible.** Opacity and transforms run native; width, height, colors and other layout props need `useNativeDriver: false`. One view can't be driven by both (see the comment in `components/GenerateAction.tsx`). Say which driver each idea needs.
 - **No per-second or per-keystroke animation triggers** on screens that tick (WorkoutLog's timers, GPS run). The Live Activity notes explain why updates are kept to real changes.
 - **Theme tokens, no hardcoded colors**, PR gold from `constants/prColors.ts`.
-- **Reduce Motion:** big movement (zooms, slides, bounces) should fall back to a fade when `AccessibilityInfo.isReduceMotionEnabled()` is true, as `components/SplashExit.tsx` does. Flag ideas that need this.
+- **Reduce Motion:** big movement (zooms, slides, bounces) should fall back to a fade when `AccessibilityInfo.isReduceMotionEnabled()` is true, as `components/SplashOverlay.tsx` does. Flag ideas that need this.
 - **FlatList headers:** never suggest something that requires passing a bare function to `ListHeaderComponent` (remounts replay entrance animations).
 
 ## Research passes
 
 ### 1. Inventory what already moves
-Grep for `Animated.`, `LayoutAnimation`, `Easing`, `PressableScale`, `useCollapseAnim`, `Animated.stagger`, `Animated.loop`. List the reusable motion primitives (`PressableScale`, `Collapsible`, `SegmentedControl`, `GenerateAction`, `SplashExit`, `StreakFlame`, `ScoreRing`, `PercentileBar`, `ToastBanner`, `UndoBar`, anything else you find) and the conventions they set (durations, easing, spring settings). New proposals should reuse these and match their feel; an idea that is "use PressableScale here too" is cheap and valuable.
+Grep for `Animated.`, `LayoutAnimation`, `Easing`, `PressableScale`, `useCollapseAnim`, `Animated.stagger`, `Animated.loop`. List the reusable motion primitives (`PressableScale`, `Collapsible`, `SegmentedControl`, `GenerateAction`, `SplashOverlay`, `StreakFlame`, `ScoreRing`, `PercentileBar`, `ToastBanner`, `UndoBar`, anything else you find) and the conventions they set (durations, easing, spring settings). New proposals should reuse these and match their feel; an idea that is "use PressableScale here too" is cheap and valuable.
 
 ### 2. Walk every screen
 Go through `screens/**` and the large components (`WorkoutLog.tsx`, `WorkoutDetails.tsx`, `components/workout/`, `components/coach/`, `components/dashboard/`, `components/share/`, `components/onboarding/`). For each, look for:

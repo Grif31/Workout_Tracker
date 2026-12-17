@@ -151,7 +151,7 @@ describe('code guardrails', () => {
   const RAW_ANIMATION_ALLOWED: Record<string, [number, string]> = {
     'utils/motion.ts': [3, 'the helpers themselves'],
     'components/HoldButton.tsx': [2, 'the hold-to-confirm fill is the confirmation'],
-    'components/SplashExit.tsx': [1, 'reads Reduce Motion itself and fades instead of zooming'],
+    'components/SplashOverlay.tsx': [1, 'reads Reduce Motion itself and fades instead of zooming'],
     'components/RankUpCard.tsx': [8, 'reads Reduce Motion itself and crossfades'],
     'screens/DashboardTab/WorkoutSummaryScreen.tsx': [1, 'the trophy pop is skipped by its own Reduce Motion check'],
     'screens/PreloadScreen.tsx': [1, 'a loading progress fill'],
