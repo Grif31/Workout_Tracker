@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.4 update (2026-12-17)
+
+Over the air to 1.2.4 builds (update group 6c3fb190, commit 94e82e0).
+
+### Bug Fixes
+- Launch is one smooth splash: the logo no longer blinks out between loading steps.
+- Exercise detail charts draw once instead of replaying when you switch tabs.
+- Badges: the olive crown is shaded, and a badge no longer shrinks as its edge turns side on.
+
 ## Server (2026-12-16)
 
 Backend only; live for every app version.
