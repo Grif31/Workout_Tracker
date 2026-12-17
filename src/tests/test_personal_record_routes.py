@@ -95,6 +95,14 @@ class TestGetPersonalRecords:
         res = client.get('/api/personal-records', headers=auth_headers(auth_token2))
         assert res.get_json() == []
 
+    def test_costs_the_same_queries_however_many_exercises_hold_records(self, client, auth_token, app):
+        from tests.test_workout_routes import count_queries, mapped_templates, workout_of
+        client.post('/api/workouts', json=workout_of(mapped_templates(app, 2, 'Small')), headers=auth_headers(auth_token))
+        few = count_queries(client, '/api/personal-records', auth_token)
+        client.post('/api/workouts', json=workout_of(mapped_templates(app, 6, 'Big')), headers=auth_headers(auth_token))
+        many = count_queries(client, '/api/personal-records', auth_token)
+        assert many == few
+
     def test_requires_auth(self, client):
         res = client.get('/api/personal-records')
         assert res.status_code == 401

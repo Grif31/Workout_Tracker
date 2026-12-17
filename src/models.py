@@ -228,7 +228,7 @@ class Exercise(db.Model):
 class WorkoutTemplate(db.Model):
     __tablename__ = "workout_templates"
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     name = db.Column(db.String(250), nullable=False)
     programming_json = db.Column(db.Text, nullable=True)
     # Made by onboarding's generated routine: free accounts' template cap skips it
@@ -270,7 +270,7 @@ class WorkoutTemplate(db.Model):
 class WorkoutTemplateExercise(db.Model):
     __tablename__ = "workout_template_exercises"
     id = db.Column(db.Integer, primary_key=True)
-    workout_template_id = db.Column(db.Integer, db.ForeignKey("workout_templates.id"), nullable=False)
+    workout_template_id = db.Column(db.Integer, db.ForeignKey("workout_templates.id"), nullable=False, index=True)
     exercise_template_id = db.Column(db.Integer, db.ForeignKey("exerciseTemplates.id"), nullable=False)
     order = db.Column(db.Integer)
     # Same rules as Exercise.superset_group (utils/supersets.py)
@@ -284,7 +284,7 @@ class WorkoutTemplateExercise(db.Model):
 class Routine(db.Model):
     __tablename__ = "routines"
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     name = db.Column(db.String(250), nullable=False)
     description = db.Column(db.Text, nullable=True)
     # Made by onboarding: free accounts' routine cap skips it
@@ -312,7 +312,7 @@ class Routine(db.Model):
 class RoutineDay(db.Model):
     __tablename__ = "routine_days"
     id = db.Column(db.Integer, primary_key=True)
-    routine_id = db.Column(db.Integer, db.ForeignKey("routines.id"), nullable=False)
+    routine_id = db.Column(db.Integer, db.ForeignKey("routines.id"), nullable=False, index=True)
     workout_template_id = db.Column(db.Integer, db.ForeignKey("workout_templates.id"), nullable=False)
     day_order = db.Column(db.Integer, nullable=False)
     label = db.Column(db.String(100), nullable=True)
@@ -351,10 +351,12 @@ class ExerciseTemplate(db.Model):
         db.UniqueConstraint('name', 'equipment', 'user_id', name='uq_exercise_name_equipment_user'),
     )
 
+    # selectin: muscle_group/primary_muscles are read in loops over exercises
+    # (cards, details, PRs, templates); lazy loading cost a query per template.
     muscle_mappings = db.relationship(
         'ExerciseMuscleMapping',
         cascade='all, delete-orphan',
-        lazy='select',
+        lazy='selectin',
     )
 
     workout_templates = db.relationship(
@@ -588,7 +590,7 @@ class PREvent(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False)
     exercise_template_id = db.Column(db.Integer, db.ForeignKey('exerciseTemplates.id', ondelete='CASCADE'), nullable=False)
-    workout_id = db.Column(db.Integer, db.ForeignKey('workouts.id', ondelete='CASCADE'), nullable=False)
+    workout_id = db.Column(db.Integer, db.ForeignKey('workouts.id', ondelete='CASCADE'), nullable=False, index=True)
     pr_type = db.Column(db.String(20), nullable=False)
     value = db.Column(db.Float, nullable=False)
     weight_context = db.Column(db.Float, nullable=False, default=-1.0)
@@ -656,7 +658,7 @@ class UserAchievement(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
     key = db.Column(db.String(48), nullable=False)
     earned_at = db.Column(db.DateTime, nullable=False)
-    workout_id = db.Column(db.Integer, db.ForeignKey('workouts.id', ondelete='SET NULL'), nullable=True)
+    workout_id = db.Column(db.Integer, db.ForeignKey('workouts.id', ondelete='SET NULL'), nullable=True, index=True)
     seen = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     # 0-2: where the badge sits on the profile's pinned row. NULL when unpinned
     pin_position = db.Column(db.Integer, nullable=True)

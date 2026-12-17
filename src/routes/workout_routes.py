@@ -650,9 +650,21 @@ def get_workout_dates():
 @jwt_required()
 def get_workout_details(workout_id):
     current_user_id = get_jwt_identity()
-    workout = Workout.query.filter_by(user_id=current_user_id, id=workout_id).first()
+    workout = (
+        Workout.query.filter_by(user_id=current_user_id, id=workout_id)
+        .options(
+            selectinload(Workout.exercises).selectinload(Exercise.sets),
+            selectinload(Workout.exercises).selectinload(Exercise.best_efforts),
+        )
+        .first()
+    )
     if not workout:
         return jsonify({'message': 'Workout not found'}), 404
+    # Exercise.to_dict looks its template up with session.get, which this one
+    # IN query answers from the identity map instead of a query each. The map
+    # holds objects weakly, so the list must stay referenced until to_dict runs.
+    template_ids = {ex.exercise_template_id for ex in workout.exercises if ex.exercise_template_id}
+    templates = ExerciseTemplate.query.filter(ExerciseTemplate.id.in_(template_ids)).all() if template_ids else []
     data = workout.to_dict(include_exercises=True)
     # Annotate each set with which PR types it holds
     all_set_ids = [s.id for ex in workout.exercises for s in ex.sets]

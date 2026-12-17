@@ -52,6 +52,43 @@ def get_workout_id(client, token):
     return res.get_json()[0]['id']
 
 
+def count_queries(client, url, token):
+    """Number of SQL statements one GET runs, for asserting a response's cost
+    doesn't grow with the rows it covers (an N+1 shows up as growth)."""
+    from sqlalchemy import event
+    from models import db
+    statements = []
+    listener = lambda *args: statements.append(args[2])
+    event.listen(db.engine, 'before_cursor_execute', listener)
+    try:
+        res = client.get(url, headers={'Authorization': f'Bearer {token}'})
+    finally:
+        event.remove(db.engine, 'before_cursor_execute', listener)
+    assert res.status_code == 200
+    return len(statements)
+
+
+def mapped_templates(app, n, prefix):
+    """n library exercises, each with a primary and a secondary muscle."""
+    from models import db, ExerciseTemplate, ExerciseMuscleMapping
+    with app.app_context():
+        tmpls = [ExerciseTemplate(name=f'{prefix} {i}', equipment='Barbell') for i in range(n)]
+        db.session.add_all(tmpls)
+        db.session.flush()
+        for t in tmpls:
+            db.session.add(ExerciseMuscleMapping(exercise_template_id=t.id, muscle_group='Chest', is_primary=True))
+            db.session.add(ExerciseMuscleMapping(exercise_template_id=t.id, muscle_group='Triceps', is_primary=False))
+        db.session.commit()
+        return [t.id for t in tmpls]
+
+
+def workout_of(template_ids, name='Push Day'):
+    return {'workoutName': name, 'exercises': [
+        {'name': f'Ex {tid}', 'exercise_template_id': tid, 'sets': [{'reps': 5, 'weight': 100 + i}]}
+        for i, tid in enumerate(template_ids)
+    ]}
+
+
 # ---------------------------------------------------------------------------
 # GET /api/workouts
 # ---------------------------------------------------------------------------
@@ -140,6 +177,13 @@ class TestGetRecentWorkouts:
         res = client.get('/api/workouts/recent', headers={'Authorization': f'Bearer {auth_token}'})
         assert res.status_code == 200
         assert len(res.get_json()) <= 5
+
+    def test_costs_the_same_queries_however_many_exercises_it_lists(self, client, auth_token, app):
+        create_workout(client, auth_token, workout_of(mapped_templates(app, 2, 'Small')))
+        few = count_queries(client, '/api/workouts/recent', auth_token)
+        create_workout(client, auth_token, workout_of(mapped_templates(app, 6, 'Big')))
+        many = count_queries(client, '/api/workouts/recent', auth_token)
+        assert many == few
 
     def test_returns_empty_when_no_workouts(self, client, auth_token):
         res = client.get('/api/workouts/recent', headers={'Authorization': f'Bearer {auth_token}'})
@@ -245,6 +289,13 @@ class TestGetWorkoutDetails:
         assert ex['primary_muscles'] == ['Chest']
         assert ex['equipment'] == 'Bodyweight'
         assert ex['bodyweight_load_factor'] == 0.6
+
+    def test_costs_the_same_queries_however_many_exercises_it_holds(self, client, auth_token, app):
+        small = create_workout(client, auth_token, workout_of(mapped_templates(app, 2, 'Small'))).get_json()['id']
+        big = create_workout(client, auth_token, workout_of(mapped_templates(app, 6, 'Big'))).get_json()['id']
+        few = count_queries(client, f'/api/workouts/{small}', auth_token)
+        many = count_queries(client, f'/api/workouts/{big}', auth_token)
+        assert many == few
 
     def test_exercise_display_fields_none_without_a_template(self, client, auth_token):
         create_workout(client, auth_token)
