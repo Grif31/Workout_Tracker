@@ -74,7 +74,7 @@ def admin_home():
     Every figure comes from the same helpers as the page it links to, so the
     two can't disagree."""
     now = datetime.now()
-    today = now.date()
+    today = admin_dashboard.admin_today()
     day_start = lambda d: datetime.combine(d, datetime.min.time())
 
     # Workouts and the users logging them, two weeks for this-vs-last-week

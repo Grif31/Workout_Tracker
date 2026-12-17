@@ -63,7 +63,7 @@ sniffio==1.3.1
 truststore==0.10.4
 typing_extensions==4.16.0
 typing-inspection==0.4.4
-tzdata==2026.4; platform_system == "Windows"
+tzdata==2026.4
 tzlocal==5.4.4
 urllib3==2.8.0
 wrapt==2.4.1

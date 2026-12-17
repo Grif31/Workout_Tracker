@@ -2,7 +2,7 @@
 that should trip it and on data just under the line, and the page itself."""
 import base64
 import os
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -68,6 +68,21 @@ class TestFigures:
             [date(2026, 10, 18), date(2026, 10, 18), date(2026, 10, 12), date(2026, 9, 1)], today, days=7)
         assert counts == [1, 0, 0, 0, 0, 0, 2]
 
+    def test_tomorrow_counts_as_today_and_later_stays_out(self):
+        today = date(2026, 12, 16)
+        counts = admin_dashboard.daily_counts([date(2026, 12, 17), date(2026, 12, 18)], today, days=2)
+        assert counts == [0, 1]
+        assert admin_dashboard.daily_distinct([(date(2026, 12, 17), 1)], today, days=1) == [1]
+
+    def test_today_is_the_admin_timezone_not_utc(self, monkeypatch):
+        monkeypatch.delenv('ADMIN_TZ', raising=False)
+        monkeypatch.setattr(admin_dashboard, '_utcnow', lambda: datetime(2026, 12, 17, 3, 5, tzinfo=timezone.utc))
+        assert admin_dashboard.admin_today() == date(2026, 12, 16)  # 10pm Eastern
+        monkeypatch.setenv('ADMIN_TZ', 'Europe/London')
+        assert admin_dashboard.admin_today() == date(2026, 12, 17)
+        monkeypatch.setenv('ADMIN_TZ', 'Not/AZone')
+        assert admin_dashboard.admin_today() == date(2026, 12, 16)
+
     def test_daily_distinct(self):
         today = date(2026, 10, 18)
         assert admin_dashboard.daily_distinct([(today, 1), (today, 1), (today, 2)], today, days=1) == [2]
@@ -103,6 +118,15 @@ class TestDashboardPage:
         db.session.commit()
         html = client.get('/admin/', headers=_auth()).get_data(as_text=True)
         assert '▲ 2 vs last week' in html  # 3 this week against 1
+
+    def test_a_workout_logged_on_a_us_evening_counts_today(self, client, admin_pw, registered_user, monkeypatch):
+        # 10pm Eastern is already tomorrow in UTC, where the server runs
+        monkeypatch.delenv('ADMIN_TZ', raising=False)
+        monkeypatch.setattr(admin_dashboard, '_utcnow', lambda: datetime(2025, 6, 2, 3, 5, tzinfo=timezone.utc))
+        db.session.add(Workout(user_id=registered_user['user']['id'], name='W', date=datetime(2025, 6, 1)))
+        db.session.commit()
+        html = client.get('/admin/', headers=_auth()).get_data(as_text=True)
+        assert '1 today' in html
 
     def test_a_new_looks_wrong_vote_needs_attention_until_the_coach_page_is_opened(
             self, client, admin_pw, registered_user):

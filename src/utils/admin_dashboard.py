@@ -1,7 +1,9 @@
 """The admin dashboard's attention rules and week-over-week figures. Plain
 functions over values the route gathered, so each rule can be tested on the
 data that should trip it."""
-from datetime import timedelta
+import os
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # AI failures in the last 24 hours: with little traffic any failure is worth
 # a look; with more, only a rate above 5% is.
@@ -9,6 +11,23 @@ AI_LOW_VOLUME = 20
 AI_FAILURE_RATE = 0.05
 AI_FAILURE_RATE_BAD = 0.20
 QUOTA_LOW = 100
+
+# Workouts are dated by each user's local day, so "today" has to be a calendar
+# day somewhere: the admin's, not the server's UTC, which is already tomorrow
+# on a US evening. ADMIN_TZ overrides it.
+ADMIN_TZ_DEFAULT = 'America/New_York'
+
+
+def _utcnow():
+    return datetime.now(timezone.utc)
+
+
+def admin_today():
+    try:
+        tz = ZoneInfo(os.environ.get('ADMIN_TZ') or ADMIN_TZ_DEFAULT)
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = ZoneInfo(ADMIN_TZ_DEFAULT)
+    return _utcnow().astimezone(tz).date()
 
 
 def ai_failure_alert(calls, failures):
@@ -44,12 +63,19 @@ def quota_alert(remaining):
     }
 
 
+def _day_index(d, first, days):
+    i = (d - first).days
+    # A user ahead of the admin's timezone is already on tomorrow: count that
+    # as today rather than drop it
+    return days - 1 if i == days else i
+
+
 def daily_counts(dates, today, days=14):
     """How many of `dates` fall on each of the last `days` days, oldest first."""
     first = today - timedelta(days=days - 1)
     counts = [0] * days
     for d in dates:
-        i = (d - first).days
+        i = _day_index(d, first, days)
         if 0 <= i < days:
             counts[i] += 1
     return counts
@@ -60,7 +86,7 @@ def daily_distinct(pairs, today, days=14):
     first = today - timedelta(days=days - 1)
     sets = [set() for _ in range(days)]
     for d, ident in pairs:
-        i = (d - first).days
+        i = _day_index(d, first, days)
         if 0 <= i < days:
             sets[i].add(ident)
     return [len(s) for s in sets]

@@ -1,5 +1,12 @@
 # Changelog
 
+## Server (2026-12-16)
+
+Backend only; live for every app version.
+
+### Bug Fixes
+- Admin dashboard: "today" follows Eastern time (`ADMIN_TZ` overrides), not the server's UTC, so workouts logged on a US evening count as today instead of showing 0.
+
 ## 1.2.4 (2026-12-15)
 
 ### New: Supersets
