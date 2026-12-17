@@ -26,6 +26,7 @@ import type { PR } from './PersonalRecordsScreen';
 import { toDisplayVolume, roundTenth, type WeightUnit, GPS_DISTANCE_UNIT_KEY, toDisplayDistance, toDisplayElevation, elevationLabel, toKm } from '../../utils/units';
 import PressableScale from '../../components/PressableScale';
 import { fmtDuration } from '../../utils/cardioFormat';
+import { fmtMinSec } from '../../utils/prFormat';
 import { GREEK_RANK_CACHED_KEY, WEEKLY_GOAL_KEY, PROFILE_FRAME_RANK_KEY } from '../../constants/storageKeys';
 import type { GreekRankData } from '../../utils/greekRank';
 import { apiFetch, resolveMediaUrl } from '../../utils/api';
@@ -301,9 +302,6 @@ export default function ProfileScreen({ navigation }: Props) {
     return String(v);
   };
 
-  const fmtTime = (min: number) =>
-    `${Math.floor(min)}:${String(Math.round((min % 1) * 60)).padStart(2, '0')}`;
-
   // What the card shows, each with its record. A pin whose PR is gone drops
   // out here, and with it from the next save, so it never holds a slot.
   const shownPins = useMemo(() =>
@@ -368,7 +366,7 @@ export default function ProfileScreen({ navigation }: Props) {
   const prValueText = (pr: PR) =>
     pr.pr_type === 'max_weight' ? `${pr.value} ${unit}`
       : pr.pr_type === 'max_reps' ? `${pr.value} reps`
-      : pr.pr_type === 'best_time' ? fmtTime(pr.value)
+      : pr.pr_type === 'best_time' ? fmtMinSec(pr.value)
       : pr.pr_type === 'max_duration' ? fmtHold(pr.value)
       : pr.pr_type === 'max_elevation' ? `${Math.round(toDisplayElevation(pr.value, distanceUnit))} ${elevationLabel(distanceUnit)}`
       : `${toDisplayDistance(pr.value, distanceUnit).toFixed(1)} ${distanceUnit}`;
@@ -424,7 +422,7 @@ export default function ProfileScreen({ navigation }: Props) {
     switch (pr.pr_type) {
       case 'max_weight':  return `+${roundTenth(change)} ${unit}`;
       case 'max_reps':    return `+${change} rep${change === 1 ? '' : 's'}`;
-      case 'best_time':   return `${fmtTime(change)} faster`;
+      case 'best_time':   return `${fmtMinSec(change)} faster`;
       case 'max_duration': return `+${fmtHold(change)}`;
       case 'max_elevation': return `+${Math.round(toDisplayElevation(change, distanceUnit))} ${elevationLabel(distanceUnit)}`;
       case 'best_distance':

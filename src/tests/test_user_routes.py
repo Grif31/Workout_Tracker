@@ -257,6 +257,36 @@ def _build_full_account(client, token):
     return ex_id
 
 
+class TestDeviceToken:
+
+    def _tokens(self, app):
+        from models import DeviceToken
+        with app.app_context():
+            return sorted((t.user_id, t.token) for t in DeviceToken.query.all())
+
+    def test_delete_removes_only_the_callers_token(self, client, app, auth_token, auth_token2):
+        client.post('/api/me/device-token', json={'token': 'tok-a', 'platform': 'ios'}, headers=auth_headers(auth_token))
+        client.post('/api/me/device-token', json={'token': 'tok-b', 'platform': 'ios'}, headers=auth_headers(auth_token2))
+        res = client.delete('/api/me/device-token', headers=auth_headers(auth_token))
+        assert res.status_code == 200
+        assert [tok for _, tok in self._tokens(app)] == ['tok-b']
+
+    def test_a_token_another_account_still_holds_moves_to_the_new_account(self, client, app, auth_token, auth_token2):
+        # User 1 logged out offline, so their row survived; user 2 signs in on the same phone.
+        client.post('/api/me/device-token', json={'token': 'same-phone', 'platform': 'ios'}, headers=auth_headers(auth_token))
+        res = client.post('/api/me/device-token', json={'token': 'same-phone', 'platform': 'ios'}, headers=auth_headers(auth_token2))
+        assert res.status_code == 200
+        tokens = self._tokens(app)
+        assert len(tokens) == 1
+        user2_id = client.get('/api/me', headers=auth_headers(auth_token2)).get_json()['id']
+        assert tokens[0] == (user2_id, 'same-phone')
+
+    def test_re_registering_your_own_token_keeps_one_row(self, client, app, auth_token):
+        for _ in range(2):
+            client.post('/api/me/device-token', json={'token': 'tok-a', 'platform': 'ios'}, headers=auth_headers(auth_token))
+        assert len(self._tokens(app)) == 1
+
+
 class TestDeleteAccount:
 
     def test_requires_auth(self, client):

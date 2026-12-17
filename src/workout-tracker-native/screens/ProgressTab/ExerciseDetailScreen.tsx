@@ -21,7 +21,7 @@ import { ExerciseDetailParams } from '../../navigation/types';
 import { useTheme, type Colors } from '../../context/ThemeContext';
 import { spacing, radius } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
-import { toDisplayWeight, toDisplayVolume, convertWeight, WeightUnit, GPS_DISTANCE_UNIT_KEY, toDisplayDistance, toDisplayPace, toKm } from '../../utils/units';
+import { toDisplayWeight, fmtVolume, convertWeight, WeightUnit, GPS_DISTANCE_UNIT_KEY, toDisplayDistance, toDisplayPace, toKm } from '../../utils/units';
 import { computeChartYAxisRange, computeBarChartMax, computeChartXFit, showChartXLabel, CHART_X_LABEL_WIDTH, fmtMinSec } from '../../utils/prFormat';
 import { fmtHold, fmtMinutes } from '../../components/workout/types';
 import { fmtPaceValue } from '../../utils/cardioFormat';
@@ -833,7 +833,7 @@ export default function ExerciseDetailScreen({ route, navigation }: Props) {
       { label: 'Estimated 1RM', value: stats.estimatedOneRepMax ? toDisplayWeight(stats.estimatedOneRepMax, weightUnit) : '—' },
       { label: 'Max Weight',    value: stats.maxWeight ? toDisplayWeight(stats.maxWeight, weightUnit) : '—' },
       { label: 'Max Reps',      value: String(stats.maxReps || '—') },
-      { label: 'Max Vol / Set', value: stats.maxVolume ? toDisplayVolume(stats.maxVolume, weightUnit) : '—' },
+      { label: 'Max Vol / Set', value: stats.maxVolume ? fmtVolume(stats.maxVolume, weightUnit) : '—' },
     ];
     const renderGrid = (data: { label: string; value: string }[], animOffset: number) => (
       <View style={styles.statsGrid}>

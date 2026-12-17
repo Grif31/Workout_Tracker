@@ -28,7 +28,7 @@ import StreakFlame from '../../components/StreakFlame';
 import WeeklySummaryShareCard from '../../components/share/WeeklySummaryShareCard';
 import WeekPickerModal from '../../components/WeekPickerModal';
 import WeeklyReviewCard from '../../components/WeeklyReviewCard';
-import { PR_TYPE_LABELS, PR_TYPE_ORDER } from '../../utils/prFormat';
+import { PR_TYPE_LABELS, PR_TYPE_ORDER, fmtMinSec } from '../../utils/prFormat';
 import { motionTiming, motionSpring } from '../../utils/motion';
 
 type Props = NativeStackScreenProps<DashboardStackParamsList, 'WeeklySummary'>;
@@ -78,12 +78,6 @@ function fmtDateRange(startIso: string, endIsoExclusive: string): string {
   return `${start.toLocaleDateString('en-US', opts)} – ${end.toLocaleDateString('en-US', opts)}`;
 }
 
-function fmtTime(mins: number): string {
-  const m = Math.floor(mins);
-  const s = Math.round((mins - m) * 60);
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
-
 // weight_context is a sentinel -1 (not null) on this endpoint's raw query for
 // pr_types that don't use it (max_weight, estimated_1rm) — treat <0 as absent,
 // matching PersonalRecord.to_dict()'s convention everywhere else in the app.
@@ -104,7 +98,7 @@ function formatPrValue(
         ? `${pr.value} reps @ ${ctx === 0 ? 'BW' : `${ctx} ${weightUnit}`}`
         : `${pr.value} reps`;
     case 'best_time':
-      return ctx != null ? `${fmtTime(pr.value)} / ${toDist(ctx).toFixed(2)} ${distanceUnit}` : fmtTime(pr.value);
+      return ctx != null ? `${fmtMinSec(pr.value)} / ${toDist(ctx).toFixed(2)} ${distanceUnit}` : fmtMinSec(pr.value);
     case 'best_distance':
       return ctx != null ? `${toDist(pr.value).toFixed(2)} ${distanceUnit} / ${ctx} min` : `${toDist(pr.value).toFixed(2)} ${distanceUnit}`;
     case 'max_duration':
@@ -623,13 +617,13 @@ export default function WeeklySummaryScreen({ navigation, route }: Props) {
                       <View style={styles.milStatRow}>
                         <Text style={styles.milText}>
                           {data.most_improved_cardio.pr_type === 'best_time'
-                            ? `${data.most_improved_cardio.milestone_label} time down to ${fmtTime(data.most_improved_cardio.this_best)}`
+                            ? `${data.most_improved_cardio.milestone_label} time down to ${fmtMinSec(data.most_improved_cardio.this_best)}`
                             : `${data.most_improved_cardio.milestone_label} distance up to ${toDisplayDistance(data.most_improved_cardio.this_best, distanceUnit).toFixed(2)} ${distanceUnit}`}
                         </Text>
                         <View style={styles.milGainBadge}>
                           <Text style={styles.milGainText}>
                             {data.most_improved_cardio.pr_type === 'best_time'
-                              ? `-${fmtTime(data.most_improved_cardio.gain)}`
+                              ? `-${fmtMinSec(data.most_improved_cardio.gain)}`
                               : `+${toDisplayDistance(data.most_improved_cardio.gain, distanceUnit).toFixed(2)} ${distanceUnit}`}
                           </Text>
                         </View>

@@ -24,6 +24,12 @@ describe('fmtMinSec', () => {
     expect(fmtMinSec(24.5)).toBe('24:30');
     expect(fmtMinSec(5)).toBe('5:00');
   });
+
+  it('carries 60 rounded seconds into the minute', () => {
+    expect(fmtMinSec(24.995)).toBe('25:00');
+    expect(fmtMinSec(4.9999)).toBe('5:00');
+    expect(fmtMinSec(0.999)).toBe('1:00');
+  });
 });
 
 describe('fmtPrValue', () => {
