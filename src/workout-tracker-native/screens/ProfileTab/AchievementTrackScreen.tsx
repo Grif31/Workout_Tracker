@@ -13,6 +13,7 @@ import {
   type AchievementsData, type LadderBadge, type Track,
 } from '../../utils/achievements';
 import LitBadge from '../../components/achievements/LitBadge';
+import { useHoldSnapshotsWhileScrolling } from '../../components/achievements/badge3d/snapshots';
 import AchievementClimb from '../../components/achievements/AchievementClimb';
 import BadgeDetailModal, { type BadgeDetail } from '../../components/achievements/BadgeDetailModal';
 
@@ -31,6 +32,8 @@ const LIFT_NAMES: Record<string, string> = { plates_bench: 'Bench', plates_squat
 export default function AchievementTrackScreen({ navigation, route }: Props) {
   const { track: trackId } = route.params;
   const { colors } = useTheme();
+  // Badge pictures wait while the list moves
+  const holdWhileScrolling = useHoldSnapshotsWhileScrolling();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [data, setData] = useState<AchievementsData | null>(() => appCache.get<AchievementsData>(ACHIEVEMENTS_CACHE_KEY));
   const [detail, setDetail] = useState<BadgeDetail | null>(null);
@@ -72,7 +75,7 @@ export default function AchievementTrackScreen({ navigation, route }: Props) {
     <View style={styles.container}>
       {header}
       {isPlates ? (
-        <ScrollView contentContainerStyle={styles.scroll}>
+        <ScrollView contentContainerStyle={styles.scroll} {...holdWhileScrolling}>
           {tracks.map(t => (
             <View key={t.track}>
               <View style={styles.liftHeader}>

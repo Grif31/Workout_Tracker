@@ -144,11 +144,16 @@ jest.mock('react-native-body-highlighter', () => ({
 
 jest.mock('react-native-view-shot', () => ({
   captureRef: jest.fn(() => Promise.resolve('file://mock.png')),
+  releaseCapture: jest.fn(),
 }));
 
 // No GL in jest: the 3D badge stays on its flat stand-in
 jest.mock('expo-gl', () => ({
-  GLView: () => null,
+  GLView: Object.assign(() => null, {
+    createContextAsync: jest.fn(() => Promise.reject(new Error('no GL in jest'))),
+    destroyContextAsync: jest.fn(() => Promise.resolve(true)),
+    takeSnapshotAsync: jest.fn(),
+  }),
 }));
 
 jest.mock('expo-sharing', () => ({

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PixelRatio, StyleSheet, View } from 'react-native';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
-import { captureRef } from 'react-native-view-shot';
+import { captureRef, releaseCapture } from 'react-native-view-shot';
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector, type PanGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -118,7 +118,10 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
   useEffect(() => {
     const g = gl.current;
     if (!g || !faces || ready) return;
-    const [f, b, fr, br] = [faces.front, faces.back, faces.frontRelief, faces.backRelief].map(uri => uploadTexture(g.context, uri));
+    const uris = [faces.front, faces.back, faces.frontRelief, faces.backRelief];
+    // expo-gl reads each file as it's uploaded: the captures can go straight after
+    const [f, b, fr, br] = uris.map(uri => uploadTexture(g.context, uri));
+    uris.forEach(releaseCapture);
     g.textures = [f, b, fr, br].map(t => t.release);
     g.badge.setFaces(f.texture, b.texture, fr.texture, br.texture);
     // The raw texture binds above went round three's state cache
@@ -132,7 +135,7 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
   }, [faces, glReady, ready, cover]);
 
   const onContextCreate = (context: ExpoWebGLRenderingContext) => {
-    const stage = createStage(context);
+    const stage = createStage(context, context.drawingBufferWidth, context.drawingBufferHeight);
     const { renderer, scene, camera, room } = stage;
     // SVG art centred on 32, 32: the scene's origin is the badge's centre
     const badge = buildBadge(shape, metal, crown);

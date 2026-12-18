@@ -18,6 +18,7 @@ import {
 } from '../../utils/achievements';
 import { badgeAccessibilityLabel, badgeLook } from '../../constants/achievements';
 import LitBadge from '../../components/achievements/LitBadge';
+import { useHoldSnapshotsWhileScrolling } from '../../components/achievements/badge3d/snapshots';
 import SetDownBadge from '../../components/achievements/SetDownBadge';
 import BadgeRing from '../../components/achievements/BadgeRing';
 import BadgeDetailModal, { type BadgeDetail } from '../../components/achievements/BadgeDetailModal';
@@ -36,6 +37,8 @@ const SET_DOWN_STAGGER = 140;
  */
 export default function AchievementsScreen({ navigation }: Props) {
   const { colors } = useTheme();
+  // Badge pictures wait while the list moves
+  const holdWhileScrolling = useHoldSnapshotsWhileScrolling();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [data, setData] = useState<AchievementsData | null>(() => appCache.get<AchievementsData>(ACHIEVEMENTS_CACHE_KEY));
   const [loading, setLoading] = useState(!data);
@@ -141,6 +144,7 @@ export default function AchievementsScreen({ navigation }: Props) {
     <View style={styles.container}>
       {header}
       <ScrollView
+        {...holdWhileScrolling}
         contentContainerStyle={styles.scroll}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.textSecondary} />}
       >

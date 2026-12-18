@@ -9,9 +9,8 @@ import { typography } from '../../theme/typography';
 import AchievementBadge from './AchievementBadge';
 import BadgeBack, { backLines, fitBack, underLines } from './BadgeBack';
 import FlipBadge from './FlipBadge';
-import Badge3D from './Badge3D';
 import LitBadge from './LitBadge';
-import { badge3dLook, useBadgeSnapshot } from './badge3d/snapshots';
+import { badge3dLook, holdSnapshots, useBadgeSnapshot } from './badge3d/snapshots';
 import { reduceMotion } from '../../utils/motion';
 import AchievementShareCard from '../share/AchievementShareCard';
 import { captureAndShare } from '../../utils/shareCapture';
@@ -103,8 +102,11 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
     ? { ...opened, key: stepped.key, title: stepped.title, threshold: stepped.threshold, value: opened.track?.value, state: stepped }
     : opened;
   const spec = detail ? { badgeKey: detail.key, threshold: detail.threshold, weightUnit, locked: !detail.state?.earned } : null;
-  // The live 3D badge takes a moment to build: its saved picture stands in until then
-  const picture = useBadgeSnapshot(spec);
+  // The live 3D badge takes a moment to build: its saved picture stands in
+  // until then. Not drawn yet, it's next in line for the next time it opens
+  const pictures = useBadgeSnapshot(spec, true);
+  // Drawing pictures meanwhile would compete with building the live badge
+  useEffect(() => (opened ? holdSnapshots() : undefined), [opened]);
 
   // Lifted face up, then turned over once it's been seen: the modal's fade
   // takes about 300 ms, and turning sooner hid the front entirely
@@ -227,9 +229,10 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
                 ),
               };
               // Reduce Motion keeps FlipBadge, which crossfades in place of turning
-              return !reduceMotion()
-                ? <Badge3D {...turning} crown={badge3dLook(spec!).crown} picture={picture} />
-                : <FlipBadge {...turning} />;
+              if (reduceMotion()) return <FlipBadge {...turning} />;
+              // Required here, not imported: it brings three, which would otherwise load at launch
+              const Badge3D = (require('./Badge3D') as typeof import('./Badge3D')).default;
+              return <Badge3D {...turning} crown={badge3dLook(spec!).crown} picture={pictures?.large} />;
             })()}
             </StepIn>
           </Pressable>

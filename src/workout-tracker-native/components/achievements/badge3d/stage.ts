@@ -21,9 +21,8 @@ export interface BadgeStage {
   dispose: () => void;
 }
 
-export function createStage(context: ExpoWebGLRenderingContext): BadgeStage {
-  const width = context.drawingBufferWidth;
-  const height = context.drawingBufferHeight;
+/** `width` and `height` in pixels: a GLView's drawing buffer, or a headless context's target */
+export function createStage(context: ExpoWebGLRenderingContext, width: number, height: number): BadgeStage {
   const canvas = {
     width, height, style: {}, clientWidth: width, clientHeight: height,
     addEventListener: () => {}, removeEventListener: () => {},
