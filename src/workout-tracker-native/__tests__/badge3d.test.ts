@@ -4,6 +4,7 @@ import { HALF_THICKNESS, buildBadge } from '../components/achievements/badge3d/s
 import { BADGE_ART, ROUND_CROWN, type BadgeArtKey } from '../constants/badgeArt';
 import { LEAF_DOME, leafGeometry, stemGeometry, stemPaths } from '../components/achievements/badge3d/leaves';
 import { glintOffset } from '../components/achievements/badgeSpin';
+import { wearPlacement } from '../components/achievements/badge3d/surface';
 
 const bounds = (shape: THREE.Shape) => {
   const box = new THREE.Box2();
@@ -217,6 +218,63 @@ describe('the faces in relief', () => {
     expect(badge.group.rotation.y).toBeCloseTo(Math.PI - (8 * Math.PI) / 180);
     badge.setTurn(0, 0);
     expect(badge.group.rotation.x).toBe(0);
+    badge.dispose();
+  });
+});
+
+describe('the faces\' grain and wear', () => {
+  const patched = (m: THREE.MeshStandardMaterial) => {
+    const shader = {
+      uniforms: {} as Record<string, { value: unknown }>,
+      vertexShader: '',
+      fragmentShader: '#include <common>\nvoid main() {\n#include <normal_fragment_maps>\n}',
+    };
+    m.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+    return shader;
+  };
+  const faceMaterials = (badge: ReturnType<typeof buildBadge>) => (badge.group.children as THREE.Mesh[])
+    .map(m => m.material)
+    .filter((m): m is THREE.MeshStandardMaterial => m instanceof THREE.MeshStandardMaterial && !!m.map);
+
+  it('places each badge\'s grain and wear its own way, the same every time', () => {
+    expect(wearPlacement('plate-gold')).toEqual(wearPlacement('plate-gold'));
+    expect(wearPlacement('plate-gold')).not.toEqual(wearPlacement('plate-silver'));
+    const [x, y, turn] = wearPlacement('work-bronze');
+    expect(Number.isFinite(x) && Number.isFinite(y)).toBe(true);
+    expect(turn).toBeGreaterThanOrEqual(0);
+    expect(turn).toBeLessThan(Math.PI * 2);
+  });
+
+  it('grains and wears the faces in their shader, and keeps them part lit, part mirror', () => {
+    const badge = buildBadge('plate', 'gold', false);
+    badge.setFaces(new THREE.Texture(), new THREE.Texture(), new THREE.Texture(), new THREE.Texture());
+    const faces = faceMaterials(badge);
+    expect(faces).toHaveLength(2);
+    for (const m of faces) {
+      expect(m.metalness).toBeGreaterThan(0.3);
+      expect(m.metalness).toBeLessThan(1);
+      const shader = patched(m);
+      const main = shader.fragmentShader.slice(shader.fragmentShader.indexOf('void main'));
+      // After the relief's own bump, and before the lights read the roughness
+      expect(main.indexOf('sPerturb')).toBeGreaterThan(main.indexOf('<normal_fragment_maps>'));
+      expect(main).toContain('roughnessFactor = clamp');
+      expect(main).toContain('sScratches');
+      expect(shader.uniforms.faceMetal.value).toBe(m.metalness);
+      expect(shader.uniforms.wearPlace.value).toBeInstanceOf(THREE.Vector3);
+    }
+    // One shared program for every badge's faces
+    expect(faces[0].customProgramCacheKey()).toBe(faces[1].customProgramCacheKey());
+    badge.dispose();
+  });
+
+  it('writes shader code GLSL ES 3 accepts: balanced, and no reserved words as names', () => {
+    const badge = buildBadge('plate', 'gold', false);
+    badge.setFaces(new THREE.Texture(), new THREE.Texture(), new THREE.Texture(), new THREE.Texture());
+    const code = patched(faceMaterials(badge)[0]).fragmentShader;
+    const count = (ch: string) => code.split(ch).length - 1;
+    expect(count('{')).toBe(count('}'));
+    expect(count('(')).toBe(count(')'));
+    expect(code).not.toMatch(/\b(half|fixed|input|output|filter|sample|common|partition|active)\s*[=;,)]/);
     badge.dispose();
   });
 });

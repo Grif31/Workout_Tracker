@@ -1,4 +1,4 @@
-import { BADGE_ART } from '../constants/badgeArt';
+import { BADGE_ART, BADGE_METALS } from '../constants/badgeArt';
 import { layoutBand, parseDash } from '../utils/badgeBand';
 
 // A stud is two half-circle arcs; a block is four corners
@@ -52,5 +52,13 @@ describe('parseDash', () => {
   it('reads a dash pattern and treats none as solid', () => {
     expect(parseDash('3 1.5')).toEqual([3, 1.5]);
     expect(parseDash('none')).toBeNull();
+  });
+});
+
+describe('the front key band', () => {
+  it('is one solid line on every metal, never dashes', () => {
+    for (const [metal, { band }] of Object.entries(BADGE_METALS)) {
+      expect([metal, parseDash(band[1])]).toEqual([metal, null]);
+    }
   });
 });

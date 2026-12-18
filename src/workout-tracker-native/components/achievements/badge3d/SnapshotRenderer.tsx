@@ -52,7 +52,11 @@ export default function SnapshotRenderer() {
           GLView.destroyContextAsync(context);
           return;
         }
-        gl.current = { context, stage: createStage(context, LARGE_PX, LARGE_PX), target: new THREE.WebGLRenderTarget(LARGE_PX, LARGE_PX) };
+        const target = new THREE.WebGLRenderTarget(LARGE_PX, LARGE_PX);
+        // three tone maps only what's drawn to the screen (or an XR target):
+        // flagged as one, the pictures get the live view's highlight roll-off
+        (target as { isXRRenderTarget?: boolean }).isXRRenderTarget = true;
+        gl.current = { context, stage: createStage(context, LARGE_PX, LARGE_PX), target };
         pumpRef.current();
       })
       .catch(e => console.warn('Badge3D: no GL for pictures', e));

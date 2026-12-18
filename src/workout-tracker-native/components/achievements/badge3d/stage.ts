@@ -10,6 +10,8 @@ THREE.ColorManagement.enabled = false;
 // Tuning
 const KEY = 1.4;
 const FILL = 0.6;
+// Light from all round, so a face turned from the key never drops to black
+const SKY = 0.7;
 
 /** A GL context set up to draw a badge: the live view and the saved pictures share it, so they match */
 export interface BadgeStage {
@@ -35,6 +37,10 @@ export function createStage(context: ExpoWebGLRenderingContext, width: number, h
   renderer.setSize(width, height, false);
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+  // Highlights roll off instead of clipping: the cream and silver lettering
+  // burnt pure white where the lights added up past full. Neutral leaves the
+  // colours below that as they are
+  renderer.toneMapping = THREE.NeutralToneMapping;
 
   const scene = new THREE.Scene();
   // The badge is 80 units across its viewBox; the view adds PAD a side
@@ -49,6 +55,7 @@ export function createStage(context: ExpoWebGLRenderingContext, width: number, h
   const fill = new THREE.DirectionalLight(0xffffff, FILL);
   fill.position.set(0.8, -0.3, 0.6);
   scene.add(fill);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x2a2a2a, SKY));
 
   let room: THREE.Texture | null = null;
   try {

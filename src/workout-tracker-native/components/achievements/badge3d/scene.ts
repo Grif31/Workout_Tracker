@@ -3,6 +3,7 @@ import { BADGE_ART, BADGE_METALS, ROUND_CROWN, type BadgeArtKey, type BadgeMetal
 import { OLIVE, OLIVE_DARK } from '../../../constants/achievements';
 import { GLINT_TILT, GLINT_WIDTH, glintOffset, glintStrength } from '../badgeSpin';
 import { leafGeometry, stemGeometry } from './leaves';
+import { addSurface } from './surface';
 import { mapBadgeUVs, pathShapes } from './pathShapes';
 
 // All in badge units: the face is 64 across, the art's viewBox 80.
@@ -28,8 +29,12 @@ const LOCKED_ROUGHNESS = 0.6;
 // The faces are lit metal and enamel now: how much of the room they catch,
 // and how steep the relief map's edges read (its codes are 1 raised, 0.5 the
 // enamel, 0 cut in)
-const FACE_ENV = 0.7;
+const FACE_ENV = 0.55;
 const RELIEF_BUMP = 0.3;
+// The face's metal at most this metallic: all mirror, it was only what it
+// reflected, burnt white face on and dull grey turned. Part of it is lit
+// as a surface instead, so it holds its tone at every angle
+const FACE_METAL = 0.6;
 // How much of the room's light each catches. Each material carries the room
 // itself: three gives any that doesn't the scene's one strength, whatever its
 // own (which left the crown at full strength, burnt out white)
@@ -185,11 +190,12 @@ export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean
       faceMats = [[front, frontRelief], [back, backRelief]].map(([map, relief]) => new THREE.MeshStandardMaterial({
         map,
         bumpMap: relief, bumpScale: RELIEF_BUMP,
-        // Read from the relief map's green and blue, so the values here are full scale
+        // Read from the relief map's green and blue, so roughness here is full scale
         roughnessMap: relief, roughness: 1,
-        metalnessMap: relief, metalness: 1,
+        metalnessMap: relief, metalness: FACE_METAL,
         envMap: room, envMapIntensity: FACE_ENV,
       }));
+      faceMats.forEach(m => addSurface(m, FACE_METAL, `${shape}-${metal}`));
       group.add(new THREE.Mesh(frontGeo, faceMats[0]));
       group.add(new THREE.Mesh(backGeo, faceMats[1]));
       glints.forEach((material, k) => {

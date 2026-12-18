@@ -17,9 +17,12 @@ export const MARBLE_VEIN = '#A39D8E';
  * face, lines cut in), green roughness and blue metalness, the channels
  * three.js reads its bump, roughness and metalness maps from.
  */
-export const RELIEF_RAISED = '#FF4DFF';
-export const RELIEF_FACE = '#809900';
-export const RELIEF_CUT = '#0066FF';
+// Raised and cut metal satin (0.45, 0.55) rather than polished: the grain
+// and scratches show on it, and the room's lights don't burn it white. The
+// enamel is glossy (0.35), as fired enamel is
+export const RELIEF_RAISED = '#FF73FF';
+export const RELIEF_FACE = '#805900';
+export const RELIEF_CUT = '#008CFF';
 
 export const LOCKED_MARK = '#8E8E93';
 /** The back's engraving, by metal: name and date, secondary lines, rules */
