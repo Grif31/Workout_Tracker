@@ -307,6 +307,47 @@ class TestUploadProgressPhoto:
             limiter.enabled = False
             limiter.reset()
 
+    def test_accounts_behind_one_ip_share_60_uploads_a_day(self, client, auth_token, auth_token2, tmp_static):
+        from limiter import limiter
+        client.post('/api/signup', json={'username': 'third', 'email': 'third@example.com', 'password': 'password123'})
+        token3 = client.post('/api/login', json={'identifier': 'third@example.com', 'password': 'password123'}).get_json()['access_token']
+        up = lambda tok: client.post('/api/progress-photos', data={'photo': (_png_bytes(), 'p.png')},
+                                     headers=auth_headers(tok), content_type='multipart/form-data').status_code
+        limiter.reset()
+        limiter.enabled = True
+        try:
+            # Two accounts use their whole hourly allowance: 60 from this IP
+            codes = [up(auth_token) for _ in range(30)] + [up(auth_token2) for _ in range(30)]
+            assert codes == [201] * 60
+            # A fresh account is under its own limit, so only the IP's counter refuses it
+            assert up(token3) == 429
+        finally:
+            limiter.enabled = False
+            limiter.reset()
+
+    def test_uploads_pause_for_everyone_at_the_storage_ceiling(self, client, auth_token, auth_token2, tmp_static, monkeypatch):
+        # About 107 bytes: room for one 72-byte test photo, not two
+        monkeypatch.setenv('PHOTO_STORAGE_MAX_GB', str(107 / 1024 ** 3))
+        up = lambda tok: client.post('/api/progress-photos', data={'photo': (_png_bytes(), 'p.png')},
+                                     headers=auth_headers(tok), content_type='multipart/form-data')
+        assert up(auth_token).status_code == 201
+        res = up(auth_token2)  # a different account: the ceiling is server-wide
+        assert res.status_code == 503
+        assert 'paused' in res.get_json()['message']
+        assert len(os.listdir(os.path.join(tmp_static, 'progress_photos'))) == 1
+        assert client.get('/api/progress-photos', headers=auth_headers(auth_token2)).get_json() == []
+        # Deleting frees room again
+        photo_id = client.get('/api/progress-photos', headers=auth_headers(auth_token)).get_json()[0]['id']
+        client.delete(f'/api/progress-photos/{photo_id}', headers=auth_headers(auth_token))
+        assert up(auth_token2).status_code == 201
+
+    def test_storage_ceiling_defaults_to_5_gb(self, monkeypatch):
+        import routes.measurement_routes as mr
+        monkeypatch.delenv('PHOTO_STORAGE_MAX_GB', raising=False)
+        assert mr._photo_storage_max_bytes() == 5 * 1024 ** 3
+        monkeypatch.setenv('PHOTO_STORAGE_MAX_GB', 'lots')
+        assert mr._photo_storage_max_bytes() == 5 * 1024 ** 3
+
     def test_oversized_file_returns_400(self, client, auth_token, tmp_static):
         big = io.BytesIO(b'0' * (5 * 1024 * 1024 + 1))
         res = self._upload(client, auth_token, tmp_static, data=big)

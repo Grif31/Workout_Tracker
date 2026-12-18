@@ -3,6 +3,7 @@ import secrets
 from datetime import datetime
 from flask import Blueprint, jsonify, request, current_app, g
 from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_limiter.util import get_remote_address
 from werkzeug.utils import secure_filename
 from limiter import limiter
 from models import db, BodyMeasurement, ProgressPhoto
@@ -14,11 +15,29 @@ MAX_PHOTO_BYTES = 5 * 1024 * 1024  # 5 MB
 # Photos are files on the one server's disk, so an account's total is capped:
 # a weekly front/side/back set for two years is about 300.
 MAX_PHOTOS_PER_USER = 300
+# Per-account caps reset with every free signup, so the disk also has a
+# ceiling for all photos together: past it uploads pause for everyone, which
+# beats a full disk taking the whole server down.
+DEFAULT_PHOTO_STORAGE_MAX_GB = 5.0
 
 _measurement_schema = MeasurementSchema()
 
 def _allowed(filename: str) -> bool:
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+
+def _photo_storage_max_bytes() -> float:
+    try:
+        gb = float(os.environ.get('PHOTO_STORAGE_MAX_GB', DEFAULT_PHOTO_STORAGE_MAX_GB))
+    except ValueError:
+        gb = DEFAULT_PHOTO_STORAGE_MAX_GB
+    return gb * 1024 ** 3
+
+
+def _dir_bytes(path: str) -> int:
+    if not os.path.isdir(path):
+        return 0
+    return sum(entry.stat().st_size for entry in os.scandir(path) if entry.is_file())
 
 
 def _is_image(head: bytes) -> bool:
@@ -126,6 +145,8 @@ def get_progress_photos():
 @measurement_bp.post('/api/progress-photos')
 @jwt_required()
 @limiter.limit('30 per hour', key_func=lambda: f"progress_photo:{get_jwt_identity()}")
+# Shared by every account behind one IP, so making accounts doesn't reset it
+@limiter.limit('60 per day', key_func=lambda: f"progress_photo_ip:{get_remote_address()}")
 def upload_progress_photo():
     user_id = get_jwt_identity()
 
@@ -149,6 +170,9 @@ def upload_progress_photo():
         return jsonify({'message': f'You can keep up to {MAX_PHOTOS_PER_USER} progress photos. Delete some to add more.'}), 400
 
     photos_dir = os.path.join(current_app.static_folder, 'progress_photos')
+    if _dir_bytes(photos_dir) + size > _photo_storage_max_bytes():
+        current_app.logger.error('Progress photo storage ceiling reached; uploads paused')
+        return jsonify({'message': "Photo uploads are paused right now. Your existing photos are safe; try again later."}), 503
     os.makedirs(photos_dir, exist_ok=True)
 
     ext = secure_filename(file.filename).rsplit('.', 1)[1].lower()
