@@ -76,6 +76,31 @@ class TestSignup:
             assert user.password != 'plaintext'
 
 
+class TestSignupRateLimit:
+    """5 a minute alone let one IP make 7,200 throwaway accounts a day."""
+
+    def test_one_ip_gets_20_signups_a_day_however_slowly_it_goes(self, client, monkeypatch):
+        import limits.storage.memory as memory_storage
+        from limiter import limiter
+        clock = {'now': time.time()}
+        # Moves only the limiter's clock, a minute per signup, so the per-minute limit never trips
+        monkeypatch.setattr(memory_storage, 'time', type('Clock', (), {'time': staticmethod(lambda: clock['now'])}))
+        limiter.reset()
+        limiter.enabled = True
+        try:
+            codes = []
+            for i in range(21):
+                clock['now'] += 61
+                codes.append(client.post('/api/signup', json={
+                    'username': f'user{i}', 'email': f'user{i}@example.com', 'password': 'password123',
+                }).status_code)
+            assert codes[:20] == [201] * 20
+            assert codes[20] == 429
+        finally:
+            limiter.enabled = False
+            limiter.reset()
+
+
 class TestLogin:
 
     def test_login_success(self, client, registered_user):

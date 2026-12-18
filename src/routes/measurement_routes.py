@@ -4,17 +4,28 @@ from datetime import datetime
 from flask import Blueprint, jsonify, request, current_app, g
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from werkzeug.utils import secure_filename
+from limiter import limiter
 from models import db, BodyMeasurement, ProgressPhoto
 from schemas import MeasurementSchema, _MEASUREMENT_FIELDS
 from utils.validation import validate_body
 
 ALLOWED_EXTENSIONS = {'jpg', 'jpeg', 'png', 'webp'}
 MAX_PHOTO_BYTES = 5 * 1024 * 1024  # 5 MB
+# Photos are files on the one server's disk, so an account's total is capped:
+# a weekly front/side/back set for two years is about 300.
+MAX_PHOTOS_PER_USER = 300
 
 _measurement_schema = MeasurementSchema()
 
 def _allowed(filename: str) -> bool:
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+
+def _is_image(head: bytes) -> bool:
+    """The file's own signature, not its name: a .jpg can hold anything."""
+    return (head.startswith(b'\xff\xd8\xff')                        # JPEG
+            or head.startswith(b'\x89PNG\r\n\x1a\n')                 # PNG
+            or (head[:4] == b'RIFF' and head[8:12] == b'WEBP'))         # WebP
 
 measurement_bp = Blueprint('measurement_bp', __name__)
 
@@ -114,6 +125,7 @@ def get_progress_photos():
 
 @measurement_bp.post('/api/progress-photos')
 @jwt_required()
+@limiter.limit('30 per hour', key_func=lambda: f"progress_photo:{get_jwt_identity()}")
 def upload_progress_photo():
     user_id = get_jwt_identity()
 
@@ -130,6 +142,11 @@ def upload_progress_photo():
     file.seek(0)
     if size > MAX_PHOTO_BYTES:
         return jsonify({'message': 'File too large (max 5 MB)'}), 400
+    if not _is_image(file.read(12)):
+        return jsonify({'message': 'That file is not a jpg, png, or webp image.'}), 400
+    file.seek(0)
+    if ProgressPhoto.query.filter_by(user_id=user_id).count() >= MAX_PHOTOS_PER_USER:
+        return jsonify({'message': f'You can keep up to {MAX_PHOTOS_PER_USER} progress photos. Delete some to add more.'}), 400
 
     photos_dir = os.path.join(current_app.static_folder, 'progress_photos')
     os.makedirs(photos_dir, exist_ok=True)
