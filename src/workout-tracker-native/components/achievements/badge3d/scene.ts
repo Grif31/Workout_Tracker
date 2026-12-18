@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { BADGE_ART, BADGE_METALS, ROUND_CROWN, type BadgeArtKey, type BadgeMetal } from '../../../constants/badgeArt';
-import { OLIVE } from '../../../constants/achievements';
+import { OLIVE, OLIVE_DARK } from '../../../constants/achievements';
 import { GLINT_TILT, GLINT_WIDTH, glintOffset, glintStrength } from '../badgeSpin';
-import { leafGeometry } from './leaves';
+import { leafGeometry, stemGeometry } from './leaves';
 import { mapBadgeUVs, pathShapes } from './pathShapes';
 
 // All in badge units: the face is 64 across, the art's viewBox 80.
@@ -25,8 +25,11 @@ const FITTING_RADIUS = 1.2;
 // Tuning
 const RIM_ROUGHNESS = 0.28;
 const LOCKED_ROUGHNESS = 0.6;
-// How dark a face gets turned side on, as FlipBadge's faces do
-const FACE_SHADE = 0.55;
+// The faces are lit metal and enamel now: how much of the room they catch,
+// and how steep the relief map's edges read (its codes are 1 raised, 0.5 the
+// enamel, 0 cut in)
+const FACE_ENV = 0.7;
+const RELIEF_BUMP = 0.3;
 // How much of the room's light each catches. Each material carries the room
 // itself: three gives any that doesn't the scene's one strength, whatever its
 // own (which left the crown at full strength, burnt out white)
@@ -35,12 +38,18 @@ const CROWN_ENV = 0.25;
 
 export interface BadgeMeshes {
   group: THREE.Group;
-  /** Give the faces their pictures once captured */
-  setFaces: (front: THREE.Texture, back: THREE.Texture) => void;
+  /**
+   * Give the faces their pictures once captured, and their relief maps
+   * (AchievementBadge's `relief`): height, roughness and metalness
+   */
+  setFaces: (front: THREE.Texture, back: THREE.Texture, frontRelief: THREE.Texture, backRelief: THREE.Texture) => void;
   /** The room the metal reflects and the crown is lit by */
   setEnvironment: (room: THREE.Texture) => void;
-  /** Turn it, in degrees (0 shows the front), and the phone's tilt for the glint */
-  setTurn: (deg: number, phone: number) => void;
+  /**
+   * Turn it, in degrees (0 shows the front), with the phone's tilt for the
+   * glint and `lean`, degrees it tips with the phone (about x, about y)
+   */
+  setTurn: (deg: number, phone: number, lean?: { x: number; y: number }) => void;
   dispose: () => void;
 }
 
@@ -139,32 +148,48 @@ export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean
   }
 
   let olive: THREE.MeshStandardMaterial | null = null;
+  let stem: THREE.MeshStandardMaterial | null = null;
   if (crown) {
     const leaves = leafGeometry(art.crown ?? ROUND_CROWN);
     olive = new THREE.MeshStandardMaterial({ color: OLIVE, metalness: 0, roughness: 0.55, envMapIntensity: CROWN_ENV,
       // Each leaf's two faces are wound alike: lit by whichever faces the viewer
       side: THREE.DoubleSide,
+      // Each leaf's own shade
+      vertexColors: true,
     });
     group.add(new THREE.Mesh(leaves, olive));
     owned.push(leaves, olive);
+    stem = new THREE.MeshStandardMaterial({ color: OLIVE_DARK, metalness: 0, roughness: 0.7, envMapIntensity: CROWN_ENV });
+    owned.push(stem);
+    for (const geo of stemGeometry(art.crown ?? ROUND_CROWN)) {
+      group.add(new THREE.Mesh(geo, stem));
+      owned.push(geo);
+    }
   }
 
   const frontGeo = faceGeometry(outline, false);
   const backGeo = faceGeometry(outline, true);
   owned.push(frontGeo, backGeo);
-  // The faces are pictures already drawn with their own light: shown as they
-  // are, only darkened as they turn from the viewer. Lit, they came out washed
-  // out, nearly white
-  let faceMats: THREE.MeshBasicMaterial[] = [];
+  // The pictures colour the faces; the relief maps raise the metal, cut the
+  // engraving in, and say which parts are metal (shiny) or enamel (matte)
+  let faceMats: THREE.MeshStandardMaterial[] = [];
+  let room: THREE.Texture | null = null;
   const strength = glintStrength(metal === 'locked');
   const glints = [glintMaterial(strength, 1), glintMaterial(strength, -1)];
   owned.push(...glints);
 
   return {
     group,
-    setFaces(front, back) {
+    setFaces(front, back, frontRelief, backRelief) {
       faceMats.forEach(m => m.dispose());
-      faceMats = [front, back].map(map => new THREE.MeshBasicMaterial({ map, toneMapped: false }));
+      faceMats = [[front, frontRelief], [back, backRelief]].map(([map, relief]) => new THREE.MeshStandardMaterial({
+        map,
+        bumpMap: relief, bumpScale: RELIEF_BUMP,
+        // Read from the relief map's green and blue, so the values here are full scale
+        roughnessMap: relief, roughness: 1,
+        metalnessMap: relief, metalness: 1,
+        envMap: room, envMapIntensity: FACE_ENV,
+      }));
       group.add(new THREE.Mesh(frontGeo, faceMats[0]));
       group.add(new THREE.Mesh(backGeo, faceMats[1]));
       glints.forEach((material, k) => {
@@ -173,20 +198,21 @@ export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean
         group.add(glint);
       });
     },
-    setEnvironment(room) {
-      rim.envMap = room;
-      if (olive) olive.envMap = room;
-      rim.needsUpdate = true;
-      if (olive) olive.needsUpdate = true;
+    setEnvironment(env) {
+      room = env;
+      for (const m of [rim, olive, stem, ...faceMats]) {
+        if (!m) continue;
+        m.envMap = env;
+        m.needsUpdate = true;
+      }
     },
-    setTurn(deg, phone) {
-      group.rotation.y = (deg * Math.PI) / 180;
-      const sin = Math.sin(group.rotation.y);
+    setTurn(deg, phone, lean = { x: 0, y: 0 }) {
+      const turn = (deg * Math.PI) / 180;
+      group.rotation.set((lean.x * Math.PI) / 180, turn + (lean.y * Math.PI) / 180, 0);
+      const sin = Math.sin(turn);
       // The back is turned a half turn further: its sine is the front's, negated
       glints[0].uniforms.center.value = glintOffset(sin + phone);
       glints[1].uniforms.center.value = glintOffset(-sin + phone);
-      const light = 1 - FACE_SHADE * (1 - Math.abs(Math.cos(group.rotation.y)));
-      faceMats.forEach(m => m.color.setScalar(light));
     },
     dispose() {
       owned.forEach(o => o.dispose());

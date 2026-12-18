@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mapBadgeUVs, pathShapes } from '../components/achievements/badge3d/pathShapes';
 import { HALF_THICKNESS, buildBadge } from '../components/achievements/badge3d/scene';
 import { BADGE_ART, ROUND_CROWN, type BadgeArtKey } from '../constants/badgeArt';
-import { LEAF_DOME, leafGeometry } from '../components/achievements/badge3d/leaves';
+import { LEAF_DOME, leafGeometry, stemGeometry, stemPaths } from '../components/achievements/badge3d/leaves';
 import { glintOffset } from '../components/achievements/badgeSpin';
 
 const bounds = (shape: THREE.Shape) => {
@@ -69,10 +69,10 @@ describe('the badge mesh', () => {
   it('adds the crown only when asked, and both faces once given pictures', () => {
     const plain = buildBadge('plate', 'marble', false);
     const crowned = buildBadge('plate', 'marble', true);
-    expect(crowned.group.children).toHaveLength(plain.group.children.length + 1);
-    crowned.setFaces(new THREE.Texture(), new THREE.Texture());
+    expect(crowned.group.children).toHaveLength(plain.group.children.length + 3); // leaves, and a branch either side
+    crowned.setFaces(new THREE.Texture(), new THREE.Texture(), new THREE.Texture(), new THREE.Texture());
     // Two faces, and a glint over each
-    expect(crowned.group.children).toHaveLength(plain.group.children.length + 5);
+    expect(crowned.group.children).toHaveLength(plain.group.children.length + 7);
     const faces = crowned.group.children.slice(-4, -2) as THREE.Mesh[];
     const zs = faces.map(m => { m.geometry.computeBoundingBox(); return m.geometry.boundingBox!.max.z; });
     expect(zs[0]).toBeGreaterThan(HALF_THICKNESS);
@@ -104,7 +104,7 @@ describe('every badge in 3D', () => {
 
   it('carries the glint across the face as FlipBadge does, mirrored on the back', () => {
     const badge = buildBadge('plate', 'gold', false);
-    badge.setFaces(new THREE.Texture(), new THREE.Texture());
+    badge.setFaces(new THREE.Texture(), new THREE.Texture(), new THREE.Texture(), new THREE.Texture());
     const glints = (badge.group.children as THREE.Mesh[])
       .map(m => m.material)
       .filter((m): m is THREE.ShaderMaterial => m instanceof THREE.ShaderMaterial);
@@ -129,22 +129,55 @@ describe('the olive crown in 3D', () => {
     for (const crown of crowns) {
       const leaves = (crown.match(/M/g) ?? []).length;
       const geo = leafGeometry(crown);
-      // Two domed faces a leaf, 13 rows of 9 points each
-      expect(geo.getAttribute('position').count).toBe(leaves * 2 * 13 * 9);
+      // Two domed faces a leaf, 13 rows of 11 points each
+      expect(geo.getAttribute('position').count).toBe(leaves * 2 * 13 * 11);
+      expect(geo.getAttribute('color').count).toBe(geo.getAttribute('position').count);
     }
   });
 
-  it('domes each leaf out on both faces, sharp at its edges, base and tip', () => {
+  it('domes each leaf out on both faces, folded down its middle, closed at its edge, base and tip', () => {
     const geo = leafGeometry(ROUND_CROWN.split(' M')[0]);
     const pos = geo.getAttribute('position');
-    const zs = Array.from({ length: pos.count }, (_, k) => pos.getZ(k));
-    expect(Math.max(...zs)).toBeCloseTo(LEAF_DOME, 1);
-    expect(Math.min(...zs)).toBeCloseTo(-LEAF_DOME, 1);
-    for (let k = 0; k < pos.count; k++) {
-      const row = Math.floor((k % (13 * 9)) / 9);
-      const col = k % 9;
-      if (row === 0 || row === 12 || col === 0 || col === 8) expect(Math.abs(pos.getZ(k))).toBeLessThan(1e-6);
+    const face = 13 * 11;
+    const z = (side: number, row: number, col: number) => pos.getZ(side * face + row * 11 + col);
+    for (let row = 0; row <= 12; row++) {
+      for (let col = 0; col <= 10; col++) {
+        const gap = z(0, row, col) - z(1, row, col);
+        if (row === 0 || row === 12 || col === 0 || col === 10) expect(Math.abs(gap)).toBeLessThan(1e-5);
+        else expect(gap).toBeGreaterThan(0);
+      }
     }
+    // Thickest either side of the fold, thinner on it
+    const mid = 6;
+    const thick = (col: number) => z(0, mid, col) - z(1, mid, col);
+    expect(thick(5)).toBeLessThan(thick(3));
+    expect(thick(3)).toBeLessThanOrEqual(2 * LEAF_DOME + 1e-6);
+  });
+
+  it('shades and curls each leaf its own way, the same every time', () => {
+    const colors = (g: THREE.BufferGeometry) => Array.from(g.getAttribute('color').array as Float32Array);
+    const a = colors(leafGeometry(ROUND_CROWN));
+    expect(a).toEqual(colors(leafGeometry(ROUND_CROWN)));
+    const perLeaf = new Set(a.filter((_, k) => k % (2 * 13 * 11 * 3) === 0).map(v => v.toFixed(3)));
+    expect(perLeaf.size).toBeGreaterThan(10);
+  });
+
+  it('grows the leaves off a branch either side, through every base in order', () => {
+    for (const crown of crowns) {
+      const paths = stemPaths(crown);
+      expect(paths).toHaveLength(2);
+      const bases = new Set([...crown.matchAll(/M(-?[\d.]+) (-?[\d.]+)/g)].map(m => `${Number(m[1])},${Number(m[2])}`));
+      expect(paths.flat().length).toBe(bases.size);
+      for (const path of paths) {
+        // Each step to a neighbouring base, never across the wreath
+        for (let k = 1; k < path.length; k++) {
+          expect(Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1])).toBeLessThan(16);
+        }
+      }
+    }
+    const geos = stemGeometry(ROUND_CROWN);
+    expect(geos).toHaveLength(2);
+    geos.forEach(g => g.dispose());
   });
 
   it('keeps each leaf where the flat crown draws it', () => {
@@ -153,5 +186,37 @@ describe('the olive crown in 3D', () => {
     // M20.01 61.67 ... tip 15.60 67.73, in scene units (x - 32, 32 - y)
     expect(box.max.x).toBeCloseTo(20.01 - 32, 1);
     expect(box.min.y).toBeLessThanOrEqual(32 - 67.73 + 0.01);
+  });
+});
+
+describe('the faces in relief', () => {
+  it('lights each face as metal and enamel from its relief map', () => {
+    const badge = buildBadge('plate', 'gold', false);
+    const [front, back, frontRelief, backRelief] = [0, 1, 2, 3].map(() => new THREE.Texture());
+    badge.setFaces(front, back, frontRelief, backRelief);
+    const faces = (badge.group.children as THREE.Mesh[])
+      .map(m => m.material)
+      .filter((m): m is THREE.MeshStandardMaterial => m instanceof THREE.MeshStandardMaterial && !!m.map);
+    expect(faces.map(m => m.map)).toEqual([front, back]);
+    for (const [m, relief] of [[faces[0], frontRelief], [faces[1], backRelief]] as const) {
+      expect(m.bumpMap).toBe(relief);
+      expect(m.roughnessMap).toBe(relief);
+      expect(m.metalnessMap).toBe(relief);
+    }
+    // A room given before the faces still reaches them, and one given after
+    const room = new THREE.Texture();
+    badge.setEnvironment(room);
+    expect(faces.every(m => m.envMap === room)).toBe(true);
+    badge.dispose();
+  });
+
+  it('tips with the phone without changing which way it has turned', () => {
+    const badge = buildBadge('plate', 'gold', false);
+    badge.setTurn(180, 0, { x: 5, y: -8 });
+    expect(badge.group.rotation.x).toBeCloseTo((5 * Math.PI) / 180);
+    expect(badge.group.rotation.y).toBeCloseTo(Math.PI - (8 * Math.PI) / 180);
+    badge.setTurn(0, 0);
+    expect(badge.group.rotation.x).toBe(0);
+    badge.dispose();
   });
 });

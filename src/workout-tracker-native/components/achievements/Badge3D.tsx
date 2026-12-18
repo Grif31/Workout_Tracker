@@ -21,8 +21,9 @@ import { PhoneTilt } from './FlipBadge';
  * lit metal. Same props and gestures as FlipBadge, so the two swap.
  */
 interface Props {
-  front: React.ReactElement<{ size: number }>;
-  back: React.ReactElement<{ size: number }>;
+  /** AchievementBadge and BadgeBack: drawn again at texture size, and in relief */
+  front: React.ReactElement<{ size: number; relief?: boolean }>;
+  back: React.ReactElement<{ size: number; relief?: boolean }>;
   flipped: boolean;
   size: number;
   shape: BadgeArtKey;
@@ -43,6 +44,13 @@ const PAD = 0.08;
 const CAMERA_DISTANCE = 5.8;
 // The captured faces, in pixels
 const TEXTURE_PX = 1024;
+// The relief maps, coarser: the blur of a small picture stretched gives raised
+// edges a slope to catch the light, where full size they were a hairline
+const RELIEF_PX = 320;
+// How far the badge tips with the phone, in degrees per unit of gravity's
+// change (about 0.4 is a 25 degree tilt), and at most
+const LEAN_GAIN = 30;
+const LEAN_MAX = 12;
 // Let the offscreen faces draw before they're captured
 const CAPTURE_DELAY_MS = 120;
 // The flat badge fading off the 3D one once it has its faces
@@ -84,9 +92,13 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
   // The flat badge stays over the 3D one until it has faded off
   const [covered, setCovered] = useState(true);
   const cover = useSharedValue(1);
-  const [faces, setFaces] = useState<{ front: string; back: string } | null>(null);
+  const [faces, setFaces] = useState<{ front: string; back: string; frontRelief: string; backRelief: string } | null>(null);
   const frontRef = useRef<View>(null);
   const backRef = useRef<View>(null);
+  const frontReliefRef = useRef<View>(null);
+  const backReliefRef = useRef<View>(null);
+  // How far the phone is tipped from how it's held, each way
+  const lean = useSharedValue({ x: 0, y: 0 });
 
   useEffect(() => {
     if (showsBack(rest.get()) === flipped) return;
@@ -100,9 +112,12 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
     let live = true;
     const timer = setTimeout(async () => {
       try {
-        const opts = { format: 'png' as const, result: 'tmpfile' as const, width: TEXTURE_PX, height: TEXTURE_PX };
-        const [f, b] = await Promise.all([captureRef(frontRef, opts), captureRef(backRef, opts)]);
-        if (live) setFaces({ front: f, back: b });
+        const opts = (px: number) => ({ format: 'png' as const, result: 'tmpfile' as const, width: px, height: px });
+        const [f, b, fr, br] = await Promise.all([
+          captureRef(frontRef, opts(TEXTURE_PX)), captureRef(backRef, opts(TEXTURE_PX)),
+          captureRef(frontReliefRef, opts(RELIEF_PX)), captureRef(backReliefRef, opts(RELIEF_PX)),
+        ]);
+        if (live) setFaces({ front: f, back: b, frontRelief: fr, backRelief: br });
       } catch (e) {
         console.warn('Badge3D: capture failed', e);
       }
@@ -128,7 +143,10 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
   useEffect(() => {
     const g = gl.current;
     if (!g || !faces || ready) return;
-    g.badge.setFaces(uploadTexture(g.context, faces.front), uploadTexture(g.context, faces.back));
+    g.badge.setFaces(
+      uploadTexture(g.context, faces.front), uploadTexture(g.context, faces.back),
+      uploadTexture(g.context, faces.frontRelief), uploadTexture(g.context, faces.backRelief),
+    );
     // The raw texture binds above went round three's state cache
     g.renderer.resetState();
     g.dirty = true;
@@ -183,13 +201,18 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
     gl.current = g;
     let last = NaN;
     let lastPhone = NaN;
+    let lastLean: { x: number; y: number } | null = null;
     const draw = () => {
       if (gl.current !== g) return;
       const a = angle.get();
       const p = phone.get();
-      if (a !== last || p !== lastPhone || g.dirty) {
-        badge.setTurn(a, p);
+      const l = lean.get();
+      if (a !== last || p !== lastPhone || l !== lastLean || g.dirty) {
+        const tip = (v: number) => Math.max(-LEAN_MAX, Math.min(LEAN_MAX, v * LEAN_GAIN));
+        // Tipped toward the phone's low side, as a thing held up in it would
+        badge.setTurn(a, p, { x: tip(-l.y), y: tip(l.x) });
         lastPhone = p;
+        lastLean = l;
         renderer.render(scene, camera);
         context.endFrameEXP();
         last = a;
@@ -238,18 +261,25 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
   const lifted = useAnimatedStyle(() => ({ transform: [{ scale: lift.get() }] }));
   const coverStyle = useAnimatedStyle(() => ({ opacity: cover.get() }));
   const texturePts = TEXTURE_PX / PixelRatio.get();
+  const reliefPts = RELIEF_PX / PixelRatio.get();
   const glSize = size * (1 + 2 * PAD);
 
   return (
     <GestureDetector gesture={gesture}>
       <Reanimated.View style={[{ width: size, height: size }, lifted]} collapsable={false}>
-        <PhoneTilt tilt={phone} />
+        <PhoneTilt tilt={phone} lean={lean} />
         <View style={styles.offscreen} pointerEvents="none">
           <View ref={frontRef} collapsable={false} style={{ width: texturePts, height: texturePts }}>
             {React.cloneElement(front, { size: texturePts })}
           </View>
           <View ref={backRef} collapsable={false} style={{ width: texturePts, height: texturePts }}>
             {React.cloneElement(back, { size: texturePts })}
+          </View>
+          <View ref={frontReliefRef} collapsable={false} style={{ width: reliefPts, height: reliefPts }}>
+            {React.cloneElement(front, { size: reliefPts, relief: true })}
+          </View>
+          <View ref={backReliefRef} collapsable={false} style={{ width: reliefPts, height: reliefPts }}>
+            {React.cloneElement(back, { size: reliefPts, relief: true })}
           </View>
         </View>
         <GLView

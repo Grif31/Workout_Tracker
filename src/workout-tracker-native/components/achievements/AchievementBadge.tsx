@@ -5,7 +5,9 @@ import {
   type BadgeArtKey, type BadgeMetal, type GradientStop,
 } from '../../constants/badgeArt';
 import { bandLayout, parseDash } from '../../utils/badgeBand';
-import { MARBLE_VEIN, UNFOUND_HIDDEN, badgeLook, type BadgeLook } from '../../constants/achievements';
+import {
+  MARBLE_VEIN, RELIEF_CUT, RELIEF_FACE, RELIEF_RAISED, UNFOUND_HIDDEN, badgeLook, type BadgeLook,
+} from '../../constants/achievements';
 import OliveCrown from './OliveCrown';
 
 // Every badge is a 64-unit enamel pin drawn in this box (design/achievements, Badges.dc.html)
@@ -35,17 +37,25 @@ export function gradientStops(stops: GradientStop[]) {
   ));
 }
 
-/** The metal's gradients, shared by the face and the back */
-export function MetalDefs({ metal }: { metal: BadgeMetal }) {
+const flat = (color: string, opacity = 1): GradientStop[] => [[0, color, opacity], [1, color, opacity]];
+
+/**
+ * The metal's gradients, shared by the face and the back. With `relief`, the
+ * relief map's codes instead (RELIEF_* in constants/achievements): every metal
+ * part raised, the face enamel, the painted light gone
+ */
+export function MetalDefs({ metal, relief = false }: { metal: BadgeMetal; relief?: boolean }) {
   const m = BADGE_METALS[metal];
+  const raised = flat(RELIEF_RAISED);
+  const none = flat('#000', 0);
   return (
     <Defs>
-      <RadialGradient id="face" cx="38%" cy="30%" r="85%">{gradientStops(m.face)}</RadialGradient>
-      <LinearGradient id="rim" x1="0" y1="0" x2="1" y2="1">{gradientStops(m.rim)}</LinearGradient>
-      <LinearGradient id="ink" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="0" y2="60">{gradientStops(m.ink)}</LinearGradient>
-      <LinearGradient id="iconInk" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="24">{gradientStops(m.iconInk)}</LinearGradient>
-      <LinearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">{gradientStops(GLOSS_STOPS)}</LinearGradient>
-      <LinearGradient id="glint" x1="0" y1="0" x2="1" y2="1">{gradientStops(GLINT_STOPS)}</LinearGradient>
+      <RadialGradient id="face" cx="38%" cy="30%" r="85%">{gradientStops(relief ? flat(RELIEF_FACE) : m.face)}</RadialGradient>
+      <LinearGradient id="rim" x1="0" y1="0" x2="1" y2="1">{gradientStops(relief ? raised : m.rim)}</LinearGradient>
+      <LinearGradient id="ink" gradientUnits="userSpaceOnUse" x1="0" y1="4" x2="0" y2="60">{gradientStops(relief ? raised : m.ink)}</LinearGradient>
+      <LinearGradient id="iconInk" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="24">{gradientStops(relief ? raised : m.iconInk)}</LinearGradient>
+      <LinearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">{gradientStops(relief ? none : GLOSS_STOPS)}</LinearGradient>
+      <LinearGradient id="glint" x1="0" y1="0" x2="1" y2="1">{gradientStops(relief ? none : GLINT_STOPS)}</LinearGradient>
     </Defs>
   );
 }
@@ -59,9 +69,11 @@ interface Props {
   weightUnit?: string;
   locked?: boolean;
   accessibilityLabel?: string;
+  /** The 3D badge's relief map, not the badge (see MetalDefs) */
+  relief?: boolean;
 }
 
-function AchievementBadge({ badgeKey, size, threshold, weightUnit, locked, accessibilityLabel }: Props) {
+function AchievementBadge({ badgeKey, size, threshold, weightUnit, locked, accessibilityLabel, relief = false }: Props) {
   const look: BadgeLook = badgeKey
     ? badgeLook(badgeKey, { threshold, weightUnit, locked })
     : { art: UNFOUND_HIDDEN, metal: 'locked', stamp: '', top: false };
@@ -71,6 +83,8 @@ function AchievementBadge({ badgeKey, size, threshold, weightUnit, locked, acces
   const unfound = look.art === UNFOUND_HIDDEN;
   const bar = look.plates ? PLATE_BARS[look.plates - 1] : look.art === 'h_emb' ? LEAP_PEG : null;
   const iconT = art.iconT ? `translate(${art.iconT[0]} ${art.iconT[1]}) scale(${art.iconT[2]})` : undefined;
+  // Painted light and shade: the relief map is lit by the 3D scene instead
+  const lit = !relief;
 
   return (
     <Svg
@@ -81,20 +95,20 @@ function AchievementBadge({ badgeKey, size, threshold, weightUnit, locked, acces
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={accessibilityLabel ? 'image' : undefined}
     >
-      <MetalDefs metal={look.metal} />
-      {crown && <OliveCrown d={crown} />}
-      <Path d={art.shape} fill={SHADOW} transform="translate(0.8 1.6)" />
-      <Path d={art.shape} fill="none" stroke={EDGE} strokeWidth={4.4} strokeLinejoin="round" />
+      <MetalDefs metal={look.metal} relief={relief} />
+      {lit && crown && <OliveCrown d={crown} />}
+      {lit && <Path d={art.shape} fill={SHADOW} transform="translate(0.8 1.6)" />}
+      {lit && <Path d={art.shape} fill="none" stroke={EDGE} strokeWidth={4.4} strokeLinejoin="round" />}
       <Path d={art.shape} fill="url(#face)" stroke="url(#rim)" strokeWidth={3} strokeLinejoin="round" />
       <Path d={art.shape} fill="url(#glint)" />
       <Path d={art.shape} fill="url(#gloss)" />
-      {look.metal === 'marble' && (
+      {lit && look.metal === 'marble' && (
         <Path d={MARBLE_VEINS} fill="none" stroke={MARBLE_VEIN} strokeWidth={0.6} opacity={0.6} />
       )}
       {band[0] > 0 && !!art.band && (
         <>
           {/* Raised like the rim: its shadow falls below and right */}
-          <KeyBand artKey={look.art} d={art.band} width={band[0]} pattern={band[1]} paint={EDGE} transform="translate(0.4 0.55)" />
+          {lit && <KeyBand artKey={look.art} d={art.band} width={band[0]} pattern={band[1]} paint={EDGE} transform="translate(0.4 0.55)" />}
           <KeyBand artKey={look.art} d={art.band} width={band[0]} pattern={band[1]} paint="url(#rim)" />
         </>
       )}
@@ -104,23 +118,23 @@ function AchievementBadge({ badgeKey, size, threshold, weightUnit, locked, acces
       {!!art.detail && (
         <>
           {/* Cut in: the wall away from the light in shadow, the near one lit */}
-          <Path d={art.detail} fill="none" stroke={EDGE} strokeWidth={0.85} strokeLinecap="round" transform="translate(-0.15 -0.15)" />
-          <Path d={art.detail} fill="none" stroke={LIGHT} strokeWidth={0.85} strokeLinecap="round" transform="translate(0.15 0.15)" />
-          <Path d={art.detail} fill="none" stroke="url(#ink)" strokeWidth={0.85} strokeLinecap="round" opacity={0.8} />
+          {lit && <Path d={art.detail} fill="none" stroke={EDGE} strokeWidth={0.85} strokeLinecap="round" transform="translate(-0.15 -0.15)" />}
+          {lit && <Path d={art.detail} fill="none" stroke={LIGHT} strokeWidth={0.85} strokeLinecap="round" transform="translate(0.15 0.15)" />}
+          <Path d={art.detail} fill="none" stroke={lit ? 'url(#ink)' : RELIEF_CUT} strokeWidth={0.85} strokeLinecap="round" opacity={lit ? 0.8 : 1} />
         </>
       )}
       {!!art.icon && (
         <G transform={iconT}>
           {/* Raised: dark below-right, light above-left, then the icon */}
-          <Path d={art.icon} fill="none" stroke={EDGE} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" transform="translate(0.6 0.8)" />
-          <Path d={art.icon} fill="none" stroke={LIGHT} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" transform="translate(-0.4 -0.5)" />
+          {lit && <Path d={art.icon} fill="none" stroke={EDGE} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" transform="translate(0.6 0.8)" />}
+          {lit && <Path d={art.icon} fill="none" stroke={LIGHT} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" transform="translate(-0.4 -0.5)" />}
           <Path d={art.icon} fill="none" stroke="url(#iconInk)" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
         </G>
       )}
       {bar && (
         <>
-          <Path d={bar} fill="rgba(0,0,0,0.5)" transform="translate(0.5 0.6)" />
-          <Path d={bar} fill={LIGHT} transform="translate(-0.3 -0.35)" />
+          {lit && <Path d={bar} fill="rgba(0,0,0,0.5)" transform="translate(0.5 0.6)" />}
+          {lit && <Path d={bar} fill={LIGHT} transform="translate(-0.3 -0.35)" />}
           <Path d={bar} fill="url(#ink)" />
         </>
       )}
@@ -129,12 +143,16 @@ function AchievementBadge({ badgeKey, size, threshold, weightUnit, locked, acces
       )}
       {!!look.label && (
         <>
-          <SvgText x={32.35} y={23.95} fill={EDGE} textAnchor="middle" fontSize={5.4} fontWeight="800" letterSpacing={0.8}>
-            {look.label}
-          </SvgText>
-          <SvgText x={31.8} y={23.25} fill={LIGHT} textAnchor="middle" fontSize={5.4} fontWeight="800" letterSpacing={0.8}>
-            {look.label}
-          </SvgText>
+          {lit && (
+            <SvgText x={32.35} y={23.95} fill={EDGE} textAnchor="middle" fontSize={5.4} fontWeight="800" letterSpacing={0.8}>
+              {look.label}
+            </SvgText>
+          )}
+          {lit && (
+            <SvgText x={31.8} y={23.25} fill={LIGHT} textAnchor="middle" fontSize={5.4} fontWeight="800" letterSpacing={0.8}>
+              {look.label}
+            </SvgText>
+          )}
           <SvgText x={32} y={23.5} fill="url(#ink)" textAnchor="middle" fontSize={5.4} fontWeight="800" letterSpacing={0.8}>
             {look.label}
           </SvgText>
@@ -143,8 +161,8 @@ function AchievementBadge({ badgeKey, size, threshold, weightUnit, locked, acces
       {!!look.stamp && (
         <>
           {/* Struck up: dark below and right, lit above and left */}
-          <SvgText x={32.4} y={art.stampY + 0.6} fill={EDGE} textAnchor="middle" {...STAMP_FONT}>{look.stamp}</SvgText>
-          <SvgText x={31.7} y={art.stampY - 0.35} fill={LIGHT} textAnchor="middle" {...STAMP_FONT}>{look.stamp}</SvgText>
+          {lit && <SvgText x={32.4} y={art.stampY + 0.6} fill={EDGE} textAnchor="middle" {...STAMP_FONT}>{look.stamp}</SvgText>}
+          {lit && <SvgText x={31.7} y={art.stampY - 0.35} fill={LIGHT} textAnchor="middle" {...STAMP_FONT}>{look.stamp}</SvgText>}
           <SvgText x={32} y={art.stampY} fill="url(#ink)" textAnchor="middle" {...STAMP_FONT}>{look.stamp}</SvgText>
         </>
       )}

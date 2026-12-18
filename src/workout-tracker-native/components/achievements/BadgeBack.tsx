@@ -1,8 +1,8 @@
 import React, { memo, useMemo } from 'react';
 import Svg, { Defs, G, LinearGradient, Line, Path, Stop, Text as SvgText } from 'react-native-svg';
-import { BADGE_ART, BADGE_METALS, GLOSS_STOPS, ROUND_CROWN, type BadgeArtKey } from '../../constants/badgeArt';
+import { BADGE_ART, BADGE_METALS, GLOSS_STOPS, ROUND_CROWN, type BadgeArtKey, type GradientStop } from '../../constants/badgeArt';
 import {
-  BACK_INK, BADGE_MEANINGS, UNFOUND_HIDDEN, UNFOUND_HIDDEN_BACK, badgeLook,
+  BACK_INK, BADGE_MEANINGS, RELIEF_CUT, RELIEF_FACE, RELIEF_RAISED, UNFOUND_HIDDEN, UNFOUND_HIDDEN_BACK, badgeLook,
 } from '../../constants/achievements';
 import { layoutBack, type BackLayout, type BackLineSpec } from '../../utils/badgeBackLayout';
 import { BADGE_VIEWBOX, KeyBand, gradientStops } from './AchievementBadge';
@@ -27,6 +27,8 @@ interface Props {
   /** Locked: the plain threshold ("250 workouts"), "137 so far", "113 to go" */
   progress?: { goal: string; soFar?: string | null; toGo?: string | null };
   accessibilityLabel?: string;
+  /** The 3D badge's relief map, not the back (see MetalDefs in AchievementBadge) */
+  relief?: boolean;
 }
 
 export function backLines(props: Pick<Props, 'badgeKey' | 'title' | 'earned' | 'progress'>): BackLineSpec[] {
@@ -110,7 +112,7 @@ export function fitBack(art: BadgeArtKey, specs: BackLineSpec[]): FittedBack {
   return { layout: { lines: [], rules: [] }, under: specs };
 }
 
-function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progress, accessibilityLabel }: Props) {
+function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progress, accessibilityLabel, relief = false }: Props) {
   const look = badgeKey
     ? badgeLook(badgeKey, { threshold, weightUnit, locked: !earned })
     : { art: UNFOUND_HIDDEN as BadgeArtKey, metal: 'locked' as const, top: false };
@@ -123,6 +125,11 @@ function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progr
   );
   const art = BADGE_ART[look.art];
   const crown = look.top && look.metal === 'marble' ? (art.crown ?? ROUND_CROWN) : null;
+  // Painted light and shade: the relief map is lit by the 3D scene instead
+  const lit = !relief;
+  const faceStops: GradientStop[] = relief
+    ? [[0, RELIEF_FACE], [1, RELIEF_FACE]]
+    : [[0, ink.faceTop], [0.6, ink.faceMid], [1, ink.faceEnd]];
 
   return (
     <Svg
@@ -136,34 +143,36 @@ function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progr
       <Defs>
         {/* Lit from the other side: the back is the face turned over. These sit
             inside the mirror, so x runs the other way to read as before */}
-        <LinearGradient id="back" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset={0} stopColor={ink.faceTop} />
-          <Stop offset={0.6} stopColor={ink.faceMid} />
-          <Stop offset={1} stopColor={ink.faceEnd} />
+        <LinearGradient id="back" x1="0" y1="0" x2="1" y2="1">{gradientStops(faceStops)}</LinearGradient>
+        <LinearGradient id="rim" x1="1" y1="0" x2="0" y2="1">
+          {gradientStops(relief ? [[0, RELIEF_RAISED], [1, RELIEF_RAISED]] : rim)}
         </LinearGradient>
-        <LinearGradient id="rim" x1="1" y1="0" x2="0" y2="1">{gradientStops(rim)}</LinearGradient>
-        <LinearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">{gradientStops(GLOSS_STOPS)}</LinearGradient>
+        <LinearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+          {gradientStops(relief ? [[0, '#000', 0], [1, '#000', 0]] : GLOSS_STOPS)}
+        </LinearGradient>
       </Defs>
       {/* The outline turned over, fittings and all, so the badge is one object from either side */}
-      <G transform={BACK_MIRROR}>{crown && <OliveCrown d={crown} mirrored />}</G>
-      <G transform="translate(0.8 1.6)">
-        <Path d={art.shape} fill="rgba(0,0,0,0.45)" transform={BACK_MIRROR} />
-      </G>
+      {lit && <G transform={BACK_MIRROR}>{crown && <OliveCrown d={crown} mirrored />}</G>}
+      {lit && (
+        <G transform="translate(0.8 1.6)">
+          <Path d={art.shape} fill="rgba(0,0,0,0.45)" transform={BACK_MIRROR} />
+        </G>
+      )}
       <G transform={BACK_MIRROR}>
         {/* Under the plate: only the parts outside the outline (a hanger, a finial) show from behind */}
         {!!art.extra && (
           <Path d={art.extra} fill="none" stroke="url(#rim)" strokeWidth={2.4} strokeLinecap="round" />
         )}
-        <Path d={art.shape} fill="none" stroke="rgba(0,0,0,0.55)" strokeWidth={4.4} strokeLinejoin="round" />
+        {lit && <Path d={art.shape} fill="none" stroke="rgba(0,0,0,0.55)" strokeWidth={4.4} strokeLinejoin="round" />}
         <Path d={art.shape} fill="url(#back)" stroke="url(#rim)" strokeWidth={3} strokeLinejoin="round" />
         <Path d={art.shape} fill="url(#gloss)" />
         {!!art.band && <KeyBand artKey={look.art} d={art.band} width={1.2} pattern="1.2 1" paint="url(#rim)" />}
       </G>
       {fitted.layout.rules.map((r, i) => (
         <React.Fragment key={`r${i}`}>
-          <Line x1={r.x1} x2={r.x2} y1={r.y - 0.12} y2={r.y - 0.12} stroke={CUT_SHADOW} strokeWidth={0.4} />
-          <Line x1={r.x1} x2={r.x2} y1={r.y + 0.12} y2={r.y + 0.12} stroke={ink.strong} strokeWidth={0.4} opacity={CUT_LIGHT} />
-          <Line x1={r.x1} x2={r.x2} y1={r.y} y2={r.y} stroke={ink.rule} strokeWidth={0.4} opacity={0.7} />
+          {lit && <Line x1={r.x1} x2={r.x2} y1={r.y - 0.12} y2={r.y - 0.12} stroke={CUT_SHADOW} strokeWidth={0.4} />}
+          {lit && <Line x1={r.x1} x2={r.x2} y1={r.y + 0.12} y2={r.y + 0.12} stroke={ink.strong} strokeWidth={0.4} opacity={CUT_LIGHT} />}
+          <Line x1={r.x1} x2={r.x2} y1={r.y} y2={r.y} stroke={lit ? ink.rule : RELIEF_CUT} strokeWidth={0.4} opacity={lit ? 0.7 : 1} />
         </React.Fragment>
       ))}
       {fitted.layout.lines.map((l, i) => {
@@ -175,6 +184,7 @@ function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progr
           textAnchor: 'middle' as const, fontSize: l.size, fontWeight: l.weight, letterSpacing: l.spacing,
           fontStyle: l.italic ? 'italic' as const : 'normal' as const,
         };
+        if (relief) return <SvgText key={`l${i}`} x={l.x} y={l.y} fill={RELIEF_CUT} {...text}>{l.text}</SvgText>;
         return (
           <React.Fragment key={`l${i}`}>
             <Defs>

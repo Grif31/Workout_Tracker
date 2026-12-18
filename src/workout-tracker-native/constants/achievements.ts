@@ -11,6 +11,16 @@ export const OLIVE_LIGHT = '#C9D4B3';
 export const OLIVE_DARK = '#6F7E58';
 export const MARBLE_VEIN = '#A39D8E';
 /** Marks on a locked badge (TODO §27: #8E8E93 on #232325 keeps the "?" readable) */
+/**
+ * The 3D badge's relief map, drawn by AchievementBadge and BadgeBack with
+ * `relief`: not colours anyone sees. Red is height (raised metal, the enamel
+ * face, lines cut in), green roughness and blue metalness, the channels
+ * three.js reads its bump, roughness and metalness maps from.
+ */
+export const RELIEF_RAISED = '#FF4DFF';
+export const RELIEF_FACE = '#809900';
+export const RELIEF_CUT = '#0066FF';
+
 export const LOCKED_MARK = '#8E8E93';
 /** The back's engraving, by metal: name and date, secondary lines, rules */
 export const BACK_INK: Record<BadgeMetal, { strong: string; soft: string; rule: string; faceTop: string; faceMid: string; faceEnd: string }> = {

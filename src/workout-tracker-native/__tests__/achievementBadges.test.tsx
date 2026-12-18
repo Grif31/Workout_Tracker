@@ -4,7 +4,7 @@ import React from 'react';
 import { PixelRatio } from 'react-native';
 import { render } from '@testing-library/react-native';
 import {
-  LADDER_ART, ONE_OFF_ART, badgeAccessibilityLabel, badgeLook, metalFor, stampFor,
+  LADDER_ART, ONE_OFF_ART, RELIEF_CUT, RELIEF_FACE, RELIEF_RAISED, badgeAccessibilityLabel, badgeLook, metalFor, stampFor,
 } from '../constants/achievements';
 import { BADGE_ART } from '../constants/badgeArt';
 import AchievementBadge from '../components/achievements/AchievementBadge';
@@ -323,5 +323,36 @@ describe('FlipBadge', () => {
     const styles = UNSAFE_root.findAll(n => n.props.accessibilityElementsHidden !== undefined && typeof n.type === 'string')
       .map(n => JSON.stringify(n.props.style));
     expect(styles.every(s => !s.includes('rotateY'))).toBe(true);
+  });
+});
+
+describe('relief maps for the 3D badge', () => {
+  // Every colour a drawing paints with: fills, strokes and gradient stops
+  const paints = (t: ReturnType<typeof render>) => new Set(t.UNSAFE_root.findAll(() => true).flatMap(n =>
+    [n.props.fill, n.props.stroke, n.props.stopColor].filter((v): v is string => typeof v === 'string' && !v.startsWith('url('))));
+
+  it('draws the face in relief codes only, with no painted light, shade or crown', () => {
+    const relief = render(<AchievementBadge badgeKey="workouts_8" threshold={1000} size={64} relief />);
+    const used = [...paints(relief)].filter(c => c !== 'none' && c !== '#000');
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.every(c => [RELIEF_RAISED, RELIEF_FACE, RELIEF_CUT].includes(c))).toBe(true);
+    expect(relief.UNSAFE_root.findAll(n => n.props.fill === 'url(#olive)')).toHaveLength(0);
+    // The stamp still raised where the badge has it
+    expect(relief.UNSAFE_root.findAll(n => n.props.children === '1K' || n.props.children === '1000').length).toBeGreaterThan(0);
+  });
+
+  it('cuts the back\'s lettering in, and paints nothing else', () => {
+    const relief = render(
+      <BadgeBack badgeKey="workouts_8" threshold={1000} size={64} title="Hekaton" earned={{ date: 'Jun 3, 2026' }} relief />,
+    );
+    const used = [...paints(relief)].filter(c => c !== 'none' && c !== '#000');
+    expect(used.every(c => [RELIEF_RAISED, RELIEF_FACE, RELIEF_CUT].includes(c))).toBe(true);
+    const name = relief.UNSAFE_root.findAll(n => n.props.children === 'HEKATON' && typeof n.props.fill === 'string');
+    expect(name.map(n => n.props.fill)).toEqual(expect.arrayContaining([RELIEF_CUT]));
+  });
+
+  it('leaves the badges as they were without it', () => {
+    const plain = paints(render(<AchievementBadge badgeKey="workouts_8" threshold={1000} size={64} />));
+    expect([RELIEF_RAISED, RELIEF_FACE, RELIEF_CUT].some(c => plain.has(c))).toBe(false);
   });
 });

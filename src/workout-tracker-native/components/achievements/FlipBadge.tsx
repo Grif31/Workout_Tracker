@@ -194,7 +194,11 @@ function Shade({ angle, turned, shape, size, mirrored }: {
  * moves when the phone does. Mounted only without Reduce Motion: unmounting
  * stops the sensor.
  */
-export function PhoneTilt({ tilt }: { tilt: SharedValue<number> }) {
+export function PhoneTilt({ tilt, lean }: {
+  tilt: SharedValue<number>;
+  /** Also how far it's tipped each way from how it's held (gravity's change, x and y) */
+  lean?: SharedValue<{ x: number; y: number }>;
+}) {
   const gravity = useAnimatedSensor(SensorType.GRAVITY, { interval: PHONE_MS });
   const held = useSharedValue<{ x: number; y: number } | null>(null);
   useAnimatedReaction(() => gravity.sensor.get(), g => {
@@ -208,6 +212,7 @@ export function PhoneTilt({ tilt }: { tilt: SharedValue<number> }) {
     held.set(next);
     // Side to side, and a little of toward and away
     tilt.set(PHONE_GAIN * ((x - next.x) + 0.5 * (y - next.y)));
+    lean?.set({ x: x - next.x, y: y - next.y });
   });
   return null;
 }
