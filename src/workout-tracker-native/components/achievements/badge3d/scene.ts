@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BADGE_ART, BADGE_METALS, ROUND_CROWN, type BadgeArtKey, type BadgeMetal } from '../../../constants/badgeArt';
 import { OLIVE } from '../../../constants/achievements';
 import { GLINT_TILT, GLINT_WIDTH, glintOffset, glintStrength } from '../badgeSpin';
+import { leafGeometry } from './leaves';
 import { mapBadgeUVs, pathShapes } from './pathShapes';
 
 // All in badge units: the face is 64 across, the art's viewBox 80.
@@ -18,7 +19,6 @@ const CURVE_STEPS = 32;
 export const HALF_THICKNESS = CORE_DEPTH / 2 + BEVEL_DEPTH;
 // Faces sit just proud of the metal caps, so they never fight them for depth
 const FACE_LIFT = 0.04;
-const CROWN_DEPTH = 0.9;
 // Fittings (rings, finials) are stroked 2.4 wide in the art: tubes that thick
 const FITTING_RADIUS = 1.2;
 
@@ -140,11 +140,11 @@ export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean
 
   let olive: THREE.MeshStandardMaterial | null = null;
   if (crown) {
-    const leaves = new THREE.ExtrudeGeometry(pathShapes(art.crown ?? ROUND_CROWN), {
-      depth: CROWN_DEPTH, bevelEnabled: true, bevelThickness: 0.25, bevelSize: 0.2, bevelSegments: 2, curveSegments: 6,
+    const leaves = leafGeometry(art.crown ?? ROUND_CROWN);
+    olive = new THREE.MeshStandardMaterial({ color: OLIVE, metalness: 0, roughness: 0.55, envMapIntensity: CROWN_ENV,
+      // Each leaf's two faces are wound alike: lit by whichever faces the viewer
+      side: THREE.DoubleSide,
     });
-    leaves.translate(0, 0, -CROWN_DEPTH / 2);
-    olive = new THREE.MeshStandardMaterial({ color: OLIVE, metalness: 0, roughness: 0.55, envMapIntensity: CROWN_ENV });
     group.add(new THREE.Mesh(leaves, olive));
     owned.push(leaves, olive);
   }

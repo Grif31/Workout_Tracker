@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PixelRatio, StyleSheet, View } from 'react-native';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { captureRef } from 'react-native-view-shot';
-import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector, type PanGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
@@ -45,6 +45,8 @@ const CAMERA_DISTANCE = 5.8;
 const TEXTURE_PX = 1024;
 // Let the offscreen faces draw before they're captured
 const CAPTURE_DELAY_MS = 120;
+// The flat badge fading off the 3D one once it has its faces
+const HANDOVER_MS = 220;
 
 // Tuning
 const KEY = 1.4;
@@ -79,6 +81,9 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
   const phone = useSharedValue(0);
   const [ready, setReady] = useState(false);
   const [glReady, setGlReady] = useState(false);
+  // The flat badge stays over the 3D one until it has faded off
+  const [covered, setCovered] = useState(true);
+  const cover = useSharedValue(1);
   const [faces, setFaces] = useState<{ front: string; back: string } | null>(null);
   const frontRef = useRef<View>(null);
   const backRef = useRef<View>(null);
@@ -128,7 +133,11 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
     g.renderer.resetState();
     g.dirty = true;
     setReady(true);
-  }, [faces, glReady, ready]);
+    // A frame for the faces to draw under it, then fade the flat badge off
+    cover.set(withTiming(0, { duration: HANDOVER_MS }, done => {
+      if (done) scheduleOnRN(setCovered, false);
+    }));
+  }, [faces, glReady, ready, cover]);
 
   const onContextCreate = (context: ExpoWebGLRenderingContext) => {
     const width = context.drawingBufferWidth;
@@ -227,6 +236,7 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
   }, [size, angle, rest, startAngle, lift, blocks]);
 
   const lifted = useAnimatedStyle(() => ({ transform: [{ scale: lift.get() }] }));
+  const coverStyle = useAnimatedStyle(() => ({ opacity: cover.get() }));
   const texturePts = TEXTURE_PX / PixelRatio.get();
   const glSize = size * (1 + 2 * PAD);
 
@@ -247,8 +257,12 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
           onContextCreate={onContextCreate}
           pointerEvents="none"
         />
-        {/* The flat badge until the 3D one has its faces */}
-        {!ready && <View style={StyleSheet.absoluteFill} pointerEvents="none">{flipped ? back : front}</View>}
+        {/* The flat badge until the 3D one has its faces, then faded off it */}
+        {covered && (
+          <Reanimated.View style={[StyleSheet.absoluteFill, coverStyle]} pointerEvents="none">
+            {flipped ? back : front}
+          </Reanimated.View>
+        )}
       </Reanimated.View>
     </GestureDetector>
   );

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mapBadgeUVs, pathShapes } from '../components/achievements/badge3d/pathShapes';
 import { HALF_THICKNESS, buildBadge } from '../components/achievements/badge3d/scene';
-import { BADGE_ART, type BadgeArtKey } from '../constants/badgeArt';
+import { BADGE_ART, ROUND_CROWN, type BadgeArtKey } from '../constants/badgeArt';
+import { LEAF_DOME, leafGeometry } from '../components/achievements/badge3d/leaves';
 import { glintOffset } from '../components/achievements/badgeSpin';
 
 const bounds = (shape: THREE.Shape) => {
@@ -118,5 +119,39 @@ describe('every badge in 3D', () => {
     expect(glints[1].uniforms.center.value).toBeCloseTo(glintOffset(-sin + 0.1));
     expect(glints[1].uniforms.mirror.value).toBe(-1);
     badge.dispose();
+  });
+});
+
+describe('the olive crown in 3D', () => {
+  const crowns = [ROUND_CROWN, ...Object.values(BADGE_ART).map(a => a.crown).filter((c): c is string => !!c)];
+
+  it('builds every leaf of every crown', () => {
+    for (const crown of crowns) {
+      const leaves = (crown.match(/M/g) ?? []).length;
+      const geo = leafGeometry(crown);
+      // Two domed faces a leaf, 13 rows of 9 points each
+      expect(geo.getAttribute('position').count).toBe(leaves * 2 * 13 * 9);
+    }
+  });
+
+  it('domes each leaf out on both faces, sharp at its edges, base and tip', () => {
+    const geo = leafGeometry(ROUND_CROWN.split(' M')[0]);
+    const pos = geo.getAttribute('position');
+    const zs = Array.from({ length: pos.count }, (_, k) => pos.getZ(k));
+    expect(Math.max(...zs)).toBeCloseTo(LEAF_DOME, 1);
+    expect(Math.min(...zs)).toBeCloseTo(-LEAF_DOME, 1);
+    for (let k = 0; k < pos.count; k++) {
+      const row = Math.floor((k % (13 * 9)) / 9);
+      const col = k % 9;
+      if (row === 0 || row === 12 || col === 0 || col === 8) expect(Math.abs(pos.getZ(k))).toBeLessThan(1e-6);
+    }
+  });
+
+  it('keeps each leaf where the flat crown draws it', () => {
+    const one = ROUND_CROWN.split(' M')[0];
+    const box = new THREE.Box3().setFromBufferAttribute(leafGeometry(one).getAttribute('position') as THREE.BufferAttribute);
+    // M20.01 61.67 ... tip 15.60 67.73, in scene units (x - 32, 32 - y)
+    expect(box.max.x).toBeCloseTo(20.01 - 32, 1);
+    expect(box.min.y).toBeLessThanOrEqual(32 - 67.73 + 0.01);
   });
 });
