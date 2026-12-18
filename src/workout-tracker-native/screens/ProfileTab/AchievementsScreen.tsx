@@ -17,7 +17,7 @@ import {
   type AchievementsData, type EarnedItem,
 } from '../../utils/achievements';
 import { badgeAccessibilityLabel, badgeLook } from '../../constants/achievements';
-import AchievementBadge from '../../components/achievements/AchievementBadge';
+import LitBadge from '../../components/achievements/LitBadge';
 import SetDownBadge from '../../components/achievements/SetDownBadge';
 import BadgeRing from '../../components/achievements/BadgeRing';
 import BadgeDetailModal, { type BadgeDetail } from '../../components/achievements/BadgeDetailModal';
@@ -163,7 +163,7 @@ export default function AchievementsScreen({ navigation }: Props) {
                       play size={size} metal={badgeLook(item.key, { threshold: item.threshold }).metal}
                       delay={SET_DOWN_START + top.indexOf(item) * SET_DOWN_STAGGER} haptic={Haptics.ImpactFeedbackStyle.Light}
                     >
-                      <AchievementBadge badgeKey={item.key} threshold={item.threshold} weightUnit={wu} size={size} />
+                      <LitBadge badgeKey={item.key} threshold={item.threshold} weightUnit={wu} size={size} />
                     </SetDownBadge>
                     <Text style={styles.showcaseTitle} numberOfLines={2}>{item.title}</Text>
                   </TouchableOpacity>
@@ -214,7 +214,7 @@ export default function AchievementsScreen({ navigation }: Props) {
               accessibilityRole="button"
               accessibilityLabel={`${tile.label}: ${tile.badge.title}, ${tile.earned} of ${tile.total} earned`}
             >
-              <AchievementBadge badgeKey={tile.badge.key} threshold={tile.badge.threshold} weightUnit={wu} size={100} locked={tile.locked} />
+              <LitBadge badgeKey={tile.badge.key} threshold={tile.badge.threshold} weightUnit={wu} size={100} locked={tile.locked} />
               <Text style={styles.tileTrack} numberOfLines={1}>{tile.label.toUpperCase()}</Text>
               <Text style={styles.tileTitle} numberOfLines={1}>{tile.badge.title}</Text>
               <Text style={styles.muted}>{tile.earned} of {tile.total} earned</Text>
@@ -235,7 +235,7 @@ export default function AchievementsScreen({ navigation }: Props) {
                 >
                   {/* The track's shape in the locked greys, with no stamp, so no badge is given away */}
                   <View style={discoverOpen && discoverOpen !== u.track ? styles.discoverDim : undefined}>
-                    <AchievementBadge badgeKey={`${u.track}_1`} size={56} locked />
+                    <LitBadge badgeKey={`${u.track}_1`} size={56} locked />
                   </View>
                   <Text style={styles.tileTrack} numberOfLines={1}>{u.label.toUpperCase()}</Text>
                   <Text style={[styles.muted, styles.center]} numberOfLines={2}>{u.trigger}</Text>
@@ -260,7 +260,7 @@ export default function AchievementsScreen({ navigation }: Props) {
                   accessibilityRole="button"
                   accessibilityLabel={`${f.title}, ${f.earned ? 'earned' : 'locked'}`}
                 >
-                  <AchievementBadge badgeKey={f.key} weightUnit={wu} size={72} locked={!f.earned} />
+                  <LitBadge badgeKey={f.key} weightUnit={wu} size={72} locked={!f.earned} />
                   <Text style={styles.panelLabel} numberOfLines={2}>{f.title}</Text>
                 </TouchableOpacity>
               ))}
@@ -279,7 +279,7 @@ export default function AchievementsScreen({ navigation }: Props) {
               onPress={() => setDetail({ key: h.key, title: h.title, unit: du, state: h })}
               accessibilityRole="button" accessibilityLabel={`${h.title}, earned`}
             >
-              <AchievementBadge badgeKey={h.key} weightUnit={wu} size={72} />
+              <LitBadge badgeKey={h.key} weightUnit={wu} size={72} />
               <Text style={styles.panelLabel} numberOfLines={2}>{h.title}</Text>
             </TouchableOpacity>
           ))}
@@ -289,7 +289,7 @@ export default function AchievementsScreen({ navigation }: Props) {
               onPress={() => setDetail({ title: 'Hidden', unit: du })}
               accessibilityRole="button" accessibilityLabel="Hidden badge, not found yet"
             >
-              <AchievementBadge size={72} />
+              <LitBadge size={72} />
             </TouchableOpacity>
           ))}
         </View>
@@ -304,7 +304,7 @@ export default function AchievementsScreen({ navigation }: Props) {
                   accessibilityRole="button"
                   accessibilityLabel={`${badgeAccessibilityLabel(item.title, { earnedAt: item.state.earned_at })}${newKeys.has(item.key) ? ', new' : ''}`}
                 >
-                  <AchievementBadge badgeKey={item.key} threshold={item.threshold} weightUnit={wu} size={52} />
+                  <LitBadge badgeKey={item.key} threshold={item.threshold} weightUnit={wu} size={52} />
                   <View style={styles.recentText}>
                     <Text style={styles.recentTitle}>{item.title}</Text>
                     <Text style={styles.muted} numberOfLines={1}>{earnedLine(item.key, item.threshold, item.unit, du)}</Text>

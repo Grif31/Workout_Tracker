@@ -17,6 +17,7 @@ import { ToastBanner } from './components/ToastBanner';
 import { navigationRef } from './navigation/navigationRef';
 import Purchases, { LOG_LEVEL } from 'react-native-purchases';
 import * as Sentry from '@sentry/react-native';
+import BadgeSnapshotHost from './components/achievements/badge3d/BadgeSnapshotHost';
 
 // No-op until EXPO_PUBLIC_SENTRY_DSN is set (create the project at sentry.io);
 // disabled in dev so local red-boxes don't pollute production issues.
@@ -126,6 +127,7 @@ function App(): JSX.Element {
                   <View style={{ flex: 1 }}>
                     <RootNav />
                     <ToastBanner />
+                    <BadgeSnapshotHost />
                   </View>
                 </PurchaseProvider>
               </AuthProvider>

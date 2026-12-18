@@ -9,7 +9,7 @@ import { climbPosition, climbValue } from '../../utils/achievementClimb';
 import { motionTiming, reduceMotion } from '../../utils/motion';
 import { badgeAccessibilityLabel } from '../../constants/achievements';
 import type { DistanceUnit } from '../../utils/units';
-import AchievementBadge from './AchievementBadge';
+import LitBadge from './LitBadge';
 import BadgeRing from './BadgeRing';
 
 interface Props {
@@ -190,7 +190,7 @@ function Row({ badge: b, track, progress, position, weightUnit, distanceUnit, st
       <Animated.View style={{ transform: [{ scale }] }}>
         {isNext
           ? <BadgeRing badgeKey={b.key} threshold={b.threshold} weightUnit={weightUnit} progress={rungProgress(track)} size={ROW_BADGE} />
-          : <AchievementBadge badgeKey={b.key} threshold={b.threshold} weightUnit={weightUnit} size={ROW_BADGE} locked={!b.earned} />}
+          : <LitBadge badgeKey={b.key} threshold={b.threshold} weightUnit={weightUnit} size={ROW_BADGE} locked={!b.earned} />}
       </Animated.View>
       <View style={styles.rowText}>
         <Text style={styles.rowTitle} numberOfLines={1}>{b.title}</Text>

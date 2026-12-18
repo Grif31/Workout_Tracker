@@ -10,7 +10,7 @@ import {
   ACHIEVEMENTS_CACHE_KEY, almostThere, amountText, earnedBadges, fetchAchievements, type AchievementsData,
 } from '../../utils/achievements';
 import { badgeAccessibilityLabel } from '../../constants/achievements';
-import AchievementBadge from './AchievementBadge';
+import LitBadge from './LitBadge';
 
 const BADGE = 64;
 // The newest four, one per equal column, so a short row doesn't leave the right side empty
@@ -56,7 +56,7 @@ export default function TrophyHallCard({ onOpen }: { onOpen: () => void }) {
         <View style={styles.badges} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {latest.map(item => (
             <View key={item.key} style={styles.badgeSlot} accessibilityLabel={badgeAccessibilityLabel(item.title, { earnedAt: item.state.earned_at })}>
-              <AchievementBadge badgeKey={item.key} threshold={item.threshold} weightUnit={data.weight_unit} size={BADGE} />
+              <LitBadge badgeKey={item.key} threshold={item.threshold} weightUnit={data.weight_unit} size={BADGE} />
               {unseen.has(item.key) && <View style={[styles.dot, { backgroundColor: colors.accent }]} />}
             </View>
           ))}

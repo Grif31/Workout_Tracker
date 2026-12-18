@@ -6,12 +6,12 @@ import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpri
 import { Gesture, GestureDetector, type PanGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import * as Haptics from 'expo-haptics';
-import './badge3d/hermesGlobals';
-import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { BadgeArtKey, BadgeMetal } from '../../constants/badgeArt';
 import { badgeRestAngle, showsBack } from './badgeSpin';
 import { buildBadge } from './badge3d/scene';
+import { createStage, uploadTexture, type BadgeStage } from './badge3d/stage';
+import { PAD } from './badge3d/frame';
+import { BadgePicture } from './LitBadge';
 import { PhoneTilt } from './FlipBadge';
 
 /**
@@ -30,6 +30,8 @@ interface Props {
   metal: BadgeMetal;
   /** The top rung's olive crown */
   crown?: boolean;
+  /** The badge's saved 3D picture (snapshots.ts): stands in for the front until the live badge is ready, so the handover doesn't show */
+  picture?: string | null;
   onDragStart: () => void;
   onDragEnd: (flipped: boolean) => void;
   blocks?: Parameters<PanGesture['blocksExternalGesture']>[0];
@@ -38,10 +40,6 @@ interface Props {
 const SETTLE = { duration: 500, dampingRatio: 0.8 };
 const LIFT = 1.04;
 const DRAG_SLOP = 8;
-// Room round the badge for its near side, drawn larger as it turns
-const PAD = 0.08;
-// Camera distance over the badge's width, as FlipBadge's 1400 perspective is at a ~240pt badge
-const CAMERA_DISTANCE = 5.8;
 // The captured faces, in pixels
 const TEXTURE_PX = 1024;
 // The relief maps, coarser: the blur of a small picture stretched gives raised
@@ -56,31 +54,7 @@ const CAPTURE_DELAY_MS = 120;
 // The flat badge fading off the 3D one once it has its faces
 const HANDOVER_MS = 220;
 
-// Tuning
-const KEY = 1.4;
-const FILL = 0.6;
-
-// The faces are already-coloured pictures: no sRGB conversions in or out
-THREE.ColorManagement.enabled = false;
-
-/** A captured picture as a GL texture three can use as is */
-function uploadTexture(gl: ExpoWebGLRenderingContext, uri: string): THREE.Texture {
-  const tex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  // expo-gl reads only file:// URIs, and loads nothing (silently) from a bare
-  // path, which is what view-shot's tmpfile gives on iOS
-  const fileUri = uri.startsWith('file://') ? uri : `file://${uri}`;
-  // expo-gl takes a file in place of pixels. It loads the top row first and
-  // can't flip it (no UNPACK_FLIP_Y_WEBGL): mapBadgeUVs puts the top at v 0
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, { localUri: fileUri } as unknown as ImageData);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  return new THREE.ExternalTexture(tex);
-}
-
-export default function Badge3D({ front, back, flipped, size, shape, metal, crown = false, onDragStart, onDragEnd, blocks }: Props) {
+export default function Badge3D({ front, back, flipped, size, shape, metal, crown = false, picture, onDragStart, onDragEnd, blocks }: Props) {
   const angle = useSharedValue(flipped ? 180 : 0);
   const rest = useSharedValue(flipped ? 180 : 0);
   const startAngle = useSharedValue(0);
@@ -127,8 +101,8 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
 
   // The GL side: built when the context arrives, given faces when they're captured
   const gl = useRef<{
-    context: ExpoWebGLRenderingContext; renderer: THREE.WebGLRenderer; scene: THREE.Scene;
-    badge: ReturnType<typeof buildBadge>; dirty: boolean; frame: number;
+    context: ExpoWebGLRenderingContext; stage: BadgeStage;
+    badge: ReturnType<typeof buildBadge>; textures: (() => void)[]; dirty: boolean; frame: number;
   } | null>(null);
 
   useEffect(() => () => {
@@ -136,19 +110,19 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
     if (!g) return;
     cancelAnimationFrame(g.frame);
     g.badge.dispose();
-    g.renderer.dispose();
+    g.textures.forEach(release => release());
+    g.stage.dispose();
     gl.current = null;
   }, []);
 
   useEffect(() => {
     const g = gl.current;
     if (!g || !faces || ready) return;
-    g.badge.setFaces(
-      uploadTexture(g.context, faces.front), uploadTexture(g.context, faces.back),
-      uploadTexture(g.context, faces.frontRelief), uploadTexture(g.context, faces.backRelief),
-    );
+    const [f, b, fr, br] = [faces.front, faces.back, faces.frontRelief, faces.backRelief].map(uri => uploadTexture(g.context, uri));
+    g.textures = [f, b, fr, br].map(t => t.release);
+    g.badge.setFaces(f.texture, b.texture, fr.texture, br.texture);
     // The raw texture binds above went round three's state cache
-    g.renderer.resetState();
+    g.stage.renderer.resetState();
     g.dirty = true;
     setReady(true);
     // A frame for the faces to draw under it, then fade the flat badge off
@@ -158,46 +132,14 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
   }, [faces, glReady, ready, cover]);
 
   const onContextCreate = (context: ExpoWebGLRenderingContext) => {
-    const width = context.drawingBufferWidth;
-    const height = context.drawingBufferHeight;
-    const canvas = {
-      width, height, style: {}, clientWidth: width, clientHeight: height,
-      addEventListener: () => {}, removeEventListener: () => {},
-    } as unknown as HTMLCanvasElement;
-    // three reads the drawing size off gl.canvas (resetState), which expo-gl's context lacks
-    const glWithCanvas = context as unknown as { canvas?: HTMLCanvasElement };
-    if (!glWithCanvas.canvas) glWithCanvas.canvas = canvas;
-    const renderer = new THREE.WebGLRenderer({ canvas, context: context as unknown as WebGL2RenderingContext, alpha: true });
-    renderer.setPixelRatio(1);
-    renderer.setSize(width, height, false);
-    renderer.setClearColor(0x000000, 0);
-    renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-
-    const scene = new THREE.Scene();
-    // The badge is 80 units across its viewBox; the view adds PAD a side
-    const view = 80 * (1 + 2 * PAD);
-    const distance = 80 * CAMERA_DISTANCE;
-    const camera = new THREE.PerspectiveCamera((2 * Math.atan(view / 2 / distance) * 180) / Math.PI, width / height, distance / 4, distance * 4);
-    camera.position.set(0, 0, distance);
-
-    const key = new THREE.DirectionalLight(0xffffff, KEY);
-    key.position.set(-0.6, 0.9, 1);
-    scene.add(key);
-    const fill = new THREE.DirectionalLight(0xffffff, FILL);
-    fill.position.set(0.8, -0.3, 0.6);
-    scene.add(fill);
+    const stage = createStage(context);
+    const { renderer, scene, camera, room } = stage;
     // SVG art centred on 32, 32: the scene's origin is the badge's centre
     const badge = buildBadge(shape, metal, crown);
     scene.add(badge.group);
-    try {
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      badge.setEnvironment(pmrem.fromScene(new RoomEnvironment(), 0.04).texture);
-      pmrem.dispose();
-    } catch (e) {
-      console.warn('Badge3D: no environment light', e);
-    }
+    if (room) badge.setEnvironment(room);
 
-    const g = { context, renderer, scene, badge, dirty: true, frame: 0 };
+    const g = { context, stage, badge, textures: [] as (() => void)[], dirty: true, frame: 0 };
     gl.current = g;
     let last = NaN;
     let lastPhone = NaN;
@@ -290,7 +232,7 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
         {/* The flat badge until the 3D one has its faces, then faded off it */}
         {covered && (
           <Reanimated.View style={[StyleSheet.absoluteFill, coverStyle]} pointerEvents="none">
-            {flipped ? back : front}
+            {flipped ? back : picture ? <BadgePicture uri={picture} size={size} under={front} /> : front}
           </Reanimated.View>
         )}
       </Reanimated.View>

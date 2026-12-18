@@ -41,7 +41,7 @@ import { writeWidgetGreekRank } from '../../utils/widgetData';
 import {
   ACHIEVEMENTS_CACHE_KEY, fetchAchievements, showcaseBadges, type AchievementsData,
 } from '../../utils/achievements';
-import AchievementBadge from '../../components/achievements/AchievementBadge';
+import LitBadge from '../../components/achievements/LitBadge';
 import {
   MAX_PROFILE_PINS as MAX_PINS, PR_PINS_BASE, type Pin, type ServerPin,
   samePin, defaultPins, parseStoredPins, resolvePin, recentPrChange, toServerPin, fromServerPin,
@@ -583,7 +583,7 @@ export default function ProfileScreen({ navigation }: Props) {
               {pinnedBadges.map(b => (
                 // Equal slots, centred: the outlines differ (plaque, octagon, compass), so a plain gap looks uneven
                 <View key={b.key} style={styles.pinnedSlot} accessible={false} importantForAccessibility="no-hide-descendants">
-                  <AchievementBadge badgeKey={b.key} threshold={b.threshold} weightUnit={badgeData!.weight_unit} size={PINNED_BADGE} />
+                  <LitBadge badgeKey={b.key} threshold={b.threshold} weightUnit={badgeData!.weight_unit} size={PINNED_BADGE} />
                 </View>
               ))}
             </TouchableOpacity>

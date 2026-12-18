@@ -10,6 +10,8 @@ import AchievementBadge from './AchievementBadge';
 import BadgeBack, { backLines, fitBack, underLines } from './BadgeBack';
 import FlipBadge from './FlipBadge';
 import Badge3D from './Badge3D';
+import LitBadge from './LitBadge';
+import { badge3dLook, useBadgeSnapshot } from './badge3d/snapshots';
 import { reduceMotion } from '../../utils/motion';
 import AchievementShareCard from '../share/AchievementShareCard';
 import { captureAndShare } from '../../utils/shareCapture';
@@ -100,6 +102,9 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
   const detail: BadgeDetail | null = opened && stepped
     ? { ...opened, key: stepped.key, title: stepped.title, threshold: stepped.threshold, value: opened.track?.value, state: stepped }
     : opened;
+  const spec = detail ? { badgeKey: detail.key, threshold: detail.threshold, weightUnit, locked: !detail.state?.earned } : null;
+  // The live 3D badge takes a moment to build: its saved picture stands in until then
+  const picture = useBadgeSnapshot(spec);
 
   // Lifted face up, then turned over once it's been seen: the modal's fade
   // takes about 300 ms, and turning sooner hid the front entirely
@@ -223,7 +228,7 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
               };
               // Reduce Motion keeps FlipBadge, which crossfades in place of turning
               return !reduceMotion()
-                ? <Badge3D {...turning} crown={'top' in look && !!look.top && look.metal === 'marble'} />
+                ? <Badge3D {...turning} crown={badge3dLook(spec!).crown} picture={picture} />
                 : <FlipBadge {...turning} />;
             })()}
             </StepIn>
@@ -260,7 +265,7 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
                     accessibilityRole="button" accessibilityState={{ selected }}
                     accessibilityLabel={`Show ${b.title}, ${b.earned ? 'earned' : 'locked'}`}
                   >
-                    <AchievementBadge badgeKey={b.key} threshold={b.threshold} weightUnit={weightUnit} size={STRIP_BADGE} locked={!b.earned} />
+                    <LitBadge badgeKey={b.key} threshold={b.threshold} weightUnit={weightUnit} size={STRIP_BADGE} locked={!b.earned} />
                   </TouchableOpacity>
                 );
               })}

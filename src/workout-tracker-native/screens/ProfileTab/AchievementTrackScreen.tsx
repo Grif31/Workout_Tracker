@@ -12,7 +12,7 @@ import {
   ACHIEVEMENTS_CACHE_KEY, amountText, badgeDate, fetchAchievements, goalText,
   type AchievementsData, type LadderBadge, type Track,
 } from '../../utils/achievements';
-import AchievementBadge from '../../components/achievements/AchievementBadge';
+import LitBadge from '../../components/achievements/LitBadge';
 import AchievementClimb from '../../components/achievements/AchievementClimb';
 import BadgeDetailModal, { type BadgeDetail } from '../../components/achievements/BadgeDetailModal';
 
@@ -86,7 +86,7 @@ export default function AchievementTrackScreen({ navigation, route }: Props) {
                     accessibilityRole="button"
                     accessibilityLabel={`${b.title}, ${goalText(t.track, b.threshold, t.unit, du)}, ${b.earned && b.earned_at ? `earned ${badgeDate(b.earned_at)}` : `locked, best ${amountText(t.track, t.value, t.unit, du)}`}`}
                   >
-                    <AchievementBadge badgeKey={b.key} threshold={b.threshold} weightUnit={wu} size={76} locked={!b.earned} />
+                    <LitBadge badgeKey={b.key} threshold={b.threshold} weightUnit={wu} size={76} locked={!b.earned} />
                     <Text style={styles.plateName}>{b.rung} Plate</Text>
                     <Text style={styles.muted}>{b.earned && b.earned_at ? badgeDate(b.earned_at, false) : 'Not yet'}</Text>
                   </TouchableOpacity>

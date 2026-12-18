@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { useTheme } from '../../context/ThemeContext';
-import AchievementBadge from './AchievementBadge';
+import LitBadge from './LitBadge';
 
 interface Props {
   badgeKey: string;
@@ -31,7 +31,7 @@ export default function BadgeRing({ badgeKey, threshold, weightUnit, progress, s
         />
       </Svg>
       <View style={[StyleSheet.absoluteFill, styles.center]}>
-        <AchievementBadge badgeKey={badgeKey} threshold={threshold} weightUnit={weightUnit} size={inner} locked />
+        <LitBadge badgeKey={badgeKey} threshold={threshold} weightUnit={weightUnit} size={inner} locked />
       </View>
     </View>
   );

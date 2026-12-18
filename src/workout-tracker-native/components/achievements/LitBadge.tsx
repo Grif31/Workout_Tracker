@@ -1,0 +1,61 @@
+import React, { memo, useState } from 'react';
+import { Image, StyleSheet, View } from 'react-native';
+import AchievementBadge from './AchievementBadge';
+import { PAD } from './badge3d/frame';
+import { useBadgeSnapshot } from './badge3d/snapshots';
+
+/**
+ * A saved 3D picture, sized to stand in for a `size` badge: the picture has
+ * PAD of room a side, so it's drawn that much bigger and spills over. `under`
+ * shows until the picture has loaded, so the swap never blinks.
+ */
+export function BadgePicture({ uri, size, under }: { uri: string; size: number; under: React.ReactNode }) {
+  const [loaded, setLoaded] = useState(false);
+  const full = size * (1 + 2 * PAD);
+  return (
+    <View style={{ width: size, height: size }}>
+      {!loaded && under}
+      <Image
+        source={{ uri }}
+        style={[styles.picture, { left: -size * PAD, top: -size * PAD, width: full, height: full }]}
+        fadeDuration={0}
+        onLoad={() => setLoaded(true)}
+      />
+    </View>
+  );
+}
+
+interface Props {
+  badgeKey?: string;
+  size: number;
+  threshold?: number;
+  weightUnit?: string;
+  locked?: boolean;
+  accessibilityLabel?: string;
+}
+
+/**
+ * AchievementBadge as the 3D badge looks at rest: its saved picture once
+ * drawn (the first time a badge is shown, then from the cache), flat until then.
+ */
+function LitBadge(props: Props) {
+  const { badgeKey, threshold, weightUnit, locked, size, accessibilityLabel } = props;
+  const uri = useBadgeSnapshot({ badgeKey, threshold, weightUnit, locked });
+  const flat = <AchievementBadge {...props} />;
+  if (!uri) return flat;
+  return (
+    <View
+      accessible={!!accessibilityLabel}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole={accessibilityLabel ? 'image' : undefined}
+    >
+      <BadgePicture uri={uri} size={size} under={<AchievementBadge {...props} accessibilityLabel={undefined} />} />
+    </View>
+  );
+}
+
+export default memo(LitBadge);
+
+const styles = StyleSheet.create({
+  picture: { position: 'absolute' },
+});

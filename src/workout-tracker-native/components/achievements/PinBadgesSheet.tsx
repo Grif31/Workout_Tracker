@@ -4,7 +4,7 @@ import { useTheme, type Colors } from '../../context/ThemeContext';
 import { spacing, radius } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 import { MAX_PINS, type EarnedItem } from '../../utils/achievements';
-import AchievementBadge from './AchievementBadge';
+import LitBadge from './LitBadge';
 
 const BADGE = 64;
 
@@ -59,7 +59,7 @@ export default function PinBadgesSheet({ visible, onClose, earned, current, weig
                   accessibilityLabel={on ? `${item.title}, pinned ${at + 1} of ${MAX_PINS}` : item.title}
                 >
                   <View>
-                    <AchievementBadge badgeKey={item.key} threshold={item.threshold} weightUnit={weightUnit} size={BADGE} />
+                    <LitBadge badgeKey={item.key} threshold={item.threshold} weightUnit={weightUnit} size={BADGE} />
                     {on && (
                       <View style={[styles.order, { backgroundColor: colors.accent }]}>
                         <Text style={styles.orderText}>{at + 1}</Text>
