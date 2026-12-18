@@ -315,6 +315,11 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
   const listRef = useRef<FlatList<ExerciseEntry>>(null);
   const scrollOffsetRef = useRef(0);
   const kbScreenYRef = useRef<number | null>(null);
+  // Pending keyboard scroll/clear callbacks, cancelled on unmount so none
+  // fires after the log is gone (in Jest, after the test file's teardown)
+  const kbScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const kbScrollFrameRef = useRef<number | null>(null);
+  const kbHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // automaticallyAdjustKeyboardInsets adds scroll space but doesn't reliably
   // scroll the focused input into view on the New Architecture — do it manually
@@ -584,7 +589,11 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
       }
       kbScreenYRef.current = e.endCoordinates.screenY;
       // Wait a frame so the keyboard metrics and layout settle before measuring
-      requestAnimationFrame(() => scrollFocusedInputAboveKeyboard(e.endCoordinates.screenY));
+      if (kbScrollFrameRef.current != null) cancelAnimationFrame(kbScrollFrameRef.current);
+      kbScrollFrameRef.current = requestAnimationFrame(() => {
+        kbScrollFrameRef.current = null;
+        scrollFocusedInputAboveKeyboard(e.endCoordinates.screenY);
+      });
       setKeyboardVisible(true);
     });
     const hide = Keyboard.addListener(hideEvt, () => {
@@ -592,11 +601,19 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
       setKeyboardVisible(false);
       // Delay so onFocus on the next input can fire first when switching inputs.
       // If an input gained focus within this window, inputFocusedRef will be true and we skip the clear.
-      setTimeout(() => {
+      if (kbHideTimerRef.current) clearTimeout(kbHideTimerRef.current);
+      kbHideTimerRef.current = setTimeout(() => {
+        kbHideTimerRef.current = null;
         if (!inputFocusedRef.current) setFocusedInput(null);
       }, 50);
     });
-    return () => { show.remove(); hide.remove(); };
+    return () => {
+      show.remove();
+      hide.remove();
+      if (kbScrollFrameRef.current != null) cancelAnimationFrame(kbScrollFrameRef.current);
+      if (kbScrollTimerRef.current) clearTimeout(kbScrollTimerRef.current);
+      if (kbHideTimerRef.current) clearTimeout(kbHideTimerRef.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -1281,7 +1298,11 @@ export default function WorkoutLog({ prefill, editMode, workoutId, onSubmit, onC
     // event will fire, so scroll from here
     if (kbScreenYRef.current != null) {
       const kbTop = kbScreenYRef.current;
-      setTimeout(() => scrollFocusedInputAboveKeyboard(kbTop), 60);
+      if (kbScrollTimerRef.current) clearTimeout(kbScrollTimerRef.current);
+      kbScrollTimerRef.current = setTimeout(() => {
+        kbScrollTimerRef.current = null;
+        scrollFocusedInputAboveKeyboard(kbTop);
+      }, 60);
     }
   }, []);
 
