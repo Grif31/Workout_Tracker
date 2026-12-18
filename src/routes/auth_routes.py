@@ -57,7 +57,8 @@ def login():
 
 
 @auth_bp.post('/api/signup')
-@limiter.limit('5 per minute')
+# The daily cap is what bounds throwaway accounts: 5 a minute alone is 7,200 a day.
+@limiter.limit('5 per minute;20 per day')
 @validate_body(_signup_schema)
 def signup():
     try:

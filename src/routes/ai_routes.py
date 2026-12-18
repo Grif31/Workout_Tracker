@@ -1533,6 +1533,14 @@ def _build_insights_prompt(ctx: dict, review: bool = False) -> str:
     return '\n'.join(lines)
 
 
+# The per-user limits below cost nothing to get around: signup is free. One
+# counter shared by every route that calls the model, keyed on the caller's
+# IP, caps what one machine can spend however many accounts it makes. Mobile
+# carriers put many phones behind one IP, so it sits well above what a
+# household of real users reaches (5 insights + 5 reviews + generates each).
+_ai_per_ip = limiter.shared_limit('30 per day', scope='ai_per_ip')
+
+
 def _generate_limit():
     """Premium gets 10 previews a day; a free account is only generating its onboarding program."""
     user = db.session.get(User, int(get_jwt_identity()))
@@ -1542,6 +1550,7 @@ def _generate_limit():
 @ai_bp.post('/api/ai/generate')
 @jwt_required()
 @limiter.limit(_generate_limit, key_func=lambda: f"ai_gen:{get_jwt_identity()}")
+@_ai_per_ip
 @validate_body(_ai_generate_schema)
 def generate_workout():
     """Generate a workout plan and return a preview — does NOT save to DB.
@@ -1558,7 +1567,7 @@ def generate_workout():
     api_key = os.environ.get('ANTHROPIC_API_KEY')
     if not api_key:
         return jsonify({'message': 'AI service not configured. Add ANTHROPIC_API_KEY to .env'}), 503
-    if daily_budget_spent():
+    if daily_budget_spent(user=db.session.get(User, user_id)):
         return budget_spent_response()
 
     try:
@@ -1617,6 +1626,7 @@ def generate_workout():
 @ai_bp.post('/api/ai/insights')
 @jwt_required()
 @limiter.limit('5 per day', key_func=lambda: f"ai_insights:{get_jwt_identity()}")
+@_ai_per_ip
 @validate_body(_ai_insights_schema)
 def get_ai_insights():
     """Generate AI coaching insights from the user's full training history.
@@ -1631,7 +1641,7 @@ def get_ai_insights():
     api_key = os.environ.get('ANTHROPIC_API_KEY')
     if not api_key:
         return jsonify({'message': 'AI service not configured'}), 503
-    if daily_budget_spent():
+    if daily_budget_spent(user=db.session.get(User, user_id)):
         return budget_spent_response()
 
     try:
@@ -1992,6 +2002,7 @@ def post_insight_feedback():
 @ai_bp.post('/api/ai/weekly-review')
 @jwt_required()
 @limiter.limit('5 per day', key_func=lambda: f"ai_review:{get_jwt_identity()}")
+@_ai_per_ip
 @validate_body(_ai_weekly_review_schema)
 def get_weekly_review():
     """What went well, what lagged and one change for next week, from the same
@@ -2012,7 +2023,7 @@ def get_weekly_review():
     api_key = os.environ.get('ANTHROPIC_API_KEY')
     if not api_key:
         return jsonify({'message': 'AI service not configured'}), 503
-    if daily_budget_spent():
+    if daily_budget_spent(user=db.session.get(User, user_id)):
         return budget_spent_response()
 
     try:

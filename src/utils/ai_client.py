@@ -7,7 +7,7 @@ from datetime import datetime
 from flask import current_app, jsonify
 from sqlalchemy import func
 
-from models import db, AiCallLog
+from models import db, AiCallLog, User
 
 # Dollars per million tokens: (input, output). Matched by prefix, so a dated
 # id like claude-haiku-4-5-20251001 finds its family. The page labels cost
@@ -53,25 +53,55 @@ def daily_budget_usd():
         return DEFAULT_DAILY_BUDGET_USD
 
 
-def spent_today(now=None):
-    """Estimated dollars spent since midnight (server time, as ai_call_log is written)."""
+def free_budget_share():
+    """The fraction of the daily budget that accounts without a paid
+    subscription may spend between them, so throwaway signups can't spend
+    what subscribers need. 1.0 (the default) reserves nothing: lower it once
+    there are subscribers to reserve for."""
+    try:
+        share = float(os.environ.get('AI_FREE_BUDGET_SHARE', 1.0))
+    except ValueError:
+        return 1.0
+    return min(max(share, 0.0), 1.0)
+
+
+def _paying(user):
+    # User.is_premium is RevenueCat's word, not has_premium(): with
+    # enforcement off, has_premium is True for everyone and would reserve nothing.
+    return bool(user is not None and user.is_premium)
+
+
+def spent_today(now=None, unpaid_only=False):
+    """Estimated dollars spent since midnight (server time, as ai_call_log is written).
+    unpaid_only counts calls by accounts without a paid subscription, and calls
+    whose account has since been deleted."""
     now = now or datetime.now()
     since = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    rows = (
+    query = (
         db.session.query(
             AiCallLog.model,
             func.sum(AiCallLog.input_tokens), func.sum(AiCallLog.output_tokens),
             func.sum(AiCallLog.cache_read_tokens), func.sum(AiCallLog.cache_write_tokens),
         )
         .filter(AiCallLog.created_at >= since)
-        .group_by(AiCallLog.model)
-        .all()
     )
+    if unpaid_only:
+        query = (query.outerjoin(User, AiCallLog.user_id == User.id)
+                 .filter(func.coalesce(User.is_premium, False).is_(False)))
+    rows = query.group_by(AiCallLog.model).all()
     return sum(estimate_cost(*row) for row in rows)
 
 
-def daily_budget_spent(now=None):
-    return spent_today(now) >= daily_budget_usd()
+def daily_budget_spent(now=None, user=None):
+    """Whether `user` may not call the model today: the whole budget is
+    spent, or they don't pay and unpaid accounts have spent their share."""
+    budget = daily_budget_usd()
+    if spent_today(now) >= budget:
+        return True
+    share = free_budget_share()
+    if share < 1.0 and not _paying(user):
+        return spent_today(now, unpaid_only=True) >= budget * share
+    return False
 
 
 def budget_spent_response():
