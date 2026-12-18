@@ -2,8 +2,9 @@ import React, { memo } from 'react';
 import Svg, { Defs, G, LinearGradient, Path, RadialGradient, Stop, Text as SvgText } from 'react-native-svg';
 import {
   BADGE_ART, BADGE_METALS, GLINT_STOPS, GLOSS_STOPS, LEAP_PEG, MARBLE_VEINS, PLATE_BARS, ROUND_CROWN,
-  type BadgeMetal, type GradientStop,
+  type BadgeArtKey, type BadgeMetal, type GradientStop,
 } from '../../constants/badgeArt';
+import { bandLayout, parseDash } from '../../utils/badgeBand';
 import { MARBLE_VEIN, UNFOUND_HIDDEN, badgeLook, type BadgeLook } from '../../constants/achievements';
 import OliveCrown from './OliveCrown';
 
@@ -13,6 +14,19 @@ const SHADOW = 'rgba(0,0,0,0.45)';
 const EDGE = 'rgba(0,0,0,0.55)';
 const LIGHT = 'rgba(255,255,255,0.3)';
 const STAMP_FONT = { fontSize: 9, fontWeight: '800' as const };
+
+/**
+ * The key band inset from the rim: solid, or blocks laid out side by side
+ * with a stud at each corner (utils/badgeBand) where a dash pattern folded
+ * blocks over the corners
+ */
+export function KeyBand({ artKey, d, width, pattern, paint, transform }: {
+  artKey: BadgeArtKey; d: string; width: number; pattern: string; paint: string; transform?: string;
+}) {
+  const dash = parseDash(pattern);
+  if (!dash) return <Path d={d} fill="none" stroke={paint} strokeWidth={width} transform={transform} />;
+  return <Path d={bandLayout(artKey, d, dash[0], dash[1], width)} fill={paint} transform={transform} />;
+}
 
 /** A gradient's children must be Stop elements themselves, not a component wrapping them */
 export function gradientStops(stops: GradientStop[]) {
@@ -80,21 +94,8 @@ function AchievementBadge({ badgeKey, size, threshold, weightUnit, locked, acces
       {band[0] > 0 && !!art.band && (
         <>
           {/* Raised like the rim: its shadow falls below and right */}
-          <Path
-            d={art.band}
-            fill="none"
-            stroke={EDGE}
-            strokeWidth={band[0]}
-            strokeDasharray={band[1] === 'none' ? undefined : band[1]}
-            transform="translate(0.4 0.55)"
-          />
-          <Path
-            d={art.band}
-            fill="none"
-            stroke="url(#rim)"
-            strokeWidth={band[0]}
-            strokeDasharray={band[1] === 'none' ? undefined : band[1]}
-          />
+          <KeyBand artKey={look.art} d={art.band} width={band[0]} pattern={band[1]} paint={EDGE} transform="translate(0.4 0.55)" />
+          <KeyBand artKey={look.art} d={art.band} width={band[0]} pattern={band[1]} paint="url(#rim)" />
         </>
       )}
       {!!art.extra && (

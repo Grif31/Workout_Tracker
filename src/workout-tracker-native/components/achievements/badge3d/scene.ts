@@ -12,6 +12,9 @@ const BEVEL_DEPTH = 1.1;
 // wide, centred on it, so its outer half is the rounded edge
 const BEVEL_OUT = 1.5;
 const BEVEL_STEPS = 5;
+// Steps along each curve of the outline: at 12 the flame's rounded side showed
+// its straight runs where the light caught the rim
+const CURVE_STEPS = 32;
 export const HALF_THICKNESS = CORE_DEPTH / 2 + BEVEL_DEPTH;
 // Faces sit just proud of the metal caps, so they never fight them for depth
 const FACE_LIFT = 0.04;
@@ -24,15 +27,18 @@ const RIM_ROUGHNESS = 0.28;
 const LOCKED_ROUGHNESS = 0.6;
 // How dark a face gets turned side on, as FlipBadge's faces do
 const FACE_SHADE = 0.55;
-// The crown is lit by the room as well as the lights. Its leaves face the
-// viewer, where the room is brightest: at 0.45 they came out near white, and
-// from OLIVE_LIGHT at 0.15 still too pale a green
-const CROWN_ENV = 0.08;
+// How much of the room's light each catches. Each material carries the room
+// itself: three gives any that doesn't the scene's one strength, whatever its
+// own (which left the crown at full strength, burnt out white)
+const RIM_ENV = 0.9;
+const CROWN_ENV = 0.25;
 
 export interface BadgeMeshes {
   group: THREE.Group;
   /** Give the faces their pictures once captured */
   setFaces: (front: THREE.Texture, back: THREE.Texture) => void;
+  /** The room the metal reflects and the crown is lit by */
+  setEnvironment: (room: THREE.Texture) => void;
   /** Turn it, in degrees (0 shows the front), and the phone's tilt for the glint */
   setTurn: (deg: number, phone: number) => void;
   dispose: () => void;
@@ -42,7 +48,7 @@ export interface BadgeMeshes {
 const rimColor = (metal: BadgeMetal) => BADGE_METALS[metal].rim.find(s => s[0] === 0.45)?.[1] ?? BADGE_METALS[metal].rim[0][1];
 
 function faceGeometry(shapes: THREE.Shape[], back: boolean): THREE.BufferGeometry {
-  const geo = new THREE.ShapeGeometry(shapes, 12);
+  const geo = new THREE.ShapeGeometry(shapes, CURVE_STEPS);
   mapBadgeUVs(geo, back);
   if (back) {
     // Facing away: wind it the other way round so its front side is outward
@@ -116,11 +122,11 @@ export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean
 
   const body = new THREE.ExtrudeGeometry(outline, {
     depth: CORE_DEPTH, bevelEnabled: true, bevelThickness: BEVEL_DEPTH, bevelSize: BEVEL_OUT,
-    bevelSegments: BEVEL_STEPS, curveSegments: 12,
+    bevelSegments: BEVEL_STEPS, curveSegments: CURVE_STEPS,
   });
   body.translate(0, 0, -CORE_DEPTH / 2);
   const rim = new THREE.MeshStandardMaterial({
-    color: rimColor(metal), metalness: 1, roughness: metal === 'locked' ? LOCKED_ROUGHNESS : RIM_ROUGHNESS,
+    color: rimColor(metal), metalness: 1, roughness: metal === 'locked' ? LOCKED_ROUGHNESS : RIM_ROUGHNESS, envMapIntensity: RIM_ENV,
   });
   group.add(new THREE.Mesh(body, rim));
   owned.push(body, rim);
@@ -132,12 +138,13 @@ export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean
     }
   }
 
+  let olive: THREE.MeshStandardMaterial | null = null;
   if (crown) {
     const leaves = new THREE.ExtrudeGeometry(pathShapes(art.crown ?? ROUND_CROWN), {
       depth: CROWN_DEPTH, bevelEnabled: true, bevelThickness: 0.25, bevelSize: 0.2, bevelSegments: 2, curveSegments: 6,
     });
     leaves.translate(0, 0, -CROWN_DEPTH / 2);
-    const olive = new THREE.MeshStandardMaterial({ color: OLIVE, metalness: 0, roughness: 0.55, envMapIntensity: CROWN_ENV });
+    olive = new THREE.MeshStandardMaterial({ color: OLIVE, metalness: 0, roughness: 0.55, envMapIntensity: CROWN_ENV });
     group.add(new THREE.Mesh(leaves, olive));
     owned.push(leaves, olive);
   }
@@ -165,6 +172,12 @@ export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean
         glint.renderOrder = 1;
         group.add(glint);
       });
+    },
+    setEnvironment(room) {
+      rim.envMap = room;
+      if (olive) olive.envMap = room;
+      rim.needsUpdate = true;
+      if (olive) olive.needsUpdate = true;
     },
     setTurn(deg, phone) {
       group.rotation.y = (deg * Math.PI) / 180;

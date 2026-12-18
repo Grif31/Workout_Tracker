@@ -45,7 +45,7 @@ function arcPoints(
   let dt = angle((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
   if (!sweep && dt > 0) dt -= 2 * Math.PI;
   else if (sweep && dt < 0) dt += 2 * Math.PI;
-  const steps = Math.max(4, Math.ceil(Math.abs(dt) / (Math.PI / 24)));
+  const steps = Math.max(4, Math.ceil(Math.abs(dt) / (Math.PI / 64)));
   const out: [number, number][] = [];
   // The endpoint exactly, not recomputed: three drops a closing point only if it equals the start
   for (let k = 1; k < steps; k++) {

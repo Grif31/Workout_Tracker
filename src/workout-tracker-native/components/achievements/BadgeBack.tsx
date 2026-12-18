@@ -5,7 +5,7 @@ import {
   BACK_INK, BADGE_MEANINGS, UNFOUND_HIDDEN, UNFOUND_HIDDEN_BACK, badgeLook,
 } from '../../constants/achievements';
 import { layoutBack, type BackLayout, type BackLineSpec } from '../../utils/badgeBackLayout';
-import { BADGE_VIEWBOX, gradientStops } from './AchievementBadge';
+import { BADGE_VIEWBOX, KeyBand, gradientStops } from './AchievementBadge';
 import OliveCrown from './OliveCrown';
 
 // An engraving's walls: the one facing away from the top-left light in shadow, the other catching it
@@ -157,7 +157,7 @@ function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progr
         <Path d={art.shape} fill="none" stroke="rgba(0,0,0,0.55)" strokeWidth={4.4} strokeLinejoin="round" />
         <Path d={art.shape} fill="url(#back)" stroke="url(#rim)" strokeWidth={3} strokeLinejoin="round" />
         <Path d={art.shape} fill="url(#gloss)" />
-        {!!art.band && <Path d={art.band} fill="none" stroke="url(#rim)" strokeWidth={1.2} strokeDasharray="1.2 1" />}
+        {!!art.band && <KeyBand artKey={look.art} d={art.band} width={1.2} pattern="1.2 1" paint="url(#rim)" />}
       </G>
       {fitted.layout.rules.map((r, i) => (
         <React.Fragment key={`r${i}`}>

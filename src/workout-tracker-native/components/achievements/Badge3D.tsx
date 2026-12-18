@@ -49,7 +49,6 @@ const CAPTURE_DELAY_MS = 120;
 // Tuning
 const KEY = 1.4;
 const FILL = 0.6;
-const ENVIRONMENT = 0.9;
 
 // The faces are already-coloured pictures: no sRGB conversions in or out
 THREE.ColorManagement.enabled = false;
@@ -160,18 +159,16 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
     const fill = new THREE.DirectionalLight(0xffffff, FILL);
     fill.position.set(0.8, -0.3, 0.6);
     scene.add(fill);
+    // SVG art centred on 32, 32: the scene's origin is the badge's centre
+    const badge = buildBadge(shape, metal, crown);
+    scene.add(badge.group);
     try {
       const pmrem = new THREE.PMREMGenerator(renderer);
-      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      scene.environmentIntensity = ENVIRONMENT;
+      badge.setEnvironment(pmrem.fromScene(new RoomEnvironment(), 0.04).texture);
       pmrem.dispose();
     } catch (e) {
       console.warn('Badge3D: no environment light', e);
     }
-
-    // SVG art centred on 32, 32: the scene's origin is the badge's centre
-    const badge = buildBadge(shape, metal, crown);
-    scene.add(badge.group);
 
     const g = { context, renderer, scene, badge, dirty: true, frame: 0 };
     gl.current = g;
