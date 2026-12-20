@@ -416,23 +416,23 @@ describe('BadgeDetailModal', () => {
   it('shares an earned badge on its own card', () => {
     (captureAndShare as jest.Mock).mockClear();
     const neo = fixture().hidden[0];
-    const { getByText } = render(
+    const { getByText, getByLabelText } = render(
       <BadgeDetailModal {...props} detail={{ key: neo.key, title: neo.title, unit: 'mi', state: neo }} />,
     );
     expect(getByText('A workout on New Year’s Day · Jan 1, 2026')).toBeTruthy();
     expect(getByText('Excellence, logged.')).toBeTruthy();
-    fireEvent.press(getByText('Share'));
+    fireEvent.press(getByLabelText('Share'));
     expect(captureAndShare).toHaveBeenCalledTimes(1);
   });
 
   it('has no buttons but Close on a locked badge', () => {
-    const { queryByText, getByText } = render(
+    const { queryByText, queryByLabelText, getByLabelText } = render(
       <BadgeDetailModal {...props} onViewWorkout={jest.fn()}
         detail={{ key: 'workouts_6', title: 'Phalanx', threshold: 250, unit: 'any', value: 137, state: { ...unearned } }} />,
     );
     expect(queryByText('View Workout')).toBeNull();
-    expect(queryByText('Share')).toBeNull();
-    expect(getByText('Close')).toBeTruthy();
+    expect(queryByLabelText('Share')).toBeNull();
+    expect(getByLabelText('Close')).toBeTruthy();
   });
 
   it('prints what the back has no room for under the badge', () => {
@@ -443,16 +443,14 @@ describe('BadgeDetailModal', () => {
     expect(getByText(/^Not yet: /)).toBeTruthy();
   });
 
-  it('turns over on a tap', () => {
+  it('opens face up and stays so, and turns over on a tap', () => {
     jest.useFakeTimers();
     const { getByLabelText } = render(
       <BadgeDetailModal {...props}
         detail={{ key: 'workouts_6', title: 'Phalanx', threshold: 250, unit: 'any', value: 137, state: { ...unearned } }} />,
     );
-    // Face up first, long enough to be seen
-    act(() => { jest.advanceTimersByTime(400); });
-    expect(getByLabelText('Phalanx, locked, 137 of 250')).toBeTruthy();
-    act(() => { jest.advanceTimersByTime(300); });
+    act(() => { jest.advanceTimersByTime(3000); });
+    fireEvent.press(getByLabelText('Phalanx, locked, 137 of 250'));
     const back = getByLabelText(/^Back of Phalanx/);
     expect(back.props.accessibilityLabel).toContain('137 workouts so far');
     fireEvent.press(back);
@@ -475,10 +473,10 @@ describe('BadgeDetailModal strip offset', () => {
 
   it('never opens past the end of the strip', () => {
     jest.spyOn(require('react-native'), 'useWindowDimensions').mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 1 });
-    // Four badges fit on the card, so there is nowhere to scroll
+    // Four badges fit across the page, so there is nowhere to scroll
     expect(offset(track.badges.slice(0, 4), 3)).toBe(0);
     const n = track.badges.length;
-    expect(offset(track.badges, n - 1)).toBe(Math.max(0, n * 56 - (390 - 32 - 48)));
+    expect(offset(track.badges, n - 1)).toBe(Math.max(0, n * 56 - (390 - 48)));
     jest.restoreAllMocks();
   });
 });
@@ -526,16 +524,16 @@ describe('BadgeDetailModal spin and strip', () => {
   it('steps through the ladder face up, with the stepped badge\u2019s own buttons', () => {
     const onViewWorkout = jest.fn();
     const r = render(<BadgeDetailModal {...props} detail={open(5)} onViewWorkout={onViewWorkout} />);
-    act(() => { jest.advanceTimersByTime(700); });
+    fireEvent.press(r.getByLabelText('Phalanx, locked, 137 of 250'));
     expect(r.getByLabelText(/^Back of Phalanx/)).toBeTruthy();
-    expect(r.queryByText('Share')).toBeNull();
+    expect(r.queryByLabelText('Share')).toBeNull();
 
     fireEvent.press(r.getByLabelText('Show Hekaton, earned'));
     act(() => { jest.advanceTimersByTime(2000); });
     expect(r.getByLabelText(/^Hekaton, earned/)).toBeTruthy();
     fireEvent.press(r.getByText('View Workout'));
     expect(onViewWorkout).toHaveBeenCalledWith(7, false);
-    expect(r.getByText('Share')).toBeTruthy();
+    expect(r.getByLabelText('Share')).toBeTruthy();
 
     fireEvent.press(r.getByLabelText('Show Spartan, locked'));
     expect(r.getByLabelText('Spartan, locked, 137 of 500')).toBeTruthy();
@@ -641,7 +639,7 @@ describe('BadgeDetailModal reopened', () => {
     const detail = { key: 'workouts_6', title: 'Phalanx', threshold: 250, unit: 'any', value: 137, state: { ...unearned } };
     const props = { weightUnit: 'lbs', distanceUnit: 'mi' as const, onClose: jest.fn() };
     const { getByLabelText, rerender } = render(<BadgeDetailModal {...props} detail={detail} />);
-    act(() => { jest.advanceTimersByTime(700); });
+    fireEvent.press(getByLabelText('Phalanx, locked, 137 of 250'));
     expect(getByLabelText(/^Back of Phalanx/)).toBeTruthy();
     rerender(<BadgeDetailModal {...props} detail={null} />);
     rerender(<BadgeDetailModal {...props} detail={{ ...detail }} />);

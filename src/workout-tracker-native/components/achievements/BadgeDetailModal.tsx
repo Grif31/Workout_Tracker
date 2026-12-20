@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, type Colors } from '../../context/ThemeContext';
@@ -41,9 +42,7 @@ interface Props {
   onViewWorkout?: (workoutId: number, cardio: boolean) => void;
 }
 
-const MAX_BADGE = 300;
-/** The fade-in, then a moment on the front */
-const FLIP_DELAY_MS = 600;
+const MAX_BADGE = 360;
 const STRIP_BADGE = 48;
 const STRIP_ITEM = STRIP_BADGE + spacing.sm;
 /** A press this soon after a drag is the drag's own lift, not a tap */
@@ -54,7 +53,7 @@ const STEP_IN = { duration: 220, easing: EASE_OUT };
 /** How far a badge stepped to from the strip slides in from, toward where it was picked */
 const STEP_SHIFT = 28;
 
-/** The card rises a little as the modal fades in: lifted, not dropped in place. Instant with Reduce Motion. */
+/** The page rises a little as it fades in: lifted, not dropped in place. Instant with Reduce Motion. */
 function LiftIn({ children }: { children: React.ReactNode }) {
   const p = useSharedValue(0);
   useEffect(() => { p.set(withTiming(1, LIFT_IN)); }, [p]);
@@ -78,21 +77,20 @@ function StepIn({ dir, children }: { dir: number; children: React.ReactNode }) {
 const liftStyles = StyleSheet.create({ stretch: { alignSelf: 'stretch' } });
 
 /**
- * The badge lifted onto a card over the backdrop, then turned over to its
- * engraved back. Tapping it turns it again, dragging spins it, the strip steps
- * through its ladder; Close puts it away. Never a slide-up sheet (TODO §27).
+ * The badge on a page of its own, face up. Tapping it turns it over to its
+ * engraved back, dragging spins it, the strip steps through its ladder; the
+ * back arrow puts it away. Never a slide-up sheet (TODO §27).
  */
 export default function BadgeDetailModal({ detail: opened, weightUnit, distanceUnit, onClose, onViewWorkout }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const { width, height } = useWindowDimensions();
-  const cardInner = width - spacing.md * 2 - spacing.lg * 2;
-  // Room left on a short phone for the lines under the badge, the strip and the buttons
-  const size = Math.min(MAX_BADGE, cardInner, Math.round(height * 0.4));
+  const insets = useSafeAreaInsets();
+  const inner = width - spacing.lg * 2;
+  // Room left on a short phone for the lines under the badge and the strip
+  const size = Math.min(MAX_BADGE, inner, Math.round(height * 0.45));
   const [flipped, setFlipped] = useState(false);
   const shareRef = useRef<View>(null);
-  const flipTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stopFlipTimer = () => { if (flipTimer.current) clearTimeout(flipTimer.current); };
   const lastDrag = useRef(0);
   // The badge stepped to from the strip, in place of the one opened
   const [stepped, setStepped] = useState<LadderBadge | null>(null);
@@ -108,21 +106,17 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
   // Drawing pictures meanwhile would compete with building the live badge
   useEffect(() => (opened ? holdSnapshots() : undefined), [opened]);
 
-  // Lifted face up, then turned over once it's been seen: the modal's fade
-  // takes about 300 ms, and turning sooner hid the front entirely
+  // Face up until turned. Reset on close, not on open: this component
+  // outlives the modal, and a reset on open let the next badge render back
+  // side up for a frame first
   useEffect(() => {
-    // Reset on close, not on open: this component outlives the modal, and a
-    // reset on open let the next badge render back side up for a frame first
-    if (!opened) { setFlipped(false); setStepped(null); setStepDir(0); return; }
-    flipTimer.current = setTimeout(() => setFlipped(true), FLIP_DELAY_MS);
-    return stopFlipTimer;
+    if (!opened) { setFlipped(false); setStepped(null); setStepDir(0); }
   }, [opened]);
 
   // Face up, and left there: someone stepping through is comparing the faces
   const step = (badge: LadderBadge) => {
     const badges = opened?.track?.badges ?? [];
     const from = badges.findIndex(b => b.key === (stepped ?? opened)?.key);
-    stopFlipTimer();
     setFlipped(false);
     setStepDir(badges.findIndex(b => b.key === badge.key) > from ? 1 : -1);
     setStepped(badge);
@@ -173,10 +167,10 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
   const strip = opened?.track && opened.track.badges.length > 1 ? opened.track.badges : null;
   const openedAt = strip ? strip.findIndex(b => b.key === opened!.key) : 0;
   // Clamped here: a native scroll view doesn't reliably clamp its initial offset
-  const stripMax = strip ? Math.max(0, strip.length * STRIP_ITEM - cardInner) : 0;
+  const stripMax = strip ? Math.max(0, strip.length * STRIP_ITEM - inner) : 0;
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       {canShare && (
         // Off screen, for the capture. Inside the Modal, so it's mounted only while the badge is open
         <View style={styles.offscreen} collapsable={false} pointerEvents="none">
@@ -192,14 +186,27 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
         </View>
       )}
       {/* A Modal is its own root on Android, outside the app's gesture root */}
-      <GestureHandlerRootView style={styles.root}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button">
+      <GestureHandlerRootView style={[styles.root, { paddingTop: insets.top }]}>
+        <View style={styles.header}>
+          <TouchableOpacity style={styles.headerButton} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}>
+            <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
+          </TouchableOpacity>
+          {canShare && (
+            <TouchableOpacity
+              style={styles.headerButton}
+              onPress={() => captureAndShare(shareRef, 'Share your badge')}
+              accessibilityRole="button" accessibilityLabel="Share" hitSlop={8}
+            >
+              <Ionicons name="share-outline" size={22} color={colors.textPrimary} />
+            </TouchableOpacity>
+          )}
+        </View>
+        <ScrollView contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + spacing.lg }]} showsVerticalScrollIndicator={false}>
         <LiftIn>
-        <Pressable style={styles.card} onPress={() => {}} accessibilityViewIsModal>
+        <View style={styles.content} accessibilityViewIsModal>
           <Pressable
             onPress={() => {
               if (Date.now() - lastDrag.current < DRAG_PRESS_MS) return;
-              stopFlipTimer();
               setFlipped(f => !f);
             }}
             accessibilityRole="button"
@@ -213,7 +220,7 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
                 flipped,
                 shape: look.art,
                 metal: look.metal,
-                onDragStart: () => { lastDrag.current = Date.now(); stopFlipTimer(); },
+                onDragStart: () => { lastDrag.current = Date.now(); },
                 onDragEnd: (isBack: boolean) => { lastDrag.current = Date.now(); setFlipped(isBack); },
                 front: (
                   <AchievementBadge
@@ -274,60 +281,44 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
               })}
             </ScrollView>
           )}
-          {earned && (
-            <View style={styles.row}>
-              {!!workoutId && onViewWorkout && (
-                <TouchableOpacity
-                  style={[styles.button, styles.secondary]}
-                  onPress={() => onViewWorkout(workoutId, !!detail.state?.workout_cardio)}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.secondaryText}>View Workout</Text>
-                </TouchableOpacity>
-              )}
-              {canShare && (
-                <TouchableOpacity
-                  style={[styles.button, { backgroundColor: colors.accent }]}
-                  onPress={() => captureAndShare(shareRef, 'Share your badge')}
-                  accessibilityRole="button"
-                >
-                  <Text style={[styles.primaryText, { color: colors.accentText }]}>Share</Text>
-                </TouchableOpacity>
-              )}
-            </View>
+          {!!workoutId && onViewWorkout && (
+            <TouchableOpacity
+              style={[styles.button, styles.secondary]}
+              onPress={() => onViewWorkout(workoutId, !!detail.state?.workout_cardio)}
+              accessibilityRole="button"
+            >
+              <Text style={styles.secondaryText}>View Workout</Text>
+            </TouchableOpacity>
           )}
-          <TouchableOpacity style={[styles.button, styles.secondary, styles.close]} onPress={onClose} accessibilityRole="button">
-            <Text style={styles.secondaryText}>Close</Text>
-          </TouchableOpacity>
-        </Pressable>
+        </View>
         </LiftIn>
-      </Pressable>
+        </ScrollView>
       </GestureHandlerRootView>
     </Modal>
   );
 }
 
 const createStyles = (colors: Colors) => StyleSheet.create({
-  root: { flex: 1 },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+  root: { flex: 1, backgroundColor: colors.background },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  headerButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: spacing.md,
-  },
-  card: {
-    alignSelf: 'stretch',
     backgroundColor: colors.surface,
-    borderRadius: 24,
-    paddingTop: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.lg,
-    alignItems: 'center',
-    gap: spacing.md,
   },
+  page: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+  content: { alignItems: 'center', gap: spacing.md },
   under: { alignItems: 'center', gap: 2 },
-  underName: { fontSize: typography.fontSize.lg, fontWeight: '800', color: colors.textPrimary, textAlign: 'center' },
+  underName: { fontSize: typography.fontSize.xxl, fontWeight: '800', color: colors.textPrimary, textAlign: 'center' },
   underLine: { fontSize: typography.fontSize.sm, color: colors.textSecondary, textAlign: 'center' },
   underMeaning: { fontSize: typography.fontSize.sm, fontStyle: 'italic', color: colors.textSecondary, textAlign: 'center' },
   hint: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -335,9 +326,8 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   strip: { alignSelf: 'stretch', flexGrow: 0 },
   stripContent: { flexGrow: 1, justifyContent: 'center' },
   stripItem: { width: STRIP_ITEM, height: STRIP_ITEM, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, borderWidth: 1.5, borderColor: 'transparent' },
-  row: { flexDirection: 'row', alignSelf: 'stretch', gap: spacing.sm + 2 },
   button: {
-    flex: 1,
+    alignSelf: 'stretch',
     minHeight: 48,
     borderRadius: radius.md,
     alignItems: 'center',
@@ -345,8 +335,6 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   offscreen: { position: 'absolute', left: -9999, top: -9999 },
-  secondary: { backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border },
-  close: { flex: 0, alignSelf: 'stretch' },
+  secondary: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   secondaryText: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
-  primaryText: { fontSize: 15, fontWeight: '700' },
 });

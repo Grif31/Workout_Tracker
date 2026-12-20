@@ -2,7 +2,7 @@ import React, { memo, useMemo } from 'react';
 import Svg, { Defs, G, LinearGradient, Line, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { BADGE_ART, BADGE_METALS, GLOSS_STOPS, ROUND_CROWN, type BadgeArtKey, type GradientStop } from '../../constants/badgeArt';
 import {
-  BACK_INK, BADGE_MEANINGS, RELIEF_CUT, RELIEF_FACE, RELIEF_RAISED, UNFOUND_HIDDEN, UNFOUND_HIDDEN_BACK, badgeLook,
+  BACK_INK, BADGE_MEANINGS, RELIEF_BACK, RELIEF_CUT, RELIEF_RAISED, UNFOUND_HIDDEN, UNFOUND_HIDDEN_BACK, badgeLook,
 } from '../../constants/achievements';
 import { layoutBack, type BackLayout, type BackLineSpec } from '../../utils/badgeBackLayout';
 import { BADGE_VIEWBOX, KeyBand, gradientStops } from './AchievementBadge';
@@ -128,7 +128,7 @@ function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progr
   // Painted light and shade: the relief map is lit by the 3D scene instead
   const lit = !relief;
   const faceStops: GradientStop[] = relief
-    ? [[0, RELIEF_FACE], [1, RELIEF_FACE]]
+    ? [[0, RELIEF_BACK], [1, RELIEF_BACK]]
     : [[0, ink.faceTop], [0.6, ink.faceMid], [1, ink.faceEnd]];
 
   return (

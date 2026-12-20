@@ -12,12 +12,12 @@ import * as THREE from 'three';
 // Hammer marks across the face, as on a struck medal
 const GRAIN_CELLS = 64;
 // How deep the grain reads, on the metal and (much less) on the enamel
-const GRAIN_BUMP = 0.6;
+const GRAIN_BUMP = 1.4;
 const ENAMEL_GRAIN = 0.12;
 // How much the grain, smudges and scratches roughen the metal's shine
 const GRAIN_ROUGH = 0.18;
-const SMUDGE_ROUGH = 0.22;
-const SCRATCH_ROUGH = 0.35;
+const SMUDGE_ROUGH = 0.3;
+const SCRATCH_ROUGH = 0.5;
 // Scratches: one may start in each of SCRATCH_CELLS squared cells across the
 // face, this often, this wide (in cells: about 0.15 badge units)
 const SCRATCH_CELLS = 6;

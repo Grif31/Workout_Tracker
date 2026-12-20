@@ -11,11 +11,11 @@ import type { BadgeArtKey, BadgeMetal } from '../../../constants/badgeArt';
 
 // Bump when the 3D badge's look changes: older pictures are then never shown,
 // and the renderer deletes them
-export const SNAPSHOT_VERSION = 3;
+export const SNAPSHOT_VERSION = 4;
 const PREFIX = `v${SNAPSHOT_VERSION}_`;
 
 /** The pictures' sizes in pixels, padding included */
-export const LARGE_PX = 768;
+export const LARGE_PX = 1024;
 // Enough for a 76pt tile at 3x: a list holding 80 decodes 80 of these, so
 // they're kept small (768 square is 2.4 MB decoded, this 0.3)
 export const SMALL_PX = 288;
