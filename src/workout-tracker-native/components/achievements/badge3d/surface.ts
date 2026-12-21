@@ -16,7 +16,8 @@ const GRAIN_BUMP = 1.4;
 const ENAMEL_GRAIN = 0.12;
 // How much the grain, smudges and scratches roughen the metal's shine
 const GRAIN_ROUGH = 0.18;
-const SMUDGE_ROUGH = 0.3;
+// Smudges kept faint: stronger, they read as dirt on the light metals
+const SMUDGE_ROUGH = 0.1;
 const SCRATCH_ROUGH = 0.5;
 // Scratches: one may start in each of SCRATCH_CELLS squared cells across the
 // face, this often, this wide (in cells: about 0.15 badge units)
@@ -41,6 +42,7 @@ export function wearPlacement(seed: string): [number, number, number] {
 const PARS = `
 uniform vec3 wearPlace;
 uniform float faceMetal;
+uniform float grainAmount;
 float sHash( vec2 p ) {
   vec3 p3 = fract( vec3( p.xyx ) * 0.1031 );
   p3 += dot( p3, p3.yzx + 33.33 );
@@ -115,7 +117,7 @@ const SURFACE = `
   vec2 sUv = mat2( c, -s, s, c ) * ( vMapUv - 0.5 ) + wearPlace.xy;
   vec2 gp = sUv * ${f(GRAIN_CELLS)};
   float h = sGrain( gp );
-  float amount = ${f(GRAIN_BUMP)} * mix( ${f(ENAMEL_GRAIN)}, 1.0, metalMask );
+  float amount = ${f(GRAIN_BUMP)} * grainAmount * mix( ${f(ENAMEL_GRAIN)}, 1.0, metalMask );
   vec2 dH = amount * vec2( sGrain( gp + dFdx( gp ) ) - h, sGrain( gp + dFdy( gp ) ) - h );
   normal = sPerturb( - vViewPosition, normal, dH, faceDirection );
   vec2 sp = sUv * ${f(SCRATCH_CELLS)};
@@ -131,13 +133,15 @@ const SURFACE = `
 
 /**
  * Give a face material the grain and wear. `faceMetal` is the material's
- * metalness (the relief map's blue scales it), `seed` places the pattern.
+ * metalness (the relief map's blue scales it), `seed` places the pattern,
+ * `grain` scales how deep the hammering reads (1 full).
  */
-export function addSurface(material: THREE.MeshStandardMaterial, faceMetal: number, seed: string): void {
+export function addSurface(material: THREE.MeshStandardMaterial, faceMetal: number, seed: string, grain = 1): void {
   const place = new THREE.Vector3(...wearPlacement(seed));
   material.onBeforeCompile = shader => {
     shader.uniforms.wearPlace = { value: place };
     shader.uniforms.faceMetal = { value: faceMetal };
+    shader.uniforms.grainAmount = { value: grain };
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${PARS}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${SURFACE}`);

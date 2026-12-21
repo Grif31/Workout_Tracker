@@ -11,7 +11,7 @@ import type { BadgeArtKey, BadgeMetal } from '../../../constants/badgeArt';
 
 // Bump when the 3D badge's look changes: older pictures are then never shown,
 // and the renderer deletes them
-export const SNAPSHOT_VERSION = 4;
+export const SNAPSHOT_VERSION = 5;
 const PREFIX = `v${SNAPSHOT_VERSION}_`;
 
 /** The pictures' sizes in pixels, padding included */

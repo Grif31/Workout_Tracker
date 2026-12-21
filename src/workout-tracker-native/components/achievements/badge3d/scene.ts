@@ -35,6 +35,11 @@ const RELIEF_BUMP = 0.3;
 // reflected, burnt white face on and dull grey turned. Part of it is lit
 // as a surface instead, so it holds its tone at every angle
 const FACE_METAL = 0.6;
+// The hammered grain, front and back: as on a struck medal, the front's metal
+// is near smooth and the back's field carries the texture (at full, the
+// front's lettering and border read as rough plaster)
+const FRONT_GRAIN = 0.25;
+const BACK_GRAIN = 1;
 // How much of the room's light each catches. Each material carries the room
 // itself: three gives any that doesn't the scene's one strength, whatever its
 // own (which left the crown at full strength, burnt out white)
@@ -195,7 +200,7 @@ export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean
         metalnessMap: relief, metalness: FACE_METAL,
         envMap: room, envMapIntensity: FACE_ENV,
       }));
-      faceMats.forEach(m => addSurface(m, FACE_METAL, `${shape}-${metal}`));
+      faceMats.forEach((m, k) => addSurface(m, FACE_METAL, `${shape}-${metal}`, k ? BACK_GRAIN : FRONT_GRAIN));
       group.add(new THREE.Mesh(frontGeo, faceMats[0]));
       group.add(new THREE.Mesh(backGeo, faceMats[1]));
       glints.forEach((material, k) => {
