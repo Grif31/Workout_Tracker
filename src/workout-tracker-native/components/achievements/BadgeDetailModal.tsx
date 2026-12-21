@@ -15,7 +15,7 @@ import { badge3dLook, holdSnapshots, useBadgeSnapshot } from './badge3d/snapshot
 import { reduceMotion } from '../../utils/motion';
 import AchievementShareCard from '../share/AchievementShareCard';
 import { captureAndShare } from '../../utils/shareCapture';
-import { amountText, badgeDate, earnedLine, goalText, shareLine, type EarnedState, type LadderBadge, type Track } from '../../utils/achievements';
+import { amountText, badgeDate, badgeProgress, earnedLine, goalText, shareLine, type EarnedState, type LadderBadge, type Track } from '../../utils/achievements';
 import { UNFOUND_HIDDEN, badgeAccessibilityLabel, badgeLook } from '../../constants/achievements';
 import type { BadgeArtKey } from '../../constants/badgeArt';
 import type { DistanceUnit } from '../../utils/units';
@@ -176,6 +176,7 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
     ),
   ];
   const strip = opened?.track && opened.track.badges.length > 1 ? opened.track.badges : null;
+  const toward = opened?.track && detail.key ? badgeProgress(opened.track, detail.key, distanceUnit) : null;
   const openedAt = strip ? strip.findIndex(b => b.key === opened!.key) : 0;
   // Clamped here: a native scroll view doesn't reliably clamp its initial offset
   const stripMax = strip ? Math.max(0, strip.length * STRIP_ITEM - inner) : 0;
@@ -290,6 +291,21 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
               })}
             </ScrollView>
           )}
+          {toward && (
+            <View
+              style={styles.progress} accessible
+              accessibilityLabel={`Progress to ${toward.title}, ${toward.amounts}, ${toward.toGo}`}
+            >
+              <Text style={styles.progressLabel} numberOfLines={1}>Progress to {toward.title}</Text>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${toward.fraction * 100}%`, backgroundColor: colors.accent }]} />
+              </View>
+              <View style={styles.progressRow}>
+                <Text style={styles.progressAmounts}>{toward.amounts}</Text>
+                <Text style={styles.progressToGo}>{toward.toGo}</Text>
+              </View>
+            </View>
+          )}
           {!!workoutId && onViewWorkout && (
             <TouchableOpacity
               style={[styles.button, styles.secondary]}
@@ -345,6 +361,19 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   offscreen: { position: 'absolute', left: -9999, top: -9999 },
+  progress: {
+    alignSelf: 'stretch', gap: spacing.sm, padding: spacing.md, borderRadius: 12,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
+  },
+  progressLabel: {
+    fontSize: typography.fontSize.xs, fontWeight: '700', letterSpacing: 0.6,
+    textTransform: 'uppercase', color: colors.textSecondary,
+  },
+  progressTrack: { height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden' },
+  progressFill: { height: 6, borderRadius: 3 },
+  progressRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
+  progressAmounts: { fontSize: typography.fontSize.sm, fontWeight: '600', color: colors.textPrimary },
+  progressToGo: { fontSize: typography.fontSize.sm, color: colors.textSecondary },
   secondary: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   secondaryText: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
 });

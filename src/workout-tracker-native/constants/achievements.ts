@@ -25,6 +25,11 @@ export const RELIEF_FACE = '#805900';
 export const RELIEF_CUT = '#008CFF';
 /** The back's field: bare metal at the enamel's height, satin, so it takes the full grain */
 export const RELIEF_BACK = '#8080FF';
+/**
+ * The back's lettering and rules, engraved: cut below the field, rougher and
+ * less mirror-like, so a letter's floor sits in shadow as the field shines
+ */
+export const RELIEF_ENGRAVED = '#00BF80';
 
 export const LOCKED_MARK = '#8E8E93';
 /** The back's engraving, by metal: name and date, secondary lines, rules */

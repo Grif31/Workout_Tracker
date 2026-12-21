@@ -23,7 +23,7 @@ import { PhoneTilt } from './FlipBadge';
 interface Props {
   /** AchievementBadge and BadgeBack: drawn again at texture size, and in relief */
   front: React.ReactElement<{ size: number; relief?: boolean }>;
-  back: React.ReactElement<{ size: number; relief?: boolean }>;
+  back: React.ReactElement<{ size: number; relief?: boolean; engraved?: boolean }>;
   flipped: boolean;
   size: number;
   shape: BadgeArtKey;
@@ -222,7 +222,7 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
             {React.cloneElement(front, { size: texturePts })}
           </View>
           <View ref={backRef} collapsable={false} style={{ width: texturePts, height: texturePts }}>
-            {React.cloneElement(back, { size: texturePts })}
+            {React.cloneElement(back, { size: texturePts, engraved: true })}
           </View>
           <View ref={frontReliefRef} collapsable={false} style={{ width: reliefPts, height: reliefPts }}>
             {React.cloneElement(front, { size: reliefPts, relief: true })}

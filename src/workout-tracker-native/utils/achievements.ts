@@ -169,6 +169,37 @@ export function rungProgress(track: Track): number {
   return span > 0 ? Math.max(0, Math.min(1, (towardNext(track) - floor) / span)) : 0;
 }
 
+export interface BadgeProgress {
+  title: string;
+  /** "415 / 484 lbs", the unit said once when both amounts share it */
+  amounts: string;
+  toGo: string;
+  /** Of the way from nothing to the goal, 0 to 1, as the amounts read */
+  fraction: number;
+}
+
+/**
+ * Progress toward `key` if it's still to earn, else toward the next badge
+ * after it in its set; null once the rest of the set is earned too
+ */
+export function badgeProgress(track: Track, key: string, distanceUnit: DistanceUnit): BadgeProgress | null {
+  const at = track.badges.findIndex(b => b.key === key);
+  if (at < 0) return null;
+  const target = track.badges.slice(at).find(b => !b.earned);
+  if (!target) return null;
+  const value = towardNext(track);
+  const amount = (v: number) => amountText(track.track, v, track.unit, distanceUnit);
+  const have = amount(value);
+  const goal = amount(target.threshold);
+  const unit = (t: string) => t.slice(t.indexOf(' ') + 1);
+  return {
+    title: target.title,
+    amounts: unit(have) === unit(goal) ? `${have.slice(0, have.indexOf(' '))} / ${goal}` : `${have} / ${goal}`,
+    toGo: `${amount(Math.max(0, target.threshold - value))} to go`,
+    fraction: target.threshold > 0 ? Math.max(0, Math.min(1, value / target.threshold)) : 0,
+  };
+}
+
 /** The badges closest to earned, by progress through their rung */
 export function almostThere(data: AchievementsData, count = 3): Track[] {
   return data.tracks

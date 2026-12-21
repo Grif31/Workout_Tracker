@@ -2,7 +2,7 @@ import React, { memo, useMemo } from 'react';
 import Svg, { Defs, G, LinearGradient, Line, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { BADGE_ART, BADGE_METALS, GLOSS_STOPS, ROUND_CROWN, type BadgeArtKey, type GradientStop } from '../../constants/badgeArt';
 import {
-  BACK_INK, BADGE_MEANINGS, RELIEF_BACK, RELIEF_CUT, RELIEF_RAISED, UNFOUND_HIDDEN, UNFOUND_HIDDEN_BACK, badgeLook,
+  BACK_INK, BADGE_MEANINGS, RELIEF_BACK, RELIEF_ENGRAVED, RELIEF_RAISED, UNFOUND_HIDDEN, UNFOUND_HIDDEN_BACK, badgeLook,
 } from '../../constants/achievements';
 import { layoutBack, type BackLayout, type BackLineSpec } from '../../utils/badgeBackLayout';
 import { BADGE_VIEWBOX, KeyBand, gradientStops } from './AchievementBadge';
@@ -11,6 +11,8 @@ import OliveCrown from './OliveCrown';
 // An engraving's walls: the one facing away from the top-left light in shadow, the other catching it
 const CUT_SHADOW = 'rgba(0,0,0,0.6)';
 const CUT_LIGHT = 0.22;
+const ENGRAVED_SHADE = 'rgba(0,0,0,0.38)';
+const ENGRAVED_LIP = 0.45;
 
 /** x mirrored about the badge's centre line: the outline as seen from behind */
 export const BACK_MIRROR = 'translate(64 0) scale(-1 1)';
@@ -29,6 +31,11 @@ interface Props {
   accessibilityLabel?: string;
   /** The 3D badge's relief map, not the back (see MetalDefs in AchievementBadge) */
   relief?: boolean;
+  /**
+   * The 3D badge's back: the lettering painted as the field in shadow, not
+   * in bright ink, and the scene lights the cut (the relief map sinks it)
+   */
+  engraved?: boolean;
 }
 
 export function backLines(props: Pick<Props, 'badgeKey' | 'title' | 'earned' | 'progress'>): BackLineSpec[] {
@@ -112,7 +119,7 @@ export function fitBack(art: BadgeArtKey, specs: BackLineSpec[]): FittedBack {
   return { layout: { lines: [], rules: [] }, under: specs };
 }
 
-function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progress, accessibilityLabel, relief = false }: Props) {
+function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progress, accessibilityLabel, relief = false, engraved = false }: Props) {
   const look = badgeKey
     ? badgeLook(badgeKey, { threshold, weightUnit, locked: !earned })
     : { art: UNFOUND_HIDDEN as BadgeArtKey, metal: 'locked' as const, top: false };
@@ -125,11 +132,17 @@ function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progr
   );
   const art = BADGE_ART[look.art];
   const crown = look.top && look.metal === 'marble' ? (art.crown ?? ROUND_CROWN) : null;
-  // Painted light and shade: the relief map is lit by the 3D scene instead
+  // Painted light and shade: the 3D scene lights the relief map, and the engraving, instead
   const lit = !relief;
+  const cutPainted = lit && !engraved;
+  // Engraved, the field is bare metal in the rim's mid tone, as the rim is
+  // in 3D: the scene's lights grade it, and the letters are cut into it
+  const bare = rim.find(s => s[0] === 0.45)?.[1] ?? rim[0][1];
   const faceStops: GradientStop[] = relief
     ? [[0, RELIEF_BACK], [1, RELIEF_BACK]]
-    : [[0, ink.faceTop], [0.6, ink.faceMid], [1, ink.faceEnd]];
+    : engraved
+      ? [[0, bare], [1, bare]]
+      : [[0, ink.faceTop], [0.6, ink.faceMid], [1, ink.faceEnd]];
 
   return (
     <Svg
@@ -148,7 +161,7 @@ function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progr
           {gradientStops(relief ? [[0, RELIEF_RAISED], [1, RELIEF_RAISED]] : rim)}
         </LinearGradient>
         <LinearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
-          {gradientStops(relief ? [[0, '#000', 0], [1, '#000', 0]] : GLOSS_STOPS)}
+          {gradientStops(relief || engraved ? [[0, '#000', 0], [1, '#000', 0]] : GLOSS_STOPS)}
         </LinearGradient>
       </Defs>
       {/* The outline turned over, fittings and all, so the badge is one object from either side */}
@@ -170,9 +183,12 @@ function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progr
       </G>
       {fitted.layout.rules.map((r, i) => (
         <React.Fragment key={`r${i}`}>
-          {lit && <Line x1={r.x1} x2={r.x2} y1={r.y - 0.12} y2={r.y - 0.12} stroke={CUT_SHADOW} strokeWidth={0.4} />}
-          {lit && <Line x1={r.x1} x2={r.x2} y1={r.y + 0.12} y2={r.y + 0.12} stroke={ink.strong} strokeWidth={0.4} opacity={CUT_LIGHT} />}
-          <Line x1={r.x1} x2={r.x2} y1={r.y} y2={r.y} stroke={lit ? ink.rule : RELIEF_CUT} strokeWidth={0.4} opacity={lit ? 0.7 : 1} />
+          {cutPainted && <Line x1={r.x1} x2={r.x2} y1={r.y - 0.12} y2={r.y - 0.12} stroke={CUT_SHADOW} strokeWidth={0.4} />}
+          {cutPainted && <Line x1={r.x1} x2={r.x2} y1={r.y + 0.12} y2={r.y + 0.12} stroke={ink.strong} strokeWidth={0.4} opacity={CUT_LIGHT} />}
+          <Line
+            x1={r.x1} x2={r.x2} y1={r.y} y2={r.y} strokeWidth={0.4}
+            stroke={relief ? RELIEF_ENGRAVED : engraved ? ENGRAVED_SHADE : ink.rule} opacity={cutPainted ? 0.7 : 1}
+          />
         </React.Fragment>
       ))}
       {fitted.layout.lines.map((l, i) => {
@@ -184,7 +200,18 @@ function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progr
           textAnchor: 'middle' as const, fontSize: l.size, fontWeight: l.weight, letterSpacing: l.spacing,
           fontStyle: l.italic ? 'italic' as const : 'normal' as const,
         };
-        if (relief) return <SvgText key={`l${i}`} x={l.x} y={l.y} fill={RELIEF_CUT} {...text}>{l.text}</SvgText>;
+        if (relief) return <SvgText key={`l${i}`} x={l.x} y={l.y} fill={RELIEF_ENGRAVED} {...text}>{l.text}</SvgText>;
+        if (engraved) {
+          return (
+            <React.Fragment key={`l${i}`}>
+              {/* The cut's lower wall faces the light: a bright lip under the letter's shaded floor */}
+              <SvgText x={l.x + lip * 1.4} y={l.y + lip * 1.4} fill="#fff" opacity={ENGRAVED_LIP} {...text}>{l.text}</SvgText>
+              {/* Field under the floor, so the lip shows only past its edge */}
+              <SvgText x={l.x} y={l.y} fill={bare} {...text}>{l.text}</SvgText>
+              <SvgText x={l.x} y={l.y} fill={ENGRAVED_SHADE} {...text}>{l.text}</SvgText>
+            </React.Fragment>
+          );
+        }
         return (
           <React.Fragment key={`l${i}`}>
             <Defs>

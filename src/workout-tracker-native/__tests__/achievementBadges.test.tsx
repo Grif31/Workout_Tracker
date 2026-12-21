@@ -4,7 +4,7 @@ import React from 'react';
 import { PixelRatio } from 'react-native';
 import { render } from '@testing-library/react-native';
 import {
-  LADDER_ART, ONE_OFF_ART, RELIEF_BACK, RELIEF_CUT, RELIEF_FACE, RELIEF_RAISED, badgeAccessibilityLabel, badgeLook, metalFor, stampFor,
+  BACK_INK, LADDER_ART, ONE_OFF_ART, RELIEF_BACK, RELIEF_CUT, RELIEF_ENGRAVED, RELIEF_FACE, RELIEF_RAISED, badgeAccessibilityLabel, badgeLook, metalFor, stampFor,
 } from '../constants/achievements';
 import { BADGE_ART } from '../constants/badgeArt';
 import AchievementBadge from '../components/achievements/AchievementBadge';
@@ -346,12 +346,27 @@ describe('relief maps for the 3D badge', () => {
       <BadgeBack badgeKey="workouts_8" threshold={1000} size={64} title="Hekaton" earned={{ date: 'Jun 3, 2026' }} relief />,
     );
     const used = [...paints(relief)].filter(c => c !== 'none' && c !== '#000');
-    expect(used.every(c => [RELIEF_RAISED, RELIEF_BACK, RELIEF_CUT].includes(c))).toBe(true);
+    expect(used.every(c => [RELIEF_RAISED, RELIEF_BACK, RELIEF_ENGRAVED].includes(c))).toBe(true);
     // The field is bare metal, for the grain: not the front's enamel
     expect(used).toContain(RELIEF_BACK);
     expect(used).not.toContain(RELIEF_FACE);
     const name = relief.UNSAFE_root.findAll(n => n.props.children === 'HEKATON' && typeof n.props.fill === 'string');
-    expect(name.map(n => n.props.fill)).toEqual(expect.arrayContaining([RELIEF_CUT]));
+    expect(name.map(n => n.props.fill)).toEqual(expect.arrayContaining([RELIEF_ENGRAVED]));
+  });
+
+  it('paints the 3D back as bare metal with the lettering in shadow, not bright ink', () => {
+    const props = { badgeKey: 'workouts_8', threshold: 1000, size: 64, title: 'Hekaton', earned: { date: 'Jun 3, 2026' } };
+    const ink = BACK_INK[badgeLook('workouts_8', { threshold: 1000 }).metal];
+    const name = (t: ReturnType<typeof render>) =>
+      t.UNSAFE_root.findAll(n => n.props.children === 'HEKATON' && typeof n.props.fill === 'string').map(n => n.props.fill);
+    const engraved = render(<BadgeBack {...props} engraved />);
+    expect(paints(engraved).has(ink.faceTop)).toBe(false);
+    expect(name(engraved)).not.toContain(ink.strong);
+    expect(name(engraved)).toContain('#fff');
+    // The flat back keeps its dark field and bright lettering
+    const flat = render(<BadgeBack {...props} />);
+    expect(paints(flat).has(ink.faceTop)).toBe(true);
+    expect(name(flat)).toContain(ink.faceEnd);
   });
 
   it('leaves the badges as they were without it', () => {

@@ -3,7 +3,7 @@ import { act, fireEvent, render, waitFor, within } from '@testing-library/react-
 import { createMockNavigation, createMockRoute } from './testUtils';
 import { appCache } from '../utils/appCache';
 import {
-  almostThere, amountText, earnedLine, goalText, milestoneTiles, notYetShown, orderUnlocks, rungProgress,
+  almostThere, amountText, badgeProgress, earnedLine, goalText, milestoneTiles, notYetShown, orderUnlocks, rungProgress,
   shareLine, showcaseBadges, topBadges, unlockLine,
   type AchievementsData, type LadderBadge, type NewAchievement, type Track,
 } from '../utils/achievements';
@@ -116,6 +116,33 @@ describe('achievement helpers', () => {
     const broken = { ...prs, current: 0 };
     expect(rungProgress(broken)).toBe(0);
     expect(almostThere({ ...fixture(), tracks: [broken] })).toEqual([]);
+  });
+
+  it('measures an earned badge toward the next one in its set, and a locked one toward itself', () => {
+    const squat = fixture().tracks[4];
+    // 335 lbs: 3 Plate Squat earned, 4 Plate (405) next
+    expect(badgeProgress(squat, 'plates_squat_3', 'mi')).toEqual({
+      title: '4 Plate Squat', amounts: '335 / 405 lbs', toGo: '70 lbs to go', fraction: 335 / 405,
+    });
+    expect(badgeProgress(squat, 'plates_squat_4', 'mi')?.title).toBe('4 Plate Squat');
+    // Each unit said once only where both amounts share it
+    const workouts = fixture().tracks[0];
+    expect(badgeProgress(workouts, 'workouts_5', 'mi')?.amounts).toBe('137 / 250 workouts');
+    expect(badgeProgress({ ...workouts, value: 1 }, 'workouts_6', 'mi')?.amounts).toBe('1 workout / 250 workouts');
+  });
+
+  it('has no progress once the rest of the set is earned, or for a badge not in it', () => {
+    const squat = fixture().tracks[4];
+    const done = { ...squat, value: 500, badges: squat.badges.map(b => ({ ...b, earned: true })) };
+    expect(badgeProgress(done, 'plates_squat_2', 'mi')).toBeNull();
+    expect(badgeProgress(squat, 'plates_bench_1', 'mi')).toBeNull();
+  });
+
+  it('measures a streak by the run going now and caps a passed goal at full', () => {
+    const streak = { ...fixture().tracks[1], track: 'streak', value: 600, current: 300 };
+    expect(badgeProgress(streak, 'prs_5', 'mi')?.toGo).toBe('200 weeks to go');
+    const over = { ...fixture().tracks[4], value: 900 };
+    expect(badgeProgress(over, 'plates_squat_4', 'mi')).toMatchObject({ fraction: 1, toGo: '0 lbs to go' });
   });
 
   it('puts the closest badges first, and only what the user trains', () => {
@@ -453,6 +480,20 @@ describe('BadgeDetailModal', () => {
     expect(under.getByText('Earned Sep 28, 2026')).toBeTruthy();
     // Not again as a line the back had no room for
     expect(under.queryByText(/^Earned: /)).toBeNull();
+  });
+
+  it('shows progress to the next badge in the set, and none for a badge with no set', () => {
+    const squat = fixture().tracks[4];
+    const b = squat.badges[2];
+    const { getByLabelText, getByText } = render(
+      <BadgeDetailModal {...props}
+        detail={{ key: b.key, title: b.title, threshold: b.threshold, unit: 'lbs', value: squat.value, state: b, track: squat }} />,
+    );
+    expect(getByLabelText('Progress to 4 Plate Squat, 335 / 405 lbs, 70 lbs to go')).toBeTruthy();
+    expect(getByText('335 / 405 lbs')).toBeTruthy();
+    const neo = fixture().hidden[0];
+    const lone = render(<BadgeDetailModal {...props} detail={{ key: neo.key, title: neo.title, unit: 'mi', state: neo }} />);
+    expect(lone.queryByLabelText(/^Progress to /)).toBeNull();
   });
 
   it('opens face up and stays so, and turns over on a tap', () => {
