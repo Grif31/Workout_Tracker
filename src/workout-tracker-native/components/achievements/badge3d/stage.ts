@@ -1,7 +1,6 @@
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
 import './hermesGlobals';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { CAMERA_DISTANCE, PAD } from './frame';
 
 // The faces are already-coloured pictures: no sRGB conversions in or out
@@ -12,6 +11,49 @@ const KEY = 1.4;
 const FILL = 0.6;
 // Light from all round, so a face turned from the key never drops to black
 const SKY = 0.7;
+
+/**
+ * What the metal reflects: a dark studio lit by softboxes, as a product
+ * shot is. Polished metal is mostly the dark of the room with a few bright
+ * streaks that slide as it turns; a grey room (three's RoomEnvironment) made
+ * it look like brushed pewter. Boxes are [x, y, z, width, height, brightness]
+ */
+const SOFTBOXES: [number, number, number, number, number, number][] = [
+  // Behind the camera, what a face held square on reflects: bright above,
+  // dim below, the edge between them just under the middle so a pebble's
+  // slope tips it one side or the other and the grain sparkles
+  [0, 4.5, 14, 22, 9, 2],
+  [0, -5, 14, 22, 9, 1],
+  [-5, 6, 7, 7, 2.4, 9],     // the key, high on the left
+  [0, 10, 0, 18, 2.2, 5],    // a strip overhead
+  [8, 1, 4, 1.6, 10, 6],     // a tall thin strip on the right
+  [-9, -1, -2, 1.4, 8, 3],   // a rim light, left and behind
+  [0, -8, 5, 16, 3, 0.9],    // the floor's bounce
+];
+const STUDIO_DARK = 0.22;
+
+function studio(): THREE.Scene {
+  const room = new THREE.Scene();
+  const walls = new THREE.Mesh(
+    new THREE.SphereGeometry(20, 24, 12),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(STUDIO_DARK), side: THREE.BackSide }),
+  );
+  room.add(walls);
+  for (const [x, y, z, w, h, b] of SOFTBOXES) {
+    const box = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(b), side: THREE.DoubleSide }));
+    box.position.set(x, y, z);
+    box.lookAt(0, 0, 0);
+    room.add(box);
+  }
+  return room;
+}
+
+function disposeScene(room: THREE.Scene) {
+  room.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+  });
+}
 
 /** A GL context set up to draw a badge: the live view and the saved pictures share it, so they match */
 export interface BadgeStage {
@@ -60,7 +102,9 @@ export function createStage(context: ExpoWebGLRenderingContext, width: number, h
   let room: THREE.Texture | null = null;
   try {
     const pmrem = new THREE.PMREMGenerator(renderer);
-    room = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    const set = studio();
+    room = pmrem.fromScene(set, 0.02).texture;
+    disposeScene(set);
     pmrem.dispose();
   } catch (e) {
     console.warn('Badge3D: no environment light', e);

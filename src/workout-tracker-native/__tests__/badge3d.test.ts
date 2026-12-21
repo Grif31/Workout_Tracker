@@ -3,7 +3,6 @@ import { mapBadgeUVs, pathShapes } from '../components/achievements/badge3d/path
 import { HALF_THICKNESS, buildBadge } from '../components/achievements/badge3d/scene';
 import { BADGE_ART, ROUND_CROWN, type BadgeArtKey } from '../constants/badgeArt';
 import { LEAF_DOME, leafGeometry, stemGeometry, stemPaths } from '../components/achievements/badge3d/leaves';
-import { glintOffset } from '../components/achievements/badgeSpin';
 import { wearPlacement } from '../components/achievements/badge3d/surface';
 
 const bounds = (shape: THREE.Shape) => {
@@ -72,9 +71,10 @@ describe('the badge mesh', () => {
     const crowned = buildBadge('plate', 'marble', true);
     expect(crowned.group.children).toHaveLength(plain.group.children.length + 3); // leaves, and a branch either side
     crowned.setFaces(new THREE.Texture(), new THREE.Texture(), new THREE.Texture(), new THREE.Texture());
-    // Two faces, and a glint over each
-    expect(crowned.group.children).toHaveLength(plain.group.children.length + 7);
-    const faces = crowned.group.children.slice(-4, -2) as THREE.Mesh[];
+    // Two faces, and no painted glint over them: the studio's reflections shine instead
+    expect(crowned.group.children).toHaveLength(plain.group.children.length + 5);
+    expect(crowned.group.children.some(m => (m as THREE.Mesh).material instanceof THREE.ShaderMaterial)).toBe(false);
+    const faces = crowned.group.children.slice(-2) as THREE.Mesh[];
     const zs = faces.map(m => { m.geometry.computeBoundingBox(); return m.geometry.boundingBox!.max.z; });
     expect(zs[0]).toBeGreaterThan(HALF_THICKNESS);
     expect(zs[1]).toBeLessThan(-HALF_THICKNESS);
@@ -101,25 +101,6 @@ describe('every badge in 3D', () => {
       }
       badge.dispose();
     }
-  });
-
-  it('carries the glint across the face as FlipBadge does, mirrored on the back', () => {
-    const badge = buildBadge('plate', 'gold', false);
-    badge.setFaces(new THREE.Texture(), new THREE.Texture(), new THREE.Texture(), new THREE.Texture());
-    const glints = (badge.group.children as THREE.Mesh[])
-      .map(m => m.material)
-      .filter((m): m is THREE.ShaderMaterial => m instanceof THREE.ShaderMaterial);
-    expect(glints).toHaveLength(2);
-    badge.setTurn(0, 0);
-    // Face on and still, it rests off the face
-    expect(glints[0].uniforms.center.value).toBeCloseTo(glintOffset(0));
-    expect(Math.abs(glints[0].uniforms.center.value)).toBeGreaterThan(40);
-    badge.setTurn(20, 0.1);
-    const sin = Math.sin((20 * Math.PI) / 180);
-    expect(glints[0].uniforms.center.value).toBeCloseTo(glintOffset(sin + 0.1));
-    expect(glints[1].uniforms.center.value).toBeCloseTo(glintOffset(-sin + 0.1));
-    expect(glints[1].uniforms.mirror.value).toBe(-1);
-    badge.dispose();
   });
 });
 
@@ -213,10 +194,10 @@ describe('the faces in relief', () => {
 
   it('tips with the phone without changing which way it has turned', () => {
     const badge = buildBadge('plate', 'gold', false);
-    badge.setTurn(180, 0, { x: 5, y: -8 });
+    badge.setTurn(180, { x: 5, y: -8 });
     expect(badge.group.rotation.x).toBeCloseTo((5 * Math.PI) / 180);
     expect(badge.group.rotation.y).toBeCloseTo(Math.PI - (8 * Math.PI) / 180);
-    badge.setTurn(0, 0);
+    badge.setTurn(0);
     expect(badge.group.rotation.x).toBe(0);
     badge.dispose();
   });

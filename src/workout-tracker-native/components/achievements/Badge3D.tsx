@@ -53,14 +53,13 @@ const LEAN_MAX = 12;
 const CAPTURE_DELAY_MS = 120;
 // The flat badge fading off the 3D one once it has its faces
 const HANDOVER_MS = 220;
+const SETTLE_IN_MS = 600;
 
 export default function Badge3D({ front, back, flipped, size, shape, metal, crown = false, picture, onDragStart, onDragEnd, blocks }: Props) {
   const angle = useSharedValue(flipped ? 180 : 0);
   const rest = useSharedValue(flipped ? 180 : 0);
   const startAngle = useSharedValue(0);
   const lift = useSharedValue(1);
-  // The phone's tilt from how it's held, for the glint
-  const phone = useSharedValue(0);
   const [ready, setReady] = useState(false);
   const [glReady, setGlReady] = useState(false);
   // The flat badge stays over the 3D one until it has faded off
@@ -73,6 +72,9 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
   const backReliefRef = useRef<View>(null);
   // How far the phone is tipped from how it's held, each way
   const lean = useSharedValue({ x: 0, y: 0 });
+  // How much of that lean shows: none until the saved picture has faded off,
+  // so the live badge takes over in the picture's pose, then eased in
+  const settle = useSharedValue(0);
 
   useEffect(() => {
     if (showsBack(rest.get()) === flipped) return;
@@ -130,9 +132,11 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
     setReady(true);
     // A frame for the faces to draw under it, then fade the flat badge off
     cover.set(withTiming(0, { duration: HANDOVER_MS }, done => {
-      if (done) scheduleOnRN(setCovered, false);
+      if (!done) return;
+      scheduleOnRN(setCovered, false);
+      settle.set(withTiming(1, { duration: SETTLE_IN_MS }));
     }));
-  }, [faces, glReady, ready, cover]);
+  }, [faces, glReady, ready, cover, settle]);
 
   const onContextCreate = (context: ExpoWebGLRenderingContext) => {
     const stage = createStage(context, context.drawingBufferWidth, context.drawingBufferHeight);
@@ -145,18 +149,18 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
     const g = { context, stage, badge, textures: [] as (() => void)[], dirty: true, frame: 0 };
     gl.current = g;
     let last = NaN;
-    let lastPhone = NaN;
+    let lastSettle = NaN;
     let lastLean: { x: number; y: number } | null = null;
     const draw = () => {
       if (gl.current !== g) return;
       const a = angle.get();
-      const p = phone.get();
+      const s = settle.get();
       const l = lean.get();
-      if (a !== last || p !== lastPhone || l !== lastLean || g.dirty) {
-        const tip = (v: number) => Math.max(-LEAN_MAX, Math.min(LEAN_MAX, v * LEAN_GAIN));
+      if (a !== last || s !== lastSettle || l !== lastLean || g.dirty) {
+        const tip = (v: number) => s * Math.max(-LEAN_MAX, Math.min(LEAN_MAX, v * LEAN_GAIN));
         // Tipped toward the phone's low side, as a thing held up in it would
-        badge.setTurn(a, p, { x: tip(-l.y), y: tip(l.x) });
-        lastPhone = p;
+        badge.setTurn(a, { x: tip(-l.y), y: tip(l.x) });
+        lastSettle = s;
         lastLean = l;
         renderer.render(scene, camera);
         context.endFrameEXP();
@@ -212,7 +216,7 @@ export default function Badge3D({ front, back, flipped, size, shape, metal, crow
   return (
     <GestureDetector gesture={gesture}>
       <Reanimated.View style={[{ width: size, height: size }, lifted]} collapsable={false}>
-        <PhoneTilt tilt={phone} lean={lean} />
+        <PhoneTilt lean={lean} />
         <View style={styles.offscreen} pointerEvents="none">
           <View ref={frontRef} collapsable={false} style={{ width: texturePts, height: texturePts }}>
             {React.cloneElement(front, { size: texturePts })}

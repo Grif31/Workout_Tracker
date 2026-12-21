@@ -52,7 +52,10 @@ export default function SnapshotRenderer() {
           GLView.destroyContextAsync(context);
           return;
         }
-        const target = new THREE.WebGLRenderTarget(LARGE_PX, LARGE_PX);
+        // Antialiased as the live GLView is: without, the picture's edges were
+        // rougher and the handover to the live badge showed. three resolves
+        // the samples into the framebuffer read below as it finishes a render
+        const target = new THREE.WebGLRenderTarget(LARGE_PX, LARGE_PX, { samples: 4 });
         // three tone maps only what's drawn to the screen (or an XR target):
         // flagged as one, the pictures get the live view's highlight roll-off
         (target as { isXRRenderTarget?: boolean }).isXRRenderTarget = true;
@@ -113,7 +116,7 @@ export default function SnapshotRenderer() {
       badge.setFaces(faceTex.texture, faceTex.texture, reliefTex.texture, reliefTex.texture);
       if (room) badge.setEnvironment(room);
       // At rest and the phone level: the glint is parked off the face
-      badge.setTurn(0, 0);
+      badge.setTurn(0);
       scene.add(badge.group);
       // The raw texture binds above went round three's state cache
       renderer.resetState();

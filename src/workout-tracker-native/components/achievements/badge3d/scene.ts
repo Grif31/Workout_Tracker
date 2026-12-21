@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { BADGE_ART, BADGE_METALS, ROUND_CROWN, type BadgeArtKey, type BadgeMetal } from '../../../constants/badgeArt';
 import { OLIVE, OLIVE_DARK } from '../../../constants/achievements';
-import { GLINT_TILT, GLINT_WIDTH, glintOffset, glintStrength } from '../badgeSpin';
 import { leafGeometry, stemGeometry } from './leaves';
 import { addSurface } from './surface';
 import { mapBadgeUVs, pathShapes } from './pathShapes';
@@ -24,7 +23,7 @@ const FACE_LIFT = 0.04;
 const FITTING_RADIUS = 1.2;
 
 // Tuning
-const RIM_ROUGHNESS = 0.28;
+const RIM_ROUGHNESS = 0.14;
 const LOCKED_ROUGHNESS = 0.6;
 // The faces are lit metal and enamel now: how much of the room they catch,
 // and how steep the relief map's edges read (its codes are 1 raised, 0.5 the
@@ -44,7 +43,7 @@ const BACK_GRAIN = 1;
 // itself: three gives any that doesn't the scene's one strength, whatever its
 // own (which left the crown at full strength, burnt out white)
 const RIM_ENV = 0.9;
-const CROWN_ENV = 0.25;
+const CROWN_ENV = 0.4;
 
 export interface BadgeMeshes {
   group: THREE.Group;
@@ -56,10 +55,11 @@ export interface BadgeMeshes {
   /** The room the metal reflects and the crown is lit by */
   setEnvironment: (room: THREE.Texture) => void;
   /**
-   * Turn it, in degrees (0 shows the front), with the phone's tilt for the
-   * glint and `lean`, degrees it tips with the phone (about x, about y)
+   * Turn it, in degrees (0 shows the front), and `lean`, degrees it tips
+   * with the phone (about x, about y). No painted glint: the studio's
+   * softboxes slide across the polished metal as it moves
    */
-  setTurn: (deg: number, phone: number, lean?: { x: number; y: number }) => void;
+  setTurn: (deg: number, lean?: { x: number; y: number }) => void;
   dispose: () => void;
 }
 
@@ -98,39 +98,6 @@ function fittingGeometries(d: string): THREE.BufferGeometry[] {
     }
   }
   return out;
-}
-
-// The glint as FlipBadge draws it: a band GLINT_WIDTH wide, tilted GLINT_TILT
-// degrees, fading in and out across its width. `mirror` -1 for the back, whose
-// x runs the other way as the viewer sees it
-const GLINT_VERTEX = `
-varying vec2 vPos;
-void main() {
-  vPos = position.xy;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}`;
-const GLINT_FRAGMENT = `
-uniform float center;
-uniform float strength;
-uniform float mirror;
-varying vec2 vPos;
-void main() {
-  // Across the band: the art's rotate(tilt) about the centre, undone, with y up
-  float u = mirror * vPos.x * ${Math.cos((GLINT_TILT * Math.PI) / 180).toFixed(5)} - vPos.y * ${Math.sin((GLINT_TILT * Math.PI) / 180).toFixed(5)};
-  float a = strength * max(0.0, 1.0 - abs(u - center) / ${(GLINT_WIDTH / 2).toFixed(1)});
-  gl_FragColor = vec4(1.0, 1.0, 1.0, a);
-}`;
-
-function glintMaterial(strength: number, mirror: number) {
-  return new THREE.ShaderMaterial({
-    vertexShader: GLINT_VERTEX,
-    fragmentShader: GLINT_FRAGMENT,
-    uniforms: { center: { value: 0 }, strength: { value: strength }, mirror: { value: mirror } },
-    transparent: true,
-    depthWrite: false,
-    // Drawn over the face on the very same triangles
-    depthFunc: THREE.LessEqualDepth,
-  });
 }
 
 export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean): BadgeMeshes {
@@ -184,9 +151,6 @@ export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean
   // engraving in, and say which parts are metal (shiny) or enamel (matte)
   let faceMats: THREE.MeshStandardMaterial[] = [];
   let room: THREE.Texture | null = null;
-  const strength = glintStrength(metal === 'locked');
-  const glints = [glintMaterial(strength, 1), glintMaterial(strength, -1)];
-  owned.push(...glints);
 
   return {
     group,
@@ -203,11 +167,6 @@ export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean
       faceMats.forEach((m, k) => addSurface(m, FACE_METAL, `${shape}-${metal}`, k ? BACK_GRAIN : FRONT_GRAIN));
       group.add(new THREE.Mesh(frontGeo, faceMats[0]));
       group.add(new THREE.Mesh(backGeo, faceMats[1]));
-      glints.forEach((material, k) => {
-        const glint = new THREE.Mesh(k ? backGeo : frontGeo, material);
-        glint.renderOrder = 1;
-        group.add(glint);
-      });
     },
     setEnvironment(env) {
       room = env;
@@ -217,13 +176,9 @@ export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean
         m.needsUpdate = true;
       }
     },
-    setTurn(deg, phone, lean = { x: 0, y: 0 }) {
+    setTurn(deg, lean = { x: 0, y: 0 }) {
       const turn = (deg * Math.PI) / 180;
       group.rotation.set((lean.x * Math.PI) / 180, turn + (lean.y * Math.PI) / 180, 0);
-      const sin = Math.sin(turn);
-      // The back is turned a half turn further: its sine is the front's, negated
-      glints[0].uniforms.center.value = glintOffset(sin + phone);
-      glints[1].uniforms.center.value = glintOffset(-sin + phone);
     },
     dispose() {
       owned.forEach(o => o.dispose());

@@ -195,7 +195,8 @@ function Shade({ angle, turned, shape, size, mirrored }: {
  * stops the sensor.
  */
 export function PhoneTilt({ tilt, lean }: {
-  tilt: SharedValue<number>;
+  /** The glint's offset, from the side to side tilt (the 3D badge has no painted glint) */
+  tilt?: SharedValue<number>;
   /** Also how far it's tipped each way from how it's held (gravity's change, x and y) */
   lean?: SharedValue<{ x: number; y: number }>;
 }) {
@@ -211,7 +212,7 @@ export function PhoneTilt({ tilt, lean }: {
     const next = { x: h.x + (x - h.x) * PHONE_SETTLE, y: h.y + (y - h.y) * PHONE_SETTLE };
     held.set(next);
     // Side to side, and a little of toward and away
-    tilt.set(PHONE_GAIN * ((x - next.x) + 0.5 * (y - next.y)));
+    tilt?.set(PHONE_GAIN * ((x - next.x) + 0.5 * (y - next.y)));
     lean?.set({ x: x - next.x, y: y - next.y });
   });
   return null;
