@@ -74,6 +74,8 @@ function StepIn({ dir, children }: { dir: number; children: React.ReactNode }) {
   return <Reanimated.View style={style}>{children}</Reanimated.View>;
 }
 
+const UNDER_STYLE = { name: 'underName', date: 'underDate', line: 'underLine', meaning: 'underMeaning' } as const;
+
 const liftStyles = StyleSheet.create({ stretch: { alignSelf: 'stretch' } });
 
 /**
@@ -163,7 +165,16 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
     ? badgeLook(detail.key, { threshold: detail.threshold, weightUnit, locked: !earned })
     : { art: UNFOUND_HIDDEN as BadgeArtKey, metal: 'locked' as const };
   const fittedBack = fitBack(look.art, backLines({ badgeKey: detail.key, title: detail.title, earned: earnedBack, progress }));
-  const under = underLines(fittedBack.under, detail.title);
+  // The title and date earned always show under the badge; the rest of the
+  // back shows here only when the outline had no room for it
+  const under = [
+    { text: detail.title, kind: 'name' as const },
+    ...(earnedBack ? [{ text: `Earned ${earnedBack.date}`, kind: 'date' as const }] : []),
+    ...underLines(
+      fittedBack.under.filter(l => !l.name && !(earnedBack && (l.text === 'EARNED' || l.text === earnedBack.date))),
+      detail.title,
+    ),
+  ];
   const strip = opened?.track && opened.track.badges.length > 1 ? opened.track.badges : null;
   const openedAt = strip ? strip.findIndex(b => b.key === opened!.key) : 0;
   // Clamped here: a native scroll view doesn't reliably clamp its initial offset
@@ -243,19 +254,17 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
             })()}
             </StepIn>
           </Pressable>
-          {under.length > 0 && (
-            <View style={styles.under}>
-              {under.map((l, i) => (
-                <Text
-                  key={i}
-                  style={l.kind === 'name' ? styles.underName : l.kind === 'meaning' ? styles.underMeaning : styles.underLine}
-                  numberOfLines={l.kind === 'name' ? 2 : 3}
-                >
-                  {l.text}
-                </Text>
-              ))}
-            </View>
-          )}
+          <View style={styles.under} testID="badge-under">
+            {under.map((l, i) => (
+              <Text
+                key={i}
+                style={styles[UNDER_STYLE[l.kind]]}
+                numberOfLines={l.kind === 'name' ? 2 : 3}
+              >
+                {l.text}
+              </Text>
+            ))}
+          </View>
           <View style={styles.hint}>
             <Ionicons name="sync-outline" size={14} color={colors.textSecondary} />
             <Text style={styles.hintText}>{flipped ? 'Tap to flip back' : 'Tap to flip'}</Text>
@@ -319,6 +328,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   content: { alignItems: 'center', gap: spacing.md },
   under: { alignItems: 'center', gap: 2 },
   underName: { fontSize: typography.fontSize.xxl, fontWeight: '800', color: colors.textPrimary, textAlign: 'center' },
+  underDate: { fontSize: typography.fontSize.md, fontWeight: '600', color: colors.textSecondary, textAlign: 'center' },
   underLine: { fontSize: typography.fontSize.sm, color: colors.textSecondary, textAlign: 'center' },
   underMeaning: { fontSize: typography.fontSize.sm, fontStyle: 'italic', color: colors.textSecondary, textAlign: 'center' },
   hint: { flexDirection: 'row', alignItems: 'center', gap: 6 },

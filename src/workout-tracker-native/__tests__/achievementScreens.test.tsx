@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { createMockNavigation, createMockRoute } from './testUtils';
 import { appCache } from '../utils/appCache';
 import {
@@ -441,6 +441,18 @@ describe('BadgeDetailModal', () => {
     );
     expect(getByText('Triad')).toBeTruthy();
     expect(getByText(/^Not yet: /)).toBeTruthy();
+  });
+
+  it('always shows the title and date earned under the badge, once', () => {
+    const { getByTestId } = render(
+      <BadgeDetailModal {...props}
+        detail={{ key: 'workouts_5', title: 'Hekaton', threshold: 100, unit: 'any', state: earnedOn('2026-09-28', 9) }} />,
+    );
+    const under = within(getByTestId('badge-under'));
+    expect(under.getByText('Hekaton')).toBeTruthy();
+    expect(under.getByText('Earned Sep 28, 2026')).toBeTruthy();
+    // Not again as a line the back had no room for
+    expect(under.queryByText(/^Earned: /)).toBeNull();
   });
 
   it('opens face up and stays so, and turns over on a tap', () => {
