@@ -119,6 +119,20 @@ export function createStage(context: ExpoWebGLRenderingContext, width: number, h
   };
 }
 
+/**
+ * Where a saved picture is drawn, `px` square. three tone maps only what's
+ * drawn to the screen or an XR target: flagged as one, the pictures get the
+ * live view's highlight roll-off. An XR target's texture also sets the
+ * output's colour space, so it must name one: left as none, three's colour
+ * conversion threw on every picture. Antialiased as the live GLView is, and
+ * three resolves the samples into the framebuffer the snapshot reads.
+ */
+export function snapshotTarget(px: number): THREE.WebGLRenderTarget {
+  const target = new THREE.WebGLRenderTarget(px, px, { samples: 4, colorSpace: THREE.LinearSRGBColorSpace });
+  (target as { isXRRenderTarget?: boolean }).isXRRenderTarget = true;
+  return target;
+}
+
 /** A captured picture as a GL texture three can use as is. `release` deletes the GL texture. */
 export function uploadTexture(gl: ExpoWebGLRenderingContext, uri: string): { texture: THREE.Texture; release: () => void } {
   const tex = gl.createTexture();

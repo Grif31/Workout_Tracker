@@ -6,7 +6,7 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import * as THREE from 'three';
 import AchievementBadge from '../AchievementBadge';
 import { buildBadge } from './scene';
-import { createStage, uploadTexture, type BadgeStage } from './stage';
+import { createStage, snapshotTarget, uploadTexture, type BadgeStage } from './stage';
 import { PAD } from './frame';
 import {
   LARGE_PX, SMALL_PX, badge3dLook, finishSnapshot, nextSnapshotJob, onSnapshotWork, pruneSnapshots,
@@ -52,13 +52,7 @@ export default function SnapshotRenderer() {
           GLView.destroyContextAsync(context);
           return;
         }
-        // Antialiased as the live GLView is: without, the picture's edges were
-        // rougher and the handover to the live badge showed. three resolves
-        // the samples into the framebuffer read below as it finishes a render
-        const target = new THREE.WebGLRenderTarget(LARGE_PX, LARGE_PX, { samples: 4 });
-        // three tone maps only what's drawn to the screen (or an XR target):
-        // flagged as one, the pictures get the live view's highlight roll-off
-        (target as { isXRRenderTarget?: boolean }).isXRRenderTarget = true;
+        const target = snapshotTarget(LARGE_PX);
         gl.current = { context, stage: createStage(context, LARGE_PX, LARGE_PX), target };
         pumpRef.current();
       })

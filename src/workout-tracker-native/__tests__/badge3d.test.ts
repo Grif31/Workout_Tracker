@@ -4,6 +4,7 @@ import { HALF_THICKNESS, buildBadge } from '../components/achievements/badge3d/s
 import { BADGE_ART, ROUND_CROWN, type BadgeArtKey } from '../constants/badgeArt';
 import { LEAF_DOME, leafGeometry, stemGeometry, stemPaths } from '../components/achievements/badge3d/leaves';
 import { wearPlacement } from '../components/achievements/badge3d/surface';
+import { snapshotTarget } from '../components/achievements/badge3d/stage';
 
 const bounds = (shape: THREE.Shape) => {
   const box = new THREE.Box2();
@@ -257,5 +258,18 @@ describe('the faces\' grain and wear', () => {
     expect(count('(')).toBe(count(')'));
     expect(code).not.toMatch(/\b(half|fixed|input|output|filter|sample|common|partition|active)\s*[=;,)]/);
     badge.dispose();
+  });
+});
+
+describe('the saved pictures\' target', () => {
+  it('is tone mapped, antialiased, and names a colour space three can convert to', () => {
+    const target = snapshotTarget(256);
+    expect((target as { isXRRenderTarget?: boolean }).isXRRenderTarget).toBe(true);
+    expect(target.samples).toBe(4);
+    // An XR target's texture sets the output colour space: none, and the shader build threw
+    expect(() => (THREE.ColorManagement as unknown as {
+      _getMatrix: (m: THREE.Matrix3, from: string, to: string) => void;
+    })._getMatrix(new THREE.Matrix3(), THREE.ColorManagement.workingColorSpace, target.texture.colorSpace)).not.toThrow();
+    target.dispose();
   });
 });
