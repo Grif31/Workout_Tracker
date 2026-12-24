@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme, type Colors } from '../context/ThemeContext';
 import { spacing, radius } from '../theme/spacing';
 import { typography } from '../theme/typography';
-import { STRENGTH_TIERS, SCORE_RANK_COLORS, SCORE_RANK_ICONS } from '../constants/strengthRanks';
+import { STRENGTH_TIERS, SCORE_RANK_COLORS, SCORE_RANK_ICONS, scoreRankTextColor } from '../constants/strengthRanks';
 import { fmtRaceTime, fmtPaceForUnit } from '../utils/cardioFormat';
 import type { DistanceUnit } from '../utils/units';
 import SectionRule from './SectionRule';
@@ -29,7 +29,7 @@ type Props = {
 // The Endurance Score counterpart to LiftDetailModal: tap a distance row to
 // see where the time ranks and what every rank asks for at that distance.
 export default function DistanceDetailModal({ visible, onClose, distance, distanceUnit }: Props) {
-  const { colors } = useTheme();
+  const { colors, mode } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   return (
@@ -38,6 +38,8 @@ export default function DistanceDetailModal({ visible, onClose, distance, distan
         <View style={styles.modalSheet} onStartShouldSetResponder={() => true}>
           {distance && (() => {
             const color = SCORE_RANK_COLORS[distance.rank.label] ?? colors.accent;
+            // The bright tier colors are 1.4-2.6:1 as text on a light sheet
+            const rankText = scoreRankTextColor(distance.rank.label, mode, colors.accent);
             const pct = distance.percentile;
             // modalSheet has paddingHorizontal: spacing.lg on each side
             const BAR_W = Dimensions.get('window').width - spacing.lg * 2;
@@ -60,13 +62,13 @@ export default function DistanceDetailModal({ visible, onClose, distance, distan
 
                 {/* Hero stat */}
                 <View style={styles.hero}>
-                  <Text style={[styles.heroPercentile, { color }]}>
+                  <Text style={[styles.heroPercentile, { color: rankText }]}>
                     {pct < 10 ? '< 10th percentile' : `Faster than ${Math.round(pct)}%`}
                   </Text>
                   {pct >= 10 && <Text style={styles.heroSub}>of runners</Text>}
                   <View style={[styles.rankBadge, { backgroundColor: color + '22', borderColor: color }]}>
-                    <Ionicons name={SCORE_RANK_ICONS[distance.rank.label] ?? 'ellipse-outline'} size={11} color={color} />
-                    <Text style={[styles.rankBadgeText, { color }]}>{distance.rank.display}</Text>
+                    <Ionicons name={SCORE_RANK_ICONS[distance.rank.label] ?? 'ellipse-outline'} size={11} color={rankText} />
+                    <Text style={[styles.rankBadgeText, { color: rankText }]}>{distance.rank.display}</Text>
                   </View>
                   <Text style={styles.bestTime}>
                     Best time: {timeFor(distance.pace_min_per_km)}
@@ -99,7 +101,7 @@ export default function DistanceDetailModal({ visible, onClose, distance, distan
                     {STRENGTH_TIERS.map(tier => (
                       <View key={tier.label} style={{ flex: tier.high - tier.low, alignItems: 'center' }}>
                         <Text
-                          style={[styles.tierBarLabel, { color: pct >= tier.low ? tier.color : colors.textSecondary }]}
+                          style={[styles.tierBarLabel, { color: pct >= tier.low ? scoreRankTextColor(tier.label, mode, tier.color) : colors.textSecondary }]}
                           numberOfLines={1}
                         >
                           {tier.label}
@@ -127,9 +129,9 @@ export default function DistanceDetailModal({ visible, onClose, distance, distan
                         <Ionicons
                           name={reached ? (SCORE_RANK_ICONS[tier.label] ?? 'ellipse-outline') : 'lock-closed'}
                           size={14}
-                          color={reached ? tier.color : colors.textSecondary}
+                          color={reached ? scoreRankTextColor(tier.label, mode, tier.color) : colors.textSecondary}
                         />
-                        <Text style={[styles.tierListName, { color: reached ? tier.color : colors.textSecondary }, isCurrent && styles.tierListCurrent]}>
+                        <Text style={[styles.tierListName, { color: reached ? scoreRankTextColor(tier.label, mode, tier.color) : colors.textSecondary }, isCurrent && styles.tierListCurrent]}>
                           {tier.label}
                         </Text>
                         <View style={styles.tierListTimes}>
@@ -156,7 +158,7 @@ export default function DistanceDetailModal({ visible, onClose, distance, distan
                 {/* Tier sub-rank dots */}
                 <View style={[styles.tierRow, { marginTop: spacing.sm }]}>
                   {[1, 2, 3].map(t => (
-                    <View key={t} style={[styles.tierDot, { backgroundColor: t <= distance.rank.tier ? color : colors.border }]} />
+                    <View key={t} style={[styles.tierDot, { backgroundColor: t <= distance.rank.tier ? rankText : colors.border }]} />
                   ))}
                   <Text style={[styles.tierLabel, { color: colors.textSecondary }]}>
                     Tier {distance.rank.tier}/3 within {distance.rank.label}

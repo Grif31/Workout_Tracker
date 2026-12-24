@@ -384,7 +384,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
     flexDirection: 'row', alignItems: 'center',
   },
   exerciseName: { fontSize: typography.fontSize.md, fontWeight: '600', color: colors.textPrimary, marginBottom: 1 },
-  customBadge: { backgroundColor: colors.accent + '22', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2, justifyContent: 'center', marginLeft: 'auto' },
+  customBadge: { backgroundColor: colors.accentTint, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2, justifyContent: 'center', marginLeft: 'auto' },
   customBadgeText: { fontSize: 10, fontWeight: '700', color: colors.accent, textTransform: 'uppercase', letterSpacing: 0.4 },
   exerciseEquipment: { fontSize: typography.fontSize.sm, color: colors.textSecondary, marginTop: 1 },
   exerciseImage: { width: 64, height: 64, borderRadius: radius.sm, marginRight: spacing.sm },
@@ -392,7 +392,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   exerciseCardRight: { flex: 1, justifyContent: 'center' },
   pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs },
   musclePill: {
-    backgroundColor: colors.accent + '18',
+    backgroundColor: colors.accentTint,
     borderRadius: 4,
     paddingHorizontal: 6,
     paddingVertical: 2,

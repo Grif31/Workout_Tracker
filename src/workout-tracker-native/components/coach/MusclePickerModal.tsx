@@ -39,7 +39,7 @@ export default function MusclePickerModal({
                 <TouchableOpacity
                   key={mg}
                   accessibilityState={{ selected: on }}
-                  style={[styles.chip, { borderColor: on ? colors.accent : colors.border, backgroundColor: on ? colors.accent + '22' : colors.background }]}
+                  style={[styles.chip, { borderColor: on ? colors.accent : colors.border, backgroundColor: on ? colors.accentTint : colors.background }]}
                   onPress={() => onToggle(mg)}
                 >
                   <Text style={[styles.chipText, { color: on ? colors.accent : colors.textSecondary }]}>{mg}</Text>

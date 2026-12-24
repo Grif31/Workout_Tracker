@@ -23,7 +23,8 @@ function MuscleDiagram({ muscles, primaryMuscle, muscleColors, scale = 0.65 }: P
   const gender = useAuth()?.user?.gender === 'female' ? 'female' : 'male';
 
   const bodyFill   = colors.surface;
-  const bodyStroke = colors.border;
+  // colors.border is 1.3:1 on white: the outline vanished in light mode
+  const bodyStroke = colors.inputBorder;
 
   const { frontData, backData } = useMemo(() => {
     const activeList = muscles && muscles.length > 0

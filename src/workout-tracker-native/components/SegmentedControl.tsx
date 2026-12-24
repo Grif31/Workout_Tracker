@@ -47,7 +47,7 @@ export default function SegmentedControl<T>({
   const p: SegmentPalette = {
     track: 'transparent',
     border: colors.border,
-    thumb: appearance === 'solid' ? colors.accent : colors.accent + '24',
+    thumb: appearance === 'solid' ? colors.accent : colors.accentTint,
     text: colors.textSecondary,
     activeText: appearance === 'solid' ? colors.accentText : colors.accent,
     ...palette,

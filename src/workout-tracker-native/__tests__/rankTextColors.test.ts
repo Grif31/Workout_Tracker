@@ -34,6 +34,13 @@ describe.each(['light', 'dark'] as const)('rank text in %s mode', mode => {
   });
 });
 
+describe.each(['light', 'dark'] as const)('Greek Rank progress bar in %s mode', mode => {
+  const track = mode === 'light' ? LIGHT_BASE.border : DARK_BASE.border;
+  it.each(GREEK_RANKS.map(r => [r.name, r.color]))('%s fill shows on its track at 3:1', (name, color) => {
+    expect(contrast(rankTextColor(name, color, mode), track)).toBeGreaterThanOrEqual(3);
+  });
+});
+
 it('falls back for a name that is not a rank', () => {
   expect(rankTextColor('Unknown', '#123456', 'light')).toBe('#123456');
   expect(scoreRankTextColor(undefined, 'light', '#123456')).toBe('#123456');

@@ -261,8 +261,10 @@ export default function StrengthScoreScreen({ navigation }: Props) {
   // every unrelated state change (Show more, a modal opening)
   const diagramMuscles = useMemo(() => (scoreData?.muscle_groups ?? []).map(mg => mg.name), [scoreData]);
   const diagramColors = useMemo(() => Object.fromEntries(
-    (scoreData?.muscle_groups ?? []).map(mg => [mg.name, SCORE_RANK_COLORS[mg.rank.label] ?? colors.accent]),
-  ), [scoreData, colors.accent]);
+    // The readable shades, like the muscle list's bars: on the light body the bright
+    // tier colors are 1.4-2.6:1 and a Legend muscle all but disappears
+    (scoreData?.muscle_groups ?? []).map(mg => [mg.name, scoreRankTextColor(mg.rank.label, mode, colors.accent)]),
+  ), [scoreData, colors.accent, mode]);
 
   // Building the chart freezes drawing for a moment, the ring's sweep included, so
   // it waits, below the fold, until the sweep is over. The rest of the breakdown
@@ -537,7 +539,7 @@ export default function StrengthScoreScreen({ navigation }: Props) {
               <View style={styles.legendRow}>
                 {Object.entries(SCORE_RANK_COLORS).map(([label, color]) => (
                   <View key={label} style={styles.legendItem}>
-                    <View style={[styles.legendDot, { backgroundColor: color }]} />
+                    <View style={[styles.legendDot, { backgroundColor: scoreRankTextColor(label, mode, color) }]} />
                     <Text style={[styles.legendLabel, { color: colors.textSecondary }]}>{label}</Text>
                   </View>
                 ))}

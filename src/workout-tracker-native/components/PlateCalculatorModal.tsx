@@ -169,7 +169,7 @@ export default function PlateCalculatorModal({ visible, targetWeight, weightUnit
                 style={[
                   styles.barChip,
                   { borderColor: active ? colors.accent : colors.border,
-                    backgroundColor: active ? colors.accent + '22' : colors.background },
+                    backgroundColor: active ? colors.accentTint : colors.background },
                 ]}
                 onPress={() => changeBarType(opt.type)}
               >

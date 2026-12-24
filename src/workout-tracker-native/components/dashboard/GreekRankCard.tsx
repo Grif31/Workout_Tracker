@@ -30,6 +30,8 @@ export default function GreekRankCard({ rank, score, heldByGate, size }: Props) 
   const band = index >= 0 ? GREEK_RANKS[index] : null;
   const next = index >= 0 ? GREEK_RANKS[index + 1] ?? null : null;
   const color = (rank && GREEK_RANK_COLORS[rank]) || colors.accent;
+  // The dot and bar carry the rank: raw, Aretē gold is 1.1:1 on the light track
+  const fill = rank ? rankTextColor(rank, color, mode) : color;
 
   // Held by a gate means the bar is full but the next rank isn't coming from
   // points, so it fills rather than showing misleading progress.
@@ -49,14 +51,14 @@ export default function GreekRankCard({ rank, score, heldByGate, size }: Props) 
     <View style={[styles.card, size === 'half' && styles.cardHalf, { borderLeftColor: color }]}>
       <Text style={styles.label}>Greek Rank</Text>
       <View style={styles.nameRow}>
-        <View style={[styles.dot, { backgroundColor: color }]} />
-        <Text style={[styles.rankName, { color: rank ? rankTextColor(rank, color, mode) : color }]} numberOfLines={1}>{rank ?? '—'}</Text>
+        <View style={[styles.dot, { backgroundColor: fill }]} />
+        <Text style={[styles.rankName, { color: fill }]} numberOfLines={1}>{rank ?? '—'}</Text>
         {size === 'full' && score != null && (
           <Text style={styles.score}>{Math.round(score)}</Text>
         )}
       </View>
       <View style={styles.track}>
-        <View style={[styles.fill, { width: `${progress * 100}%`, backgroundColor: color }]} />
+        <View style={[styles.fill, { width: `${progress * 100}%`, backgroundColor: fill }]} />
       </View>
       <Text style={styles.caption} numberOfLines={1}>{caption}</Text>
     </View>

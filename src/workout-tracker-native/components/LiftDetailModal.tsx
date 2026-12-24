@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme, type Colors } from '../context/ThemeContext';
 import { spacing, radius } from '../theme/spacing';
 import { typography } from '../theme/typography';
-import { STRENGTH_TIERS, SCORE_RANK_COLORS, SCORE_RANK_ICONS } from '../constants/strengthRanks';
+import { STRENGTH_TIERS, SCORE_RANK_COLORS, SCORE_RANK_ICONS, scoreRankTextColor } from '../constants/strengthRanks';
 import SectionRule from './SectionRule';
 
 export type LiftEntry = {
@@ -29,7 +29,7 @@ type Props = {
 // Shared between StrengthScoreScreen (tap a lift row) and ExerciseDetailScreen
 // (tap the inline Strength Score card) — same percentile/rank breakdown either way.
 export default function LiftDetailModal({ visible, onClose, lift, weightUnit }: Props) {
-  const { colors } = useTheme();
+  const { colors, mode } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
 
   return (
@@ -38,6 +38,8 @@ export default function LiftDetailModal({ visible, onClose, lift, weightUnit }: 
         <View style={styles.modalSheet} onStartShouldSetResponder={() => true}>
           {lift?.has_data && (() => {
             const liftColor = lift.rank ? (SCORE_RANK_COLORS[lift.rank.label] ?? colors.accent) : colors.accent;
+            // The bright tier colors are 1.4-2.6:1 as text on a light sheet
+            const liftText = scoreRankTextColor(lift.rank?.label, mode, colors.accent);
             const pct = lift.percentile ?? 0;
             const TIERS = STRENGTH_TIERS;
             // modalSheet has paddingHorizontal: spacing.lg on each side
@@ -59,7 +61,7 @@ export default function LiftDetailModal({ visible, onClose, lift, weightUnit }: 
 
                 {/* Hero stat */}
                 <View style={styles.liftHero}>
-                  <Text style={[styles.liftPercentileText, { color: liftColor }]}>
+                  <Text style={[styles.liftPercentileText, { color: liftText }]}>
                     {pct < 10 ? '< 10th percentile' : `Stronger than ${Math.round(pct)}%`}
                   </Text>
                   {pct >= 10 && (
@@ -67,8 +69,8 @@ export default function LiftDetailModal({ visible, onClose, lift, weightUnit }: 
                   )}
                   {lift.rank && (
                     <View style={[styles.miniRankBadge, { backgroundColor: liftColor + '22', borderColor: liftColor, alignSelf: 'center', marginTop: spacing.xs }]}>
-                      <Ionicons name={SCORE_RANK_ICONS[lift.rank.label] ?? 'ellipse-outline'} size={11} color={liftColor} />
-                      <Text style={[styles.miniRankText, { color: liftColor }]}>{lift.rank.display}</Text>
+                      <Ionicons name={SCORE_RANK_ICONS[lift.rank.label] ?? 'ellipse-outline'} size={11} color={liftText} />
+                      <Text style={[styles.miniRankText, { color: liftText }]}>{lift.rank.display}</Text>
                     </View>
                   )}
                   {lift.estimated_1rm != null && (
@@ -102,7 +104,7 @@ export default function LiftDetailModal({ visible, onClose, lift, weightUnit }: 
                   <View style={{ flexDirection: 'row', marginTop: spacing.xs }}>
                     {TIERS.map(tier => (
                       <View key={tier.label} style={{ flex: tier.high - tier.low, alignItems: 'center' }}>
-                        <Text style={[styles.tierBarLabel, { color: pct >= tier.low ? tier.color : colors.textSecondary }]} numberOfLines={1}>
+                        <Text style={[styles.tierBarLabel, { color: pct >= tier.low ? scoreRankTextColor(tier.label, mode, tier.color) : colors.textSecondary }]} numberOfLines={1}>
                           {tier.label}
                         </Text>
                       </View>
@@ -130,9 +132,9 @@ export default function LiftDetailModal({ visible, onClose, lift, weightUnit }: 
                             <Ionicons
                               name={reached ? (SCORE_RANK_ICONS[tier.label] ?? 'ellipse-outline') : 'lock-closed'}
                               size={14}
-                              color={reached ? tier.color : colors.textSecondary}
+                              color={reached ? scoreRankTextColor(tier.label, mode, tier.color) : colors.textSecondary}
                             />
-                            <Text style={[styles.tierListName, { color: reached ? tier.color : colors.textSecondary }, isCurrent && styles.tierListCurrent]}>
+                            <Text style={[styles.tierListName, { color: reached ? scoreRankTextColor(tier.label, mode, tier.color) : colors.textSecondary }, isCurrent && styles.tierListCurrent]}>
                               {tier.label}
                             </Text>
                             {threshold ? (
@@ -153,7 +155,7 @@ export default function LiftDetailModal({ visible, onClose, lift, weightUnit }: 
                 {lift.rank && (
                   <View style={[styles.tierRow, { marginTop: spacing.md }]}>
                     {[1, 2, 3].map(t => (
-                      <View key={t} style={[styles.tierDot, { backgroundColor: t <= lift.rank!.tier ? liftColor : colors.border }]} />
+                      <View key={t} style={[styles.tierDot, { backgroundColor: t <= lift.rank!.tier ? liftText : colors.border }]} />
                     ))}
                     <Text style={[styles.tierLabel, { color: colors.textSecondary }]}>
                       Tier {lift.rank.tier}/3 within {lift.rank.label}

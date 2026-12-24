@@ -85,8 +85,8 @@ export default function ExerciseEditRow({
               <Text style={[styles.actionText, { color: colors.accentText }]}>Switch</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[styles.action, styles.actionLast, { backgroundColor: colors.danger }]} onPress={closeThen(onDelete)}>
-              <Ionicons name="trash-outline" size={18} color="#fff" />
-              <Text style={styles.actionText}>Delete</Text>
+              <Ionicons name="trash-outline" size={18} color={colors.dangerText} />
+              <Text style={[styles.actionText, { color: colors.dangerText }]}>Delete</Text>
             </TouchableOpacity>
           </Animated.View>
         );

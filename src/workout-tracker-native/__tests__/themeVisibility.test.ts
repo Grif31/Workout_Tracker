@@ -27,6 +27,17 @@ describe.each(['light', 'dark'] as const)('%s mode', mode => {
     expect(contrast(colors.skeleton, colors[on])).toBeGreaterThanOrEqual(1.4);
   });
 
+  // The placeholder also labels empty pickers ("Select template"), so it is held to text contrast
+  it.each(['background', 'surface'])('placeholder text reads at 4.5:1 on the %s', on => {
+    const colors = buildColors(mode, ACCENT_PRESETS[0]);
+    expect(contrast(colors.placeholder, colors[on])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('the muscle diagram outline shows on the card', () => {
+    const colors = buildColors(mode, ACCENT_PRESETS[0]);
+    expect(contrast(colors.inputBorder, colors.surface)).toBeGreaterThanOrEqual(3);
+  });
+
   it.each(ACCENT_PRESETS as { name: string }[])('the accent, which draws the paused-timer triangle, shows in $name', preset => {
     const colors = buildColors(mode, preset);
     expect(contrast(colors.accent, colors.background)).toBeGreaterThanOrEqual(3);

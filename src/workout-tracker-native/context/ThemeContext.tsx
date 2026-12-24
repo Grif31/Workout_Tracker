@@ -62,7 +62,7 @@ export const LIGHT_BASE = {
   switchTrack:   '#8E8E93',
   textPrimary:   '#000000',
   textSecondary: '#6C6C70',
-  placeholder:   '#AEAEB2',
+  placeholder:   '#6E6E73', // 4.5:1 on the page; #AEAEB2 was 2:1 and also labels empty pickers
   prGold:        PR_GOLD_ON_LIGHT,
   prGoldBorder:  PR_GOLD_BORDER_ON_LIGHT,
   danger:        '#D70015', // iOS's #FF3B30 is 3.5:1 on white, too faint for error text
@@ -80,7 +80,7 @@ export const DARK_BASE = {
   switchTrack:   '#6E6E73', // 3.4:1 on surface; border's #38383A was 1.45:1
   textPrimary:   '#FFFFFF',
   textSecondary: '#8E8E93',
-  placeholder:   '#636366',
+  placeholder:   '#848488', // 4.6:1 on the surface; #636366 was 2.8:1
   prGold:        PR_GOLD,
   prGoldBorder:  PR_GOLD,
   danger:        '#FF453A',

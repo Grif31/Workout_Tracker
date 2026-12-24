@@ -118,7 +118,7 @@ export default function NewExerciseForm({ visible, onClose, onSave, muscleGroups
               return (
                 <TouchableOpacity
                   key={t.value}
-                  style={[styles.equipmentChip, active && { backgroundColor: colors.accent + '20', borderColor: colors.accent }]}
+                  style={[styles.equipmentChip, active && { backgroundColor: colors.accentTint, borderColor: colors.accent }]}
                   onPress={() => chooseType(t.value)}
                   disabled={lockType}
                 >
@@ -137,7 +137,7 @@ export default function NewExerciseForm({ visible, onClose, onSave, muscleGroups
               return (
                 <TouchableOpacity
                   key={eq}
-                  style={[styles.equipmentChip, active && { backgroundColor: colors.accent + '20', borderColor: colors.accent }]}
+                  style={[styles.equipmentChip, active && { backgroundColor: colors.accentTint, borderColor: colors.accent }]}
                   onPress={() => setEquipment(active ? '' : eq)}
                 >
                   <Text style={[styles.equipmentChipText, active && { color: colors.accent, fontWeight: '700' }]}>
@@ -162,7 +162,7 @@ export default function NewExerciseForm({ visible, onClose, onSave, muscleGroups
               return (
                 <TouchableOpacity
                   key={group}
-                  style={[styles.muscleItem, active && { backgroundColor: colors.accent + '20', borderColor: colors.accent }]}
+                  style={[styles.muscleItem, active && { backgroundColor: colors.accentTint, borderColor: colors.accent }]}
                   onPress={() => toggle(group)}
                 >
                   <Text style={[styles.muscleText, active && { color: colors.accent, fontWeight: '700' }]}>

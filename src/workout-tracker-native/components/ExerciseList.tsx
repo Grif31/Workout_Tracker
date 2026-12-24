@@ -469,7 +469,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   addedBadgeText: { fontSize: typography.fontSize.xs, fontWeight: '700' },
   cardTags: { flexDirection: 'row', gap: 4, marginLeft: 'auto' },
   customBadge: {
-    backgroundColor: colors.accent + '22',
+    backgroundColor: colors.accentTint,
     borderRadius: 4,
     paddingHorizontal: 5,
     paddingVertical: 1,

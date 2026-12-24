@@ -18,7 +18,7 @@ import { apiFetch } from '../../utils/api';
 import { fmtHold } from '../../components/workout/types';
 import { GPS_DISTANCE_UNIT_KEY, elevationLabel, toDisplayDistance, toDisplayElevation } from '../../utils/units';
 import { usePurchase } from '../../context/PurchaseContext';
-import { SCORE_RANK_COLORS } from '../../constants/strengthRanks';
+import { SCORE_RANK_COLORS, scoreRankTextColor } from '../../constants/strengthRanks';
 import { fmtOrdinal, fmtMinSec } from '../../utils/prFormat';
 import Collapsible, { useCollapseAnim } from '../../components/Collapsible';
 import SegmentedControl from '../../components/SegmentedControl';
@@ -98,7 +98,7 @@ function RepsAccordion({ expanded, onToggle, header, children, styles, colors }:
 
 export default function PersonalRecordsScreen({ navigation }: Props) {
   const { user } = useAuth();
-  const { colors } = useTheme();
+  const { colors, mode } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const unit = user?.weight_unit || 'lbs';
 
@@ -397,6 +397,8 @@ export default function PersonalRecordsScreen({ navigation }: Props) {
       );
     }
     const color = SCORE_RANK_COLORS[score.rank] ?? colors.accent;
+    // The bright tier colors are 1.3-2.6:1 as text on their own tint in light mode
+    const text = scoreRankTextColor(score.rank, mode, colors.accent);
     return (
       <TouchableOpacity
         style={[styles.strengthPill, { borderColor: color, backgroundColor: color + '1F' }]}
@@ -405,7 +407,7 @@ export default function PersonalRecordsScreen({ navigation }: Props) {
         accessibilityRole="button"
         accessibilityLabel={`Strength Score ${fmtOrdinal(score.percentile)} percentile, ${score.rank}`}
       >
-        <Text style={[styles.strengthPillText, { color }]}>{fmtOrdinal(score.percentile)} · {score.rank}</Text>
+        <Text style={[styles.strengthPillText, { color: text }]}>{fmtOrdinal(score.percentile)} · {score.rank}</Text>
       </TouchableOpacity>
     );
   };
