@@ -1,11 +1,11 @@
-import React, { memo, useState } from 'react';
+import React, { memo, useRef, useState } from 'react';
 import { Image, PixelRatio, StyleSheet, View } from 'react-native';
 import AchievementBadge from './AchievementBadge';
 import { PAD } from './badge3d/frame';
-import { SMALL_PX, useBadgeSnapshot, type BadgePictures } from './badge3d/snapshots';
+import { SMALL_PX, snapshotName, snapshotUri, useBadgeSnapshot, type BadgePictures } from './badge3d/snapshots';
 
-// Pictures already shown this session: decoded and cached, so they need no
-// flat badge under them while they load
+// Pictures already shown this session: decoded and cached, so they count as
+// loaded straight away and whatever's `under` them never draws
 const shown = new Set<string>();
 
 /** The smaller picture whenever it's near enough the size it's drawn at */
@@ -47,20 +47,30 @@ interface Props {
 }
 
 /**
- * AchievementBadge as the 3D badge looks at rest: its saved picture once
- * drawn (the first time a badge is shown, then from the cache), flat until then.
+ * AchievementBadge as the 3D badge looks at rest: its saved picture, if it
+ * was there when the badge appeared. Otherwise flat, and it stays flat while
+ * on screen: a picture arriving then was a flat badge turning into a 3D one
+ * in front of you. It's asked for, and shows the next time the badge does
+ * (most are drawn ahead, snapshots.ts drawBadgesAhead).
  */
 function LitBadge(props: Props) {
   const { badgeKey, threshold, weightUnit, locked, size, accessibilityLabel } = props;
-  const pictures = useBadgeSnapshot({ badgeKey, threshold, weightUnit, locked });
-  if (!pictures) return <AchievementBadge {...props} />;
+  const spec = { badgeKey, threshold, weightUnit, locked };
+  const pictures = useBadgeSnapshot(spec);
+  // Decided as each badge appears, for as long as it's shown: again if this
+  // spot is given another badge
+  const name = snapshotName(spec);
+  const decided = useRef<{ name: string; lit: boolean } | null>(null);
+  if (decided.current?.name !== name) decided.current = { name, lit: snapshotUri(spec) != null };
+  if (!decided.current.lit || !pictures) return <AchievementBadge {...props} />;
   return (
     <View
       accessible={!!accessibilityLabel}
       accessibilityLabel={accessibilityLabel}
       accessibilityRole={accessibilityLabel ? 'image' : undefined}
     >
-      <BadgePicture uri={pictureFor(pictures, size)} size={size} under={<AchievementBadge {...props} accessibilityLabel={undefined} />} />
+      {/* Nothing under it as it loads: a frame of the flat badge first was the same change, smaller */}
+      <BadgePicture uri={pictureFor(pictures, size)} size={size} under={null} />
     </View>
   );
 }

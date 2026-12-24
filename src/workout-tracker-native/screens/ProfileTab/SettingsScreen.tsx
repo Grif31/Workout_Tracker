@@ -300,6 +300,16 @@ export default function SettingsScreen({ navigation }: Props) {
         <LinkRow icon="chatbubble-ellipses-outline" label="Contact Us" onPress={() => setContactOpen(true)} />
       </View>
 
+      {/* ── Developer: dev builds only, never the store's ── */}
+      {__DEV__ && (
+        <>
+          <Text style={styles.sectionLabel}>Developer</Text>
+          <View style={styles.group}>
+            <LinkRow icon="construct-outline" label="Badge debug" onPress={() => navigation.navigate('BadgeDebug')} />
+          </View>
+        </>
+      )}
+
       {/* ── About ── */}
       <Text style={styles.sectionLabel}>About</Text>
       <View style={styles.group}>

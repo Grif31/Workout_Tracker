@@ -10,8 +10,9 @@ import { typography } from '../../theme/typography';
 import AchievementBadge from './AchievementBadge';
 import BadgeBack, { backLines, fitBack, underLines } from './BadgeBack';
 import FlipBadge from './FlipBadge';
-import LitBadge from './LitBadge';
+import LitBadge, { BadgePicture } from './LitBadge';
 import { badge3dLook, holdSnapshots, useBadgeSnapshot } from './badge3d/snapshots';
+import { detailBadgeSize } from './badge3d/frame';
 import { reduceMotion } from '../../utils/motion';
 import AchievementShareCard from '../share/AchievementShareCard';
 import { captureAndShare } from '../../utils/shareCapture';
@@ -42,7 +43,6 @@ interface Props {
   onViewWorkout?: (workoutId: number, cardio: boolean) => void;
 }
 
-const MAX_BADGE = 360;
 const STRIP_BADGE = 48;
 const STRIP_ITEM = STRIP_BADGE + spacing.sm;
 /** A press this soon after a drag is the drag's own lift, not a tap */
@@ -89,8 +89,8 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const inner = width - spacing.lg * 2;
-  // Room left on a short phone for the lines under the badge and the strip
-  const size = Math.min(MAX_BADGE, inner, Math.round(height * 0.45));
+  // Shared with the saved pictures, which are drawn at this size to hand over 1:1
+  const size = detailBadgeSize(width, height);
   const [flipped, setFlipped] = useState(false);
   const shareRef = useRef<View>(null);
   const lastDrag = useRef(0);
@@ -247,11 +247,22 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
                   />
                 ),
               };
-              // Reduce Motion keeps FlipBadge, which crossfades in place of turning
-              if (reduceMotion()) return <FlipBadge {...turning} />;
+              // Reduce Motion keeps FlipBadge, which crossfades in place of turning:
+              // from the 3D picture, as the Trophy Hall shows it
+              if (reduceMotion()) {
+                const front = pictures
+                  ? <BadgePicture uri={pictures.large} size={size} under={turning.front} />
+                  : turning.front;
+                return <FlipBadge {...turning} front={front} />;
+              }
               // Required here, not imported: it brings three, which would otherwise load at launch
               const Badge3D = (require('./Badge3D') as typeof import('./Badge3D')).default;
-              return <Badge3D {...turning} crown={badge3dLook(spec!).crown} picture={pictures?.large} />;
+              return (
+                <Badge3D
+                  {...turning} crown={badge3dLook(spec!).crown} picture={pictures?.large}
+                  savedFront={pictures && { face: pictures.face, relief: pictures.relief }}
+                />
+              );
             })()}
             </StepIn>
           </Pressable>

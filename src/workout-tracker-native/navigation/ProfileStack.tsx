@@ -22,6 +22,7 @@ import GreekRankScreen from '../screens/ProfileTab/GreekRankScreen';
 import GreekRankIntroScreen from '../screens/DashboardTab/GreekRankIntroScreen';
 import AchievementsScreen from '../screens/ProfileTab/AchievementsScreen';
 import AchievementTrackScreen from '../screens/ProfileTab/AchievementTrackScreen';
+import BadgeDebugScreen from '../screens/ProfileTab/BadgeDebugScreen';
 import { useTheme } from '../context/ThemeContext';
 
 const Stack = createNativeStackNavigator<ProfileStackParamsList>();
@@ -53,6 +54,7 @@ export function ProfileStack() {
       <Stack.Screen name="GreekRankIntro" component={GreekRankIntroScreen} options={{ contentStyle: { paddingTop: 0 } }} />
       <Stack.Screen name="Achievements" component={AchievementsScreen} />
       <Stack.Screen name="AchievementTrack" component={AchievementTrackScreen} />
+      {__DEV__ && <Stack.Screen name="BadgeDebug" component={BadgeDebugScreen} />}
     </Stack.Navigator>
   );
 }

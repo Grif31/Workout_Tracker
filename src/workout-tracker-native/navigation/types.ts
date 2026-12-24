@@ -157,6 +157,8 @@ export type ProfileStackParamsList = {
     Achievements: undefined;
     /** A ladder track as the server names it, or 'plates' for the three lifts */
     AchievementTrack: { track: string };
+    /** Dev builds only: the 3D badges' pictures against the live badge */
+    BadgeDebug: undefined;
 };
 
 export type AppStack = {

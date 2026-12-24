@@ -1,24 +1,39 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { PixelRatio, StyleSheet, View } from 'react-native';
+import { InteractionManager, PixelRatio, StyleSheet, View } from 'react-native';
 import { GLView, type ExpoWebGLRenderingContext } from 'expo-gl';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 import * as ImageManipulator from 'expo-image-manipulator';
-import * as THREE from 'three';
+import { File } from 'expo-file-system';
 import AchievementBadge from '../AchievementBadge';
 import { buildBadge } from './scene';
 import { createStage, snapshotTarget, uploadTexture, type BadgeStage } from './stage';
-import { PAD } from './frame';
+import { RELIEF_PX, TEXTURE_PX, largePicturePx } from './frame';
 import {
-  LARGE_PX, SMALL_PX, badge3dLook, finishSnapshot, nextSnapshotJob, onSnapshotWork, pruneSnapshots,
+  SMALL_PX, badge3dLook, badgeWarn, finishSnapshot, noteDraw, nextSnapshotJob, onSnapshotWork, pruneSnapshots,
   type BadgePictures, type SnapshotJob,
 } from './snapshots';
 
-// The face picture the badge is painted with: the face fills LARGE_PX less
-// its padding, so it's drawn about 1:1
-const TEXTURE_PX = Math.round(LARGE_PX / (1 + 2 * PAD) / 32) * 32;
-const RELIEF_PX = 320;
+// Drawn at twice the large picture and scaled down, for edges as smooth as the
+// live GLView's multisampling, which a picture's target can't have (stage.ts)
+const SUPERSAMPLE = 2;
+// Between pictures drawn ahead, which nobody is waiting on
+const AHEAD_GAP_MS = 300;
 
 const fileUri = (uri: string) => (uri.startsWith('/') ? `file://${uri}` : uri);
+
+// A face captured before its art drew is a blank PNG of a few KB; a drawn one,
+// all gradients, is well over a hundred
+const MIN_FACE_BYTES = 20_000;
+const CAPTURE_TRIES = 5;
+const CAPTURE_RETRY_MS = 150;
+
+function captureIsEmpty(uri: string): boolean {
+  try {
+    return (new File(fileUri(uri)).size ?? 0) < MIN_FACE_BYTES;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Draws each badge asked for, face up and at rest, and saves it as a picture
@@ -28,7 +43,7 @@ const fileUri = (uri: string) => (uri.startsWith('/') ? `file://${uri}` : uri);
  */
 export default function SnapshotRenderer() {
   const [job, setJob] = useState<SnapshotJob | null>(null);
-  const gl = useRef<{ context: ExpoWebGLRenderingContext; stage: BadgeStage; target: THREE.WebGLRenderTarget } | null>(null);
+  const gl = useRef<{ context: ExpoWebGLRenderingContext; stage: BadgeStage; largePx: number } | null>(null);
   const busy = useRef(false);
   const frontRef = useRef<View>(null);
   const reliefRef = useRef<View>(null);
@@ -52,11 +67,12 @@ export default function SnapshotRenderer() {
           GLView.destroyContextAsync(context);
           return;
         }
-        const target = snapshotTarget(LARGE_PX);
-        gl.current = { context, stage: createStage(context, LARGE_PX, LARGE_PX), target };
+        const largePx = largePicturePx();
+        const drawPx = largePx * SUPERSAMPLE;
+        gl.current = { context, stage: createStage(context, drawPx, drawPx), largePx };
         pumpRef.current();
       })
-      .catch(e => console.warn('Badge3D: no GL for pictures', e));
+      .catch(e => badgeWarn('no GL for pictures', e));
     const off = onSnapshotWork(() => pumpRef.current());
     return () => {
       live = false;
@@ -64,7 +80,6 @@ export default function SnapshotRenderer() {
       const g = gl.current;
       gl.current = null;
       if (!g) return;
-      g.target.dispose();
       g.stage.dispose();
       GLView.destroyContextAsync(g.context);
     };
@@ -78,7 +93,7 @@ export default function SnapshotRenderer() {
       try {
         drawn = await draw(job);
       } catch (e) {
-        console.warn('Badge3D: picture not drawn', e);
+        badgeWarn(`picture not drawn for ${job.name}`, e);
       }
       await finishSnapshot(job.name, drawn);
       if (!live) return;
@@ -87,24 +102,54 @@ export default function SnapshotRenderer() {
       pumpRef.current();
     };
     // Two frames for the art to mount and draw before it's captured
-    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(run); });
-    return () => { live = false; cancelAnimationFrame(frame); };
+    let frame = 0;
+    const start = () => { frame = requestAnimationFrame(() => { frame = requestAnimationFrame(run); }); };
+    // Nobody's waiting on a picture drawn ahead: only once the app is idle,
+    // and spaced out, as the capture runs on the UI thread
+    let gap: ReturnType<typeof setTimeout> | undefined;
+    const idle = job.priority === 'ahead'
+      ? InteractionManager.runAfterInteractions(() => { gap = setTimeout(start, AHEAD_GAP_MS); })
+      : null;
+    if (!idle) start();
+    return () => {
+      live = false;
+      idle?.cancel();
+      clearTimeout(gap);
+      cancelAnimationFrame(frame);
+    };
   }, [job]);
 
   const draw = async (j: SnapshotJob): Promise<BadgePictures | null> => {
     const g = gl.current;
     if (!g) return null;
     const opts = (px: number) => ({ format: 'png' as const, result: 'tmpfile' as const, width: px, height: px });
-    const [face, relief] = await Promise.all([captureRef(frontRef, opts(TEXTURE_PX)), captureRef(reliefRef, opts(RELIEF_PX))]);
-    const { context, target, stage: { renderer, scene, camera, room } } = g;
+    const capture = () => Promise.all([captureRef(frontRef, opts(TEXTURE_PX)), captureRef(reliefRef, opts(RELIEF_PX))]);
+    let [face, relief] = await capture();
+    // With the screen busy (a list of badges mounting) the art can still be
+    // undrawn two frames on: captured, it's empty, and the picture was bare metal
+    let retries = 0;
+    for (let tries = 0; captureIsEmpty(face); tries++) {
+      releaseCapture(face);
+      releaseCapture(relief);
+      if (tries === CAPTURE_TRIES) {
+        badgeWarn(`art never drew for ${j.name}, after ${CAPTURE_TRIES} retries`);
+        return null;
+      }
+      await new Promise(resolve => setTimeout(resolve, CAPTURE_RETRY_MS));
+      [face, relief] = await capture();
+      retries = tries + 1;
+    }
+    if (retries) badgeWarn(`${j.name}: art captured blank ${retries} time${retries > 1 ? 's' : ''} first`);
+    const { context, largePx, stage: { renderer, scene, camera, room } } = g;
+    const drawPx = largePx * SUPERSAMPLE;
     const look = badge3dLook(j.spec);
     const badge = buildBadge(look.shape, look.metal, look.crown);
-    // expo-gl reads each file as it's uploaded: the captures can go straight after
+    // The captures are kept (snapshots.ts): the live badge paints its front from them
     const faceTex = uploadTexture(context, face);
     const reliefTex = uploadTexture(context, relief);
-    releaseCapture(face);
-    releaseCapture(relief);
-    let large: string | null = null;
+    // Made for each picture and let go after: held, it was ~50 MB of GPU memory all session
+    const target = snapshotTarget(drawPx);
+    let drawn: string | null = null;
     try {
       // The back is never seen face up: it takes the front's pictures
       badge.setFaces(faceTex.texture, faceTex.texture, reliefTex.texture, reliefTex.texture);
@@ -118,23 +163,31 @@ export default function SnapshotRenderer() {
       renderer.render(scene, camera);
       const framebuffer = (renderer.properties.get(target) as { __webglFramebuffer?: WebGLFramebuffer }).__webglFramebuffer;
       const snap = await GLView.takeSnapshotAsync(context, {
-        framebuffer, rect: { x: 0, y: 0, width: LARGE_PX, height: LARGE_PX }, format: 'png',
+        framebuffer, rect: { x: 0, y: 0, width: drawPx, height: drawPx }, format: 'png',
       });
-      if (typeof snap.uri === 'string') large = fileUri(snap.uri);
+      if (typeof snap.uri === 'string') drawn = fileUri(snap.uri);
     } finally {
       renderer.setRenderTarget(null);
+      target.dispose();
       scene.remove(badge.group);
       badge.dispose();
       faceTex.release();
       reliefTex.release();
       renderer.resetState();
     }
-    if (!large) return null;
-    // Scaled down from the large picture, not drawn small: its edges come out smooth
-    const small = await ImageManipulator.manipulateAsync(
-      large, [{ resize: { width: SMALL_PX, height: SMALL_PX } }], { format: ImageManipulator.SaveFormat.PNG },
+    if (!drawn) {
+      releaseCapture(face);
+      releaseCapture(relief);
+      return null;
+    }
+    // Both scaled down from the drawing, not drawn at size: their edges come out smooth
+    const scaled = (px: number) => ImageManipulator.manipulateAsync(
+      drawn!, [{ resize: { width: px, height: px } }], { format: ImageManipulator.SaveFormat.PNG },
     );
-    return { large, small: fileUri(small.uri) };
+    const [large, small] = await Promise.all([scaled(largePx), scaled(SMALL_PX)]);
+    try { new File(drawn).delete(); } catch { /* a temporary file: cleared with the cache */ }
+    noteDraw(j.name, retries);
+    return { large: fileUri(large.uri), small: fileUri(small.uri), face: fileUri(face), relief: fileUri(relief) };
   };
 
   const texturePts = TEXTURE_PX / PixelRatio.get();

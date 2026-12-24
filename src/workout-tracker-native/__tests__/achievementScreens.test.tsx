@@ -426,6 +426,28 @@ describe('AchievementTrackScreen', () => {
   });
 });
 
+describe('AchievementUnlockSheet in 3D', () => {
+  const items: NewAchievement[] = [
+    { key: 'prs_1', kind: 'ladder', title: 'First PR', earned_at: '2026-09-28T18:00:00', workout_id: 9,
+      track: 'prs', rung: 1, of: 8, threshold: 1, unit: 'any', next: { title: '25 PRs', threshold: 25 } },
+    { key: 'workouts_5', kind: 'ladder', title: 'Hekaton', earned_at: '2026-09-28T18:00:00', workout_id: 9,
+      track: 'workouts', rung: 5, of: 8, threshold: 100, unit: 'any', next: { title: 'Phalanx', threshold: 250 } },
+  ];
+
+  it('runs the live 3D badge only on the page on screen, and moves it with a swipe', () => {
+    const { GLView } = require('expo-gl');
+    const { getByTestId, UNSAFE_queryAllByType } = render(
+      <AchievementUnlockSheet items={items} visible weightUnit="lbs" distanceUnit="mi" reduceMotion={false} onClose={jest.fn()} onOpenTrophyHall={jest.fn()} />,
+    );
+    // One 3D view, however many badges: each is a GL context of its own
+    expect(UNSAFE_queryAllByType(GLView)).toHaveLength(1);
+    const pager = getByTestId('unlock-pager');
+    fireEvent(pager, 'layout', { nativeEvent: { layout: { width: 350, height: 300, x: 0, y: 0 } } });
+    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 350, y: 0 } } });
+    expect(UNSAFE_queryAllByType(GLView)).toHaveLength(1);
+  });
+});
+
 describe('BadgeDetailModal', () => {
   const props = { weightUnit: 'lbs', distanceUnit: 'mi' as const, onClose: jest.fn() };
 

@@ -2,6 +2,7 @@ import type { ExpoWebGLRenderingContext } from 'expo-gl';
 import './hermesGlobals';
 import * as THREE from 'three';
 import { CAMERA_DISTANCE, PAD } from './frame';
+import { badgeWarn } from './snapshots';
 
 // The faces are already-coloured pictures: no sRGB conversions in or out
 THREE.ColorManagement.enabled = false;
@@ -107,7 +108,7 @@ export function createStage(context: ExpoWebGLRenderingContext, width: number, h
     disposeScene(set);
     pmrem.dispose();
   } catch (e) {
-    console.warn('Badge3D: no environment light', e);
+    badgeWarn('no environment light', e);
   }
 
   return {
@@ -124,11 +125,12 @@ export function createStage(context: ExpoWebGLRenderingContext, width: number, h
  * drawn to the screen or an XR target: flagged as one, the pictures get the
  * live view's highlight roll-off. An XR target's texture also sets the
  * output's colour space, so it must name one: left as none, three's colour
- * conversion threw on every picture. Antialiased as the live GLView is, and
- * three resolves the samples into the framebuffer the snapshot reads.
+ * conversion threw on every picture. Never multisampled: expo-gl doesn't
+ * implement renderbufferStorageMultisample, so the target was never complete
+ * and every picture saved empty. Drawn larger and scaled down instead.
  */
 export function snapshotTarget(px: number): THREE.WebGLRenderTarget {
-  const target = new THREE.WebGLRenderTarget(px, px, { samples: 4, colorSpace: THREE.LinearSRGBColorSpace });
+  const target = new THREE.WebGLRenderTarget(px, px, { colorSpace: THREE.LinearSRGBColorSpace });
   (target as { isXRRenderTarget?: boolean }).isXRRenderTarget = true;
   return target;
 }

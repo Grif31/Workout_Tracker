@@ -16,6 +16,8 @@ import BadgeBack from './BadgeBack';
 import BadgeGlow from './BadgeGlow';
 import FlipBadge from './FlipBadge';
 import SetDownBadge from './SetDownBadge';
+import { BadgePicture } from './LitBadge';
+import { badge3dLook, useBadgeSnapshot } from './badge3d/snapshots';
 import AchievementShareCard from '../share/AchievementShareCard';
 import { captureAndShare } from '../../utils/shareCapture';
 import { motionSpring, motionTiming } from '../../utils/motion';
@@ -48,11 +50,13 @@ const DRAG_PRESS_MS = 250;
  * landing. Once down it turns over to its engraved back like it does in the
  * Trophy Hall: tapped, or dragged round.
  */
-function UnlockPage({ item, width, play, lead, weightUnit, distanceUnit, reduceMotion, pager, onLand }: {
+function UnlockPage({ item, width, play, lead, current, weightUnit, distanceUnit, reduceMotion, pager, onLand }: {
   item: NewAchievement;
   width: number;
   play: boolean;
   lead: boolean;
+  /** The page on screen: only it runs the live 3D badge, the rest show its picture */
+  current: boolean;
   weightUnit: string;
   distanceUnit: DistanceUnit;
   reduceMotion: boolean;
@@ -67,6 +71,12 @@ function UnlockPage({ item, width, play, lead, weightUnit, distanceUnit, reduceM
   const [down, setDown] = useState(false);
   const [flipped, setFlipped] = useState(false);
   const lastDrag = useRef(0);
+  const spec = { badgeKey: item.key, threshold: item.threshold, weightUnit };
+  // Just earned: the earned picture isn't drawn ahead (snapshots.ts). The
+  // lead badge's goes first; all urgent, the last page's would, as it mounts last
+  const pictures = useBadgeSnapshot(spec, lead);
+  // Swiped away: it shows its picture, which is the front
+  useEffect(() => { if (!current) setFlipped(false); }, [current]);
 
   const landed = () => {
     if (!reduceMotion) motionTiming(glow, { toValue: 1, duration: 360, useNativeDriver: true }).start();
@@ -81,7 +91,29 @@ function UnlockPage({ item, width, play, lead, weightUnit, distanceUnit, reduceM
     countLine: earnedLine(item.key, item.threshold, unit, distanceUnit) || null,
   };
   const backLabel = [`Back of ${item.title}`, `earned ${earned.date}`, earned.countLine].filter(Boolean).join(', ');
-  const front = <AchievementBadge badgeKey={item.key} size={BADGE} threshold={item.threshold} weightUnit={weightUnit} />;
+  const flat = <AchievementBadge badgeKey={item.key} size={BADGE} threshold={item.threshold} weightUnit={weightUnit} />;
+  // As the Trophy Hall shows it: the 3D picture, flat only until that's drawn
+  const front = pictures ? <BadgePicture uri={pictures.large} size={BADGE} under={flat} /> : flat;
+  const back = (
+    <BadgeBack
+      badgeKey={item.key} size={BADGE} title={item.title} threshold={item.threshold}
+      weightUnit={weightUnit} earned={earned}
+    />
+  );
+  const turning = {
+    size: BADGE,
+    flipped,
+    shape: look.art,
+    metal: look.metal,
+    blocks: pager,
+    onDragStart: () => { lastDrag.current = Date.now(); },
+    onDragEnd: (isBack: boolean) => { lastDrag.current = Date.now(); setFlipped(isBack); },
+  };
+  // The live 3D badge on the page on screen, there from before it falls so
+  // the badge that falls is the one that lands and turns: one object from
+  // the drop on, as on the detail page. Reduce Motion crossfades instead
+  const live = current && !reduceMotion;
+  const Badge3D = live ? (require('./Badge3D') as typeof import('./Badge3D')).default : null;
 
   return (
     <View style={[styles.page, { width }]}>
@@ -91,7 +123,28 @@ function UnlockPage({ item, width, play, lead, weightUnit, distanceUnit, reduceM
           // The first badge lands hard; the ones swiped to after it, lighter
           haptic={lead ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Medium}
         >
-          {down ? (
+          {Badge3D ? (
+            <Pressable
+              disabled={!down}
+              onPress={() => {
+                if (Date.now() - lastDrag.current < DRAG_PRESS_MS) return;
+                setFlipped(f => !f);
+              }}
+              accessibilityRole={down ? 'button' : 'image'}
+              accessibilityLabel={flipped ? backLabel : label}
+              accessibilityHint={down ? (flipped ? 'Turns the badge back over' : 'Turns the badge over') : undefined}
+            >
+              <Badge3D
+                {...turning}
+                disabled={!down}
+                front={<AchievementBadge {...spec} size={BADGE} />}
+                back={back}
+                crown={badge3dLook(spec).crown}
+                picture={pictures?.large}
+                savedFront={pictures && { face: pictures.face, relief: pictures.relief }}
+              />
+            </Pressable>
+          ) : down ? (
             <Pressable
               onPress={() => {
                 if (Date.now() - lastDrag.current < DRAG_PRESS_MS) return;
@@ -101,28 +154,10 @@ function UnlockPage({ item, width, play, lead, weightUnit, distanceUnit, reduceM
               accessibilityLabel={flipped ? backLabel : label}
               accessibilityHint={flipped ? 'Turns the badge back over' : 'Turns the badge over'}
             >
-              <FlipBadge
-                size={BADGE}
-                flipped={flipped}
-                shape={look.art}
-                metal={look.metal}
-                blocks={pager}
-                onDragStart={() => { lastDrag.current = Date.now(); }}
-                onDragEnd={isBack => { lastDrag.current = Date.now(); setFlipped(isBack); }}
-                front={front}
-                back={
-                  <BadgeBack
-                    badgeKey={item.key} size={BADGE} title={item.title} threshold={item.threshold}
-                    weightUnit={weightUnit} earned={earned}
-                  />
-                }
-              />
+              <FlipBadge {...turning} front={front} back={back} />
             </Pressable>
           ) : (
-            <AchievementBadge
-              badgeKey={item.key} size={BADGE} threshold={item.threshold} weightUnit={weightUnit}
-              accessibilityLabel={label}
-            />
+            <View accessible accessibilityRole="image" accessibilityLabel={label}>{front}</View>
           )}
         </SetDownBadge>
       </BadgeGlow>
@@ -271,6 +306,7 @@ export default function AchievementUnlockSheet({
               width={pageWidth}
               play={placed.has(i)}
               lead={i === 0}
+              current={i === page}
               weightUnit={weightUnit}
               distanceUnit={distanceUnit}
               reduceMotion={reduceMotion}

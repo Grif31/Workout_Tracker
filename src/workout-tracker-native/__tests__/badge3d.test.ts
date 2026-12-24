@@ -262,10 +262,11 @@ describe('the faces\' grain and wear', () => {
 });
 
 describe('the saved pictures\' target', () => {
-  it('is tone mapped, antialiased, and names a colour space three can convert to', () => {
+  it('is tone mapped, single sampled, and names a colour space three can convert to', () => {
     const target = snapshotTarget(256);
     expect((target as { isXRRenderTarget?: boolean }).isXRRenderTarget).toBe(true);
-    expect(target.samples).toBe(4);
+    // expo-gl has no renderbufferStorageMultisample: a multisampled target drew nothing
+    expect(target.samples).toBe(0);
     // An XR target's texture sets the output colour space: none, and the shader build threw
     expect(() => (THREE.ColorManagement as unknown as {
       _getMatrix: (m: THREE.Matrix3, from: string, to: string) => void;

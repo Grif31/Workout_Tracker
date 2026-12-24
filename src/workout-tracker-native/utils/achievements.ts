@@ -3,6 +3,7 @@ import { appCache } from './appCache';
 import { fmtOrdinal } from './prFormat';
 import { elevationLabel, toDisplayElevation, type DistanceUnit } from './units';
 import { badgeLook } from '../constants/achievements';
+import { drawBadgesAhead } from '../components/achievements/badge3d/snapshots';
 
 // GET /api/achievements (src/utils/achievements.py, achievements_payload)
 export interface EarnedState {
@@ -68,6 +69,8 @@ export async function fetchAchievements(): Promise<AchievementsData | null> {
     if (!res.ok) return null;
     const data: AchievementsData = await res.json();
     appCache.set(ACHIEVEMENTS_CACHE_KEY, data);
+    // The badges' 3D pictures, so the Trophy Hall has them the first time it opens
+    drawBadgesAhead(data);
     return data;
   } catch {
     return null;

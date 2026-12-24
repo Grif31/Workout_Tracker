@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Directory, File, Paths } from 'expo-file-system';
 import { UNFOUND_HIDDEN, badgeLook } from '../../../constants/achievements';
 import type { BadgeArtKey, BadgeMetal } from '../../../constants/badgeArt';
+import type { AchievementsData } from '../../../utils/achievements';
 
 /**
  * Saved pictures of the 3D badge, face up and at rest, so lists and grids
@@ -11,11 +12,10 @@ import type { BadgeArtKey, BadgeMetal } from '../../../constants/badgeArt';
 
 // Bump when the 3D badge's look changes: older pictures are then never shown,
 // and the renderer deletes them
-export const SNAPSHOT_VERSION = 6;
+export const SNAPSHOT_VERSION = 9;
 const PREFIX = `v${SNAPSHOT_VERSION}_`;
 
-/** The pictures' sizes in pixels, padding included */
-export const LARGE_PX = 1024;
+/** The lists' picture size in pixels, padding included (the large one's is frame.ts's largePicturePx) */
 // Enough for a 76pt tile at 3x: a list holding 80 decodes 80 of these, so
 // they're kept small (768 square is 2.4 MB decoded, this 0.3)
 export const SMALL_PX = 288;
@@ -28,15 +28,31 @@ export interface BadgeSpec {
   locked?: boolean;
 }
 
-/** A badge's two saved pictures: the detail card's and the lists' */
+/**
+ * A badge's saved pictures: the detail card's and the lists'. And the front's
+ * art they were painted with, kept so the live badge paints its front from the
+ * same files: captured again, the faces could differ by a pixel at the handover
+ */
 export interface BadgePictures {
   large: string;
   small: string;
+  /** AchievementBadge at TEXTURE_PX, and in relief at RELIEF_PX (frame.ts) */
+  face: string;
+  relief: string;
 }
+
+/**
+ * Who's waiting on a picture: a badge opened (`urgent`), one on screen
+ * (`shown`), or nobody yet: drawn ahead (`ahead`), so it's there the first
+ * time a list shows it. Drawn in that order.
+ */
+export type SnapshotPriority = 'urgent' | 'shown' | 'ahead';
+const RANK: Record<SnapshotPriority, number> = { urgent: 0, shown: 1, ahead: 2 };
 
 export interface SnapshotJob {
   name: string;
   spec: BadgeSpec;
+  priority: SnapshotPriority;
 }
 
 /** The 3D badge's outline, metal and whether it wears the olive crown */
@@ -46,13 +62,24 @@ export function badge3dLook(spec: BadgeSpec): { shape: BadgeArtKey; metal: Badge
   return { shape: look.art, metal: look.metal, crown: !!look.top && look.metal === 'marble' };
 }
 
-/** The pictures' shared name: one per look, safe in a file name */
+/**
+ * The pictures' shared name: one per look, safe in a file name. Named by
+ * what's drawn, not the props asked with: screens pass the same badge with
+ * and without a weight unit or threshold it doesn't use, and each spelling
+ * was drawn and kept again
+ */
 export function snapshotName(spec: BadgeSpec): string {
-  const parts = [spec.badgeKey ?? 'unfound', spec.threshold ?? '', spec.weightUnit ?? '', spec.locked ? 'locked' : 'earned'];
+  const look = spec.badgeKey
+    ? badgeLook(spec.badgeKey, { threshold: spec.threshold, weightUnit: spec.weightUnit, locked: spec.locked })
+    : { art: UNFOUND_HIDDEN, metal: 'locked', stamp: '', top: false, label: undefined, plates: undefined };
+  const parts = [look.art, look.metal, look.stamp, look.label ?? '', look.plates ?? '', look.top ? 'top' : ''];
   return `${PREFIX}${parts.join('_').replace(/[^A-Za-z0-9_.-]/g, '-')}`;
 }
 
-const fileNames = (name: string) => ({ large: `${name}.png`, small: `${name}.small.png` });
+const fileNames = (name: string): BadgePictures => ({
+  large: `${name}.png`, small: `${name}.small.png`, face: `${name}.face.png`, relief: `${name}.relief.png`,
+});
+const KINDS = ['large', 'small', 'face', 'relief'] as const;
 
 const saved = new Map<string, BadgePictures>();
 const asked = new Set<string>();
@@ -73,10 +100,10 @@ export function snapshotUri(spec: BadgeSpec): BadgePictures | null {
   if (asked.has(name)) return null;
   try {
     const files = fileNames(name);
-    const large = new File(folder(), files.large);
-    const small = new File(folder(), files.small);
-    if (large.exists && small.exists) {
-      const pictures = { large: large.uri, small: small.uri };
+    const found = KINDS.map(kind => new File(folder(), files[kind]));
+    if (found.every(f => f.exists)) {
+      const [large, small, face, relief] = found.map(f => f.uri);
+      const pictures = { large, small, face, relief };
       saved.set(name, pictures);
       return pictures;
     }
@@ -84,22 +111,62 @@ export function snapshotUri(spec: BadgeSpec): BadgePictures | null {
   return null;
 }
 
+/** In line behind everything asked for as soon or sooner; an urgent one goes first */
+function enqueue(job: SnapshotJob): void {
+  if (job.priority === 'urgent') {
+    queue.unshift(job);
+    return;
+  }
+  const at = queue.findIndex(j => RANK[j.priority] > RANK[job.priority]);
+  if (at < 0) queue.push(job);
+  else queue.splice(at, 0, job);
+}
+
 /**
  * Ask for a badge's pictures: queued once, drawn when the renderer gets to
- * them. `urgent` puts them first, ahead of ones asked for earlier.
+ * them, sooner the more is waiting on them (SnapshotPriority). Asked for again
+ * more urgently, they move up.
  */
-export function requestSnapshot(spec: BadgeSpec, urgent = false): void {
+export function requestSnapshot(spec: BadgeSpec, priority: SnapshotPriority = 'shown'): void {
   const name = snapshotName(spec);
   if (snapshotUri(spec)) return;
   if (asked.has(name)) {
     const at = queue.findIndex(j => j.name === name);
-    if (urgent && at > 0) queue.unshift(...queue.splice(at, 1));
+    if (at < 0) return;
+    const job = queue[at];
+    if (priority !== 'urgent' && RANK[priority] >= RANK[job.priority]) return;
+    queue.splice(at, 1);
+    enqueue({ ...job, priority });
     return;
   }
   asked.add(name);
-  if (urgent) queue.unshift({ name, spec });
-  else queue.push({ name, spec });
+  enqueue({ name, spec, priority });
   onWork?.();
+}
+
+/** Every badge the Trophy Hall can show, as it shows them: each earned or locked rung, feat and hidden badge */
+export function trophyHallSpecs(data: AchievementsData): BadgeSpec[] {
+  const weightUnit = data.weight_unit;
+  const specs: BadgeSpec[] = [];
+  for (const track of data.tracks) {
+    // "Still to discover" shows a track not trained yet as its first badge, locked
+    if (!track.visible) specs.push({ badgeKey: `${track.track}_1`, locked: true });
+    for (const b of track.badges) specs.push({ badgeKey: b.key, threshold: b.threshold, weightUnit, locked: !b.earned });
+  }
+  for (const f of data.feats) specs.push({ badgeKey: f.key, weightUnit, locked: !f.earned });
+  for (const h of data.hidden) if (h.earned) specs.push({ badgeKey: h.key, weightUnit });
+  if (data.hidden_remaining > 0) specs.push({});
+  return specs;
+}
+
+/**
+ * Every badge the Trophy Hall can show, drawn ahead while the app is idle:
+ * a list shows a badge flat until its picture exists, and never swaps one in
+ * while it's on screen (LitBadge), so pictures drawn ahead are the ones a
+ * list ever shows in 3D the first time.
+ */
+export function drawBadgesAhead(data: AchievementsData): void {
+  for (const spec of trophyHallSpecs(data)) requestSnapshot(spec, 'ahead');
 }
 
 /** The next pictures to draw, or none while anything holds the renderer */
@@ -131,10 +198,14 @@ export function onSnapshotWork(listener: () => void): () => void {
 
 /**
  * Keep drawn pictures, from the temporary files they were drawn to. Null when
- * they couldn't be drawn: the badge stays flat until the app next starts.
+ * they couldn't be drawn: the badge stays flat, and asks again when next shown.
  */
 export async function finishSnapshot(name: string, drawn: BadgePictures | null): Promise<void> {
-  if (!drawn) return;
+  if (!drawn) {
+    // Asked for again the next time a badge showing it mounts
+    asked.delete(name);
+    return;
+  }
   try {
     const dir = folder();
     dir.create({ intermediates: true, idempotent: true });
@@ -145,12 +216,13 @@ export async function finishSnapshot(name: string, drawn: BadgePictures | null):
       await new File(from).move(dest);
       return dest.uri;
     };
-    const pictures = { large: await keep(drawn.large, files.large), small: await keep(drawn.small, files.small) };
+    const [large, small, face, relief] = await Promise.all(KINDS.map(kind => keep(drawn[kind], files[kind])));
+    const pictures = { large, small, face, relief };
     saved.set(name, pictures);
     waiting.get(name)?.forEach(fn => fn(pictures));
     waiting.delete(name);
   } catch (e) {
-    console.warn('Badge3D: picture not saved', e);
+    badgeWarn('picture not saved', e);
   }
 }
 
@@ -179,7 +251,7 @@ export function useBadgeSnapshot(spec: BadgeSpec | null, urgent = false): BadgeP
     const listeners = waiting.get(name) ?? new Set();
     waiting.set(name, listeners);
     listeners.add(setPictures);
-    requestSnapshot(spec, urgent);
+    requestSnapshot(spec, urgent ? 'urgent' : 'shown');
     return () => { listeners.delete(setPictures); };
     // The name stands for the spec
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -220,8 +292,93 @@ export function useHoldSnapshotsWhileScrolling() {
   return hold.props;
 }
 
+// ── For the badge debug screen (dev builds): what went wrong, and starting over ──
+
+export interface BadgeLogEntry { at: number; message: string }
+const LOG_SIZE = 40;
+const log: BadgeLogEntry[] = [];
+const logListeners = new Set<() => void>();
+/** When each picture was drawn this session, and how many captures came out blank first */
+const draws = new Map<string, { at: number; retries: number }>();
+
+/**
+ * A badge warning: to the console as before, and kept for the debug screen,
+ * so a problem on the phone shows without the dev server's log
+ */
+export function badgeWarn(message: string, error?: unknown): void {
+  console.warn(`Badge3D: ${message}`, ...(error === undefined ? [] : [error]));
+  const detail = error instanceof Error ? error.message : error === undefined ? '' : String(error);
+  log.unshift({ at: Date.now(), message: detail ? `${message}: ${detail}` : message });
+  log.length = Math.min(log.length, LOG_SIZE);
+  logListeners.forEach(fn => fn());
+}
+
+export function badgeLog(): readonly BadgeLogEntry[] {
+  return log;
+}
+
+export function onBadgeLog(listener: () => void): () => void {
+  logListeners.add(listener);
+  return () => { logListeners.delete(listener); };
+}
+
+/** The renderer noting a picture it drew */
+export function noteDraw(name: string, retries: number): void {
+  draws.set(name, { at: Date.now(), retries });
+}
+
+export function drawInfo(name: string): { at: number; retries: number } | undefined {
+  return draws.get(name);
+}
+
+/** The saved files' sizes in bytes, or null for one that isn't there */
+export function snapshotFileSizes(spec: BadgeSpec): Record<keyof BadgePictures, number | null> {
+  const files = fileNames(snapshotName(spec));
+  const out = {} as Record<keyof BadgePictures, number | null>;
+  for (const kind of KINDS) {
+    try {
+      const f = new File(folder(), files[kind]);
+      out[kind] = f.exists ? (f.size ?? null) : null;
+    } catch {
+      out[kind] = null;
+    }
+  }
+  return out;
+}
+
+/** Delete a badge's pictures and forget them, so the next ask draws them again */
+export function forgetSnapshot(spec: BadgeSpec): void {
+  const name = snapshotName(spec);
+  const files = fileNames(name);
+  for (const kind of KINDS) {
+    try {
+      const f = new File(folder(), files[kind]);
+      if (f.exists) f.delete();
+    } catch { /* gone already */ }
+  }
+  saved.delete(name);
+  asked.delete(name);
+  draws.delete(name);
+  const at = queue.findIndex(j => j.name === name);
+  if (at >= 0) queue.splice(at, 1);
+}
+
+/** Delete every picture: the app as on its first run, or after the look changed */
+export function forgetAllSnapshots(): void {
+  try {
+    const dir = folder();
+    if (dir.exists) dir.delete();
+  } catch { /* left for next time */ }
+  saved.clear();
+  asked.clear();
+  draws.clear();
+  queue.length = 0;
+}
+
 /** Forget everything in memory (tests) */
 export function resetSnapshotsForTest(): void {
+  log.length = 0;
+  draws.clear();
   saved.clear();
   asked.clear();
   queue.length = 0;

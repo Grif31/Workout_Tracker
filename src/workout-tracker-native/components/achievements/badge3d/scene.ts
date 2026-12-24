@@ -36,9 +36,10 @@ const RELIEF_BUMP = 0.3;
 const FACE_METAL = 0.6;
 // The hammered grain, front and back: as on a struck medal, the front's metal
 // is near smooth and the back's field carries the texture (at full, the
-// front's lettering and border read as rough plaster)
+// front's lettering and border read as rough plaster). At full on the back
+// too it read as crumpled foil and the engraving was lost in it
 const FRONT_GRAIN = 0.25;
-const BACK_GRAIN = 1;
+const BACK_GRAIN = 0.45;
 // How much of the room's light each catches. Each material carries the room
 // itself: three gives any that doesn't the scene's one strength, whatever its
 // own (which left the crown at full strength, burnt out white)
