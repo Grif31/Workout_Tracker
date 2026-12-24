@@ -2047,3 +2047,51 @@ Leave out anything that rewards skipping rest or training through illness (no "w
 ### Decided with the owner (2026-11-17)
 - Supersets are **free**: no premium gate anywhere (logging, templates, Coach)
 - Entry point is the **exercise menu only** ("Superset with..." / "Remove from superset"); no long-press on the block header
+
+## 💬 30. Ask the Coach (planned 2026-12-24)
+> Premium users ask the Coach questions, but only from a fixed list: no free text. The app sends a question id (plus an exercise id for the lift questions) and the server builds the whole prompt from its own template, so nothing the user types reaches the model and a modified client can only send an unknown id (400). Reuses the insights machinery: `_build_insights_context`, `COACH_VOICE`, `_brand_copy`, `create_message` cost logging and `daily_budget_spent()`.
+>
+> **Status: planned, not started.** The owner confirms the question list below before work begins.
+
+### Decided with the owner (2026-12-24)
+- **Premium only.** Free accounts get no questions (same as insights)
+- **10 questions a day** for premium, the same as generation
+- **Answers are not stored on the server in v1.** Recording which questions people ask is behavioural data, and `paywall_events` is the only kind recorded today: storing questions would mean changing the privacy policy and App Store privacy answers first. Answers are cached on the device only
+- **Single-turn.** Each answer is generated fresh from the question and the user's data; earlier answers in the thread are not sent with a follow-up
+
+### Question catalog (v1, owner to confirm)
+| id | Shown as | Param | Context it uses |
+|---|---|---|---|
+| `stalled_lift` | Why has my [lift] stalled? | exercise | top-set history, PR events, weekly volume for that lift |
+| `next_weight` | What should I lift next time on [lift]? | exercise | last 3 sessions, RPE, weight steps |
+| `train_today` | What should I train today? | none | routine rotation (`_routine_rotation_context`), last 7 days' sets per muscle |
+| `neglected_muscles` | Which muscles am I neglecting? | none | 28-day sets per muscle |
+| `volume_check` | Am I doing too much or too little? | none | weekly sets per muscle vs goal and experience |
+| `deload` | Do I need a deload? | none | weeks without a break, PR rate trend, adherence |
+| `raise_score` | How do I raise my Strength Score? | none | score breakdown, weakest lift percentile |
+| `cardio_progress` | How's my cardio going? | none | endurance score, best efforts, cardio volume |
+
+Left out on purpose: sleep and recovery questions (the app has no data for them).
+
+### Backend
+- [ ] `utils/coach_questions.py`: the catalog, one entry per id (label, param type, context sections it needs, instruction to the model). The only source of question text
+- [ ] `GET /api/ai/questions` returns the catalog (ids, labels, param type), so questions can be added or reworded with a deploy, without an app build
+- [ ] `POST /api/ai/ask`: `@jwt_required`, `has_premium` gate, `daily_budget_spent()`, `@limiter.limit('10 per day')` keyed `ai_ask:<user>`. `AiAskSchema` in `schemas.py`: `question_id` validated against the catalog ids, `exercise_id` required only for exercise questions
+- [ ] Exercise param: must be a global exercise or the user's own custom one (else 404), and one the user has logged. Its name is inserted by the server, quoted as data (a custom exercise name is user-typed text, the one remaining injection path, already present in insights)
+- [ ] Split `_build_insights_context` into sections that can be built separately, so each question builds only what it needs (smaller, cheaper prompts). Insights output must not change: run `scripts/coach_prompt_check.py` before and after
+- [ ] Structured output `{ answer, action_items (max 2), follow_ups (max 3 ids) }`; the server drops follow-up ids not in the catalog (and the one just asked); text through `_brand_copy`. `COACH_MODEL` at low effort, short answers
+- [ ] Tests: unknown id 400, missing/foreign exercise 400/404, free user refused, rate limit, budget spent, follow-ups filtered, fresh user with no data gets an answer not a 500. Both routes covered by `test_route_guardrails.py` automatically (neither is public)
+
+### App
+- [ ] "Ask the Coach" section on the Coach segment of `CoachScreen`, below Insights: question chips from `GET /api/ai/questions`. Hidden for free accounts, like Insights
+- [ ] Tapping a chip opens a sheet in the onboarding coach-chat style: the question on the right, the Coach's answer on the left with a typing indicator, follow-up chips underneath. A follow-up adds the next exchange to the same thread (each still single-turn on the server)
+- [ ] Exercise questions open a picker of exercises the user has logged first
+- [ ] AsyncStorage cache per question + param for the day (key constant owned by the screen or in `constants/`), so a repeat question costs nothing
+- [ ] Errors: rate limit and budget-spent messages from the server shown as is; offline handled with `isNetworkError` like insights
+- [ ] Tests: chips render from the catalog, exercise picker step, cached answer reused, follow-up tap, free account sees nothing
+- [ ] CHANGELOG (server entry ships first), Help & FAQ entry, What's New bullet
+
+### Later (not v1)
+- Store questions and answers server-side so the Coach remembers them and answers can take thumbs up/down (privacy policy and App Store privacy answers first)
+- Multi-turn follow-ups that send the earlier exchange
+- More parameter types (a specific workout, a muscle group)
