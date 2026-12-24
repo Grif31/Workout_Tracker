@@ -14,6 +14,7 @@ import { PurchaseProvider } from './context/PurchaseContext';
 import { ActionSheetProvider } from '@expo/react-native-action-sheet';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastBanner } from './components/ToastBanner';
+import { DevSettingsGate, DevTools } from './components/DevTools';
 import { navigationRef } from './navigation/navigationRef';
 import Purchases, { LOG_LEVEL } from 'react-native-purchases';
 import * as Sentry from '@sentry/react-native';
@@ -126,6 +127,7 @@ function App(): JSX.Element {
                   <View style={{ flex: 1 }}>
                     <RootNav />
                     <ToastBanner />
+                    {__DEV__ && <DevTools />}
                   </View>
                 </PurchaseProvider>
               </AuthProvider>
@@ -137,5 +139,14 @@ function App(): JSX.Element {
   );
 }
 
+// The gate sits outside App: App's own effects send requests (the offline
+// queue flush) that must already go to the dev build's chosen server.
+function Root(): JSX.Element {
+  return (
+    <DevSettingsGate>
+      <App />
+    </DevSettingsGate>
+  );
+}
 
-export default Sentry.wrap(App);
+export default Sentry.wrap(Root);

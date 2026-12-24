@@ -61,6 +61,11 @@ class TestUserToday:
         # An old date would otherwise let a client revive a lapsed streak.
         assert self._today(app, headers={'X-Local-Date': claimed}) == MONDAY
 
+    def test_debug_server_trusts_any_date(self, app, monkeypatch):
+        # The dev build's date override, against a local `flask run --debug`.
+        monkeypatch.setattr(app, 'debug', True)
+        assert self._today(app, headers={'X-Local-Date': '2026-10-05'}) == date(2026, 10, 5)
+
     @pytest.mark.parametrize('claimed', ['', 'not-a-date', '2026-13-01', '20/09/2026'])
     def test_falls_back_to_server_date_on_bad_input(self, app, claimed):
         assert self._today(app, headers={'X-Local-Date': claimed}) == MONDAY

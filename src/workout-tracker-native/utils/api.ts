@@ -5,7 +5,13 @@ import { showToast } from './toast';
 import { toLocalDateStr } from './date';
 import { markDataChanged } from './appCache';
 
-const BASE = process.env.EXPO_PUBLIC_API_URL ?? '';
+let BASE = process.env.EXPO_PUBLIC_API_URL ?? '';
+
+// Dev build only: the dev menu's local server (utils/devSettings.ts), set
+// before the first request.
+export function setApiBase(url: string) {
+  if (__DEV__) BASE = url;
+}
 
 // Converts a stored relative path (/static/...) to a full URL using the current API base.
 // Passes through already-absolute URLs (http/https) and local file URIs unchanged.
@@ -51,6 +57,12 @@ export function setTokens(access: string, refresh: string) {
 export async function saveTokens(access: string, refresh: string) {
   setTokens(access, refresh);
   await saveTokenPair(access, refresh);
+}
+
+// Dev build only: the server answers 401 to a garbled token, the same as an
+// expired one, so the next request goes through the refresh path.
+export function expireAccessTokenForDev() {
+  if (__DEV__ && _access) _access = `${_access}x`;
 }
 
 // Called by AuthContext on logout.
