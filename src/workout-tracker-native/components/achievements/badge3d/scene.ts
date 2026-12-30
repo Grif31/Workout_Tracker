@@ -34,12 +34,16 @@ const RELIEF_BUMP = 0.3;
 // reflected, burnt white face on and dull grey turned. Part of it is lit
 // as a surface instead, so it holds its tone at every angle
 const FACE_METAL = 0.6;
+// The back is all bare metal, no enamel to hold its tone: at the front's 0.6
+// it went dark as it turned from the lights, at 0.4 it was washed out face on
+// and its engraved border was lost
+const BACK_METAL = 0.5;
 // The hammered grain, front and back: as on a struck medal, the front's metal
 // is near smooth and the back's field carries the texture (at full, the
-// front's lettering and border read as rough plaster). At full on the back
-// too it read as crumpled foil and the engraving was lost in it
+// front's lettering and border read as rough plaster). Deeper on the back, it
+// read as crumpled foil whenever the badge turned
 const FRONT_GRAIN = 0.25;
-const BACK_GRAIN = 0.45;
+const BACK_GRAIN = 0.25;
 // How much of the room's light each catches. Each material carries the room
 // itself: three gives any that doesn't the scene's one strength, whatever its
 // own (which left the crown at full strength, burnt out white)
@@ -157,15 +161,15 @@ export function buildBadge(shape: BadgeArtKey, metal: BadgeMetal, crown: boolean
     group,
     setFaces(front, back, frontRelief, backRelief) {
       faceMats.forEach(m => m.dispose());
-      faceMats = [[front, frontRelief], [back, backRelief]].map(([map, relief]) => new THREE.MeshStandardMaterial({
+      faceMats = ([[front, frontRelief, FACE_METAL], [back, backRelief, BACK_METAL]] as const).map(([map, relief, metalness]) => new THREE.MeshStandardMaterial({
         map,
         bumpMap: relief, bumpScale: RELIEF_BUMP,
         // Read from the relief map's green and blue, so roughness here is full scale
         roughnessMap: relief, roughness: 1,
-        metalnessMap: relief, metalness: FACE_METAL,
+        metalnessMap: relief, metalness,
         envMap: room, envMapIntensity: FACE_ENV,
       }));
-      faceMats.forEach((m, k) => addSurface(m, FACE_METAL, `${shape}-${metal}`, k ? BACK_GRAIN : FRONT_GRAIN));
+      faceMats.forEach((m, k) => addSurface(m, m.metalness, `${shape}-${metal}`, k ? BACK_GRAIN : FRONT_GRAIN));
       group.add(new THREE.Mesh(frontGeo, faceMats[0]));
       group.add(new THREE.Mesh(backGeo, faceMats[1]));
     },

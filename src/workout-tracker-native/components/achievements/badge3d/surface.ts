@@ -18,6 +18,11 @@ const ENAMEL_GRAIN = 0.12;
 const GRAIN_ROUGH = 0.18;
 // Smudges kept faint: stronger, they read as dirt on the light metals
 const SMUDGE_ROUGH = 0.1;
+// Where the smudge noise starts and is full. Faded in over a wide band: a
+// sharp edge between smudged and polished drew a thin bright line wherever it
+// crossed a reflected light, long wavy streaks across the face
+const SMUDGE_FROM = 0.35;
+const SMUDGE_TO = 0.95;
 const SCRATCH_ROUGH = 0.5;
 // Scratches: one may start in each of SCRATCH_CELLS squared cells across the
 // face, this often, this wide (in cells: about 0.15 badge units)
@@ -123,7 +128,7 @@ const SURFACE = `
   vec2 sp = sUv * ${f(SCRATCH_CELLS)};
   float scratch = sScratches( sp, length( fwidth( sp ) ) );
   float n = 0.7 * sNoise( sUv * 5.0 ) + 0.3 * sNoise( sUv * 11.0 );
-  float smudge = clamp( ( n - 0.55 ) * 3.0, 0.0, 1.0 );
+  float smudge = smoothstep( ${f(SMUDGE_FROM)}, ${f(SMUDGE_TO)}, n );
   float grainRough = sNoise( gp * 0.5 ) - 0.5;
   roughnessFactor = clamp( roughnessFactor
     + metalMask * ( grainRough * ${f(GRAIN_ROUGH)} + scratch * ${f(SCRATCH_ROUGH)} )

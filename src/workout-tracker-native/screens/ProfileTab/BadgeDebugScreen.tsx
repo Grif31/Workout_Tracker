@@ -148,15 +148,36 @@ function Compare({ spec, mode, size, nonce, styles }: {
   const live = (
     <Badge3D
       front={<AchievementBadge {...spec} size={size} />}
-      back={<BadgeBack badgeKey={spec.badgeKey} title={spec.badgeKey ?? 'Hidden'} size={size} threshold={spec.threshold} weightUnit={spec.weightUnit} />}
+      // An earned back is the badge's metal, engraved; with no earned details it's the locked one
+      back={<BadgeBack
+        badgeKey={spec.badgeKey} title={spec.badgeKey ?? 'Hidden'} size={size} threshold={spec.threshold} weightUnit={spec.weightUnit}
+        earned={spec.locked ? undefined : { date: 'Debug date' }}
+      />}
       flipped={false} size={size} shape={look.shape} metal={look.metal} crown={look.crown}
       savedFront={pictures && { face: pictures.face, relief: pictures.relief }}
       onDragStart={() => {}} onDragEnd={() => {}} still
     />
   );
 
+  // What the 3D badge paints its front from: art missing here was never
+  // captured; art here but not in the picture was lost drawing it
+  const bust = (uri: string) => (nonce ? `${uri}?v=${nonce}` : uri);
+  const captured = pictures && (
+    <View style={styles.side}>
+      <View style={styles.cell}>
+        <Text style={styles.label}>Captured face</Text>
+        <Image source={{ uri: bust(pictures.face) }} style={[styles.capture, { width: size, height: size }]} fadeDuration={0} />
+      </View>
+      <View style={styles.cell}>
+        <Text style={styles.label}>Captured relief</Text>
+        <Image source={{ uri: bust(pictures.relief) }} style={[styles.capture, { width: size, height: size }]} fadeDuration={0} />
+      </View>
+    </View>
+  );
+
   if (mode === 'side') {
     return (
+      <>
       <View style={styles.side}>
         <View style={styles.cell}>
           <Text style={styles.label}>Picture</Text>
@@ -169,6 +190,8 @@ function Compare({ spec, mode, size, nonce, styles }: {
           <View style={[styles.box, { width: size, height: size, margin: size * PAD }]}>{live}</View>
         </View>
       </View>
+      {captured}
+      </>
     );
   }
   return (
@@ -227,6 +250,7 @@ const createStyles = (colors: Colors) => StyleSheet.create({
   label: { fontSize: typography.fontSize.xs, fontWeight: '700', color: colors.textSecondary, textTransform: 'uppercase' },
   box: { alignItems: 'center', justifyContent: 'center' },
   picture: { position: 'absolute' },
+  capture: { borderWidth: 1, borderColor: colors.border },
   status: { gap: spacing.xs, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface },
   statusRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
   statusKey: { fontSize: typography.fontSize.sm, color: colors.textSecondary },

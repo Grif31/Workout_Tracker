@@ -179,7 +179,15 @@ function BadgeBack({ badgeKey, size, title, threshold, weightUnit, earned, progr
         {lit && <Path d={art.shape} fill="none" stroke="rgba(0,0,0,0.55)" strokeWidth={4.4} strokeLinejoin="round" />}
         <Path d={art.shape} fill="url(#back)" stroke="url(#rim)" strokeWidth={3} strokeLinejoin="round" />
         <Path d={art.shape} fill="url(#gloss)" />
-        {!!art.band && <KeyBand artKey={look.art} d={art.band} width={1.2} pattern="1.2 1" paint="url(#rim)" />}
+        {/* Engraved, the border is cut in and shaded like the letters: raised in
+            the field's own metal, it showed only by its shading, and the lit
+            side's highlight matched the field, so half the border vanished */}
+        {!!art.band && (
+          <KeyBand
+            artKey={look.art} d={art.band} width={1.2} pattern="1.2 1"
+            paint={relief ? RELIEF_ENGRAVED : engraved ? ENGRAVED_SHADE : 'url(#rim)'}
+          />
+        )}
       </G>
       {fitted.layout.rules.map((r, i) => (
         <React.Fragment key={`r${i}`}>

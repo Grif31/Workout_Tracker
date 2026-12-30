@@ -12,7 +12,7 @@ import type { AchievementsData } from '../../../utils/achievements';
 
 // Bump when the 3D badge's look changes: older pictures are then never shown,
 // and the renderer deletes them
-export const SNAPSHOT_VERSION = 9;
+export const SNAPSHOT_VERSION = 12;
 const PREFIX = `v${SNAPSHOT_VERSION}_`;
 
 /** The lists' picture size in pixels, padding included (the large one's is frame.ts's largePicturePx) */

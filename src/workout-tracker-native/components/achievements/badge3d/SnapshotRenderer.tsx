@@ -161,6 +161,11 @@ export default function SnapshotRenderer() {
       renderer.resetState();
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
+      // Wait for the drawing to finish: a pixel read can't return until the
+      // GPU has done everything before it. takeSnapshotAsync doesn't wait, and
+      // without this the picture was saved with the faces not on yet (bare
+      // metal, on iOS)
+      context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, new Uint8Array(4));
       const framebuffer = (renderer.properties.get(target) as { __webglFramebuffer?: WebGLFramebuffer }).__webglFramebuffer;
       const snap = await GLView.takeSnapshotAsync(context, {
         framebuffer, rect: { x: 0, y: 0, width: drawPx, height: drawPx }, format: 'png',
@@ -196,14 +201,15 @@ export default function SnapshotRenderer() {
   return (
     <View style={styles.offscreen} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {job && (
-        <>
+        // Keyed: each badge's art mounts fresh rather than as the last one's, redrawn
+        <React.Fragment key={job.name}>
           <View ref={frontRef} collapsable={false} style={{ width: texturePts, height: texturePts }}>
             <AchievementBadge {...job.spec} size={texturePts} />
           </View>
           <View ref={reliefRef} collapsable={false} style={{ width: reliefPts, height: reliefPts }}>
             <AchievementBadge {...job.spec} size={reliefPts} relief />
           </View>
-        </>
+        </React.Fragment>
       )}
     </View>
   );

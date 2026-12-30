@@ -82,7 +82,10 @@ function AchievementBadge({ badgeKey, size, threshold, weightUnit, locked, acces
   const crown = look.top && look.metal === 'marble' ? (art.crown ?? ROUND_CROWN) : null;
   const unfound = look.art === UNFOUND_HIDDEN;
   const bar = look.plates ? PLATE_BARS[look.plates - 1] : look.art === 'h_emb' ? LEAP_PEG : null;
-  const iconT = art.iconT ? `translate(${art.iconT[0]} ${art.iconT[1]}) scale(${art.iconT[2]})` : undefined;
+  // Never left unset: react-native-svg keeps a G's old transform when the prop
+  // goes away, so a badge redrawn as one with no icon move (the plate's bar)
+  // kept the last one's and the bar drew off to the side
+  const iconT = art.iconT ? `translate(${art.iconT[0]} ${art.iconT[1]}) scale(${art.iconT[2]})` : 'translate(0 0)';
   // Painted light and shade: the relief map is lit by the 3D scene instead
   const lit = !relief;
 
