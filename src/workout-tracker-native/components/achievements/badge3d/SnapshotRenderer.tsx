@@ -9,7 +9,7 @@ import { buildBadge } from './scene';
 import { createStage, snapshotTarget, uploadTexture, type BadgeStage } from './stage';
 import { RELIEF_PX, TEXTURE_PX, largePicturePx } from './frame';
 import {
-  SMALL_PX, badge3dLook, badgeWarn, finishSnapshot, noteDraw, nextSnapshotJob, onSnapshotWork, pruneSnapshots,
+  SMALL_PX, badge3dLook, badgeTiming, badgeWarn, fileUri, finishSnapshot, noteDraw, nextSnapshotJob, onSnapshotWork, pruneSnapshots,
   type BadgePictures, type SnapshotJob,
 } from './snapshots';
 
@@ -18,8 +18,6 @@ import {
 const SUPERSAMPLE = 2;
 // Between pictures drawn ahead, which nobody is waiting on
 const AHEAD_GAP_MS = 300;
-
-const fileUri = (uri: string) => (uri.startsWith('/') ? `file://${uri}` : uri);
 
 // A face captured before its art drew is a blank PNG of a few KB; a drawn one,
 // all gradients, is well over a hundred
@@ -124,6 +122,9 @@ export default function SnapshotRenderer() {
     if (!g) return null;
     const opts = (px: number) => ({ format: 'png' as const, result: 'tmpfile' as const, width: px, height: px });
     const capture = () => Promise.all([captureRef(frontRef, opts(TEXTURE_PX)), captureRef(reliefRef, opts(RELIEF_PX))]);
+    const steps: [string, number][] = [];
+    let from = performance.now();
+    const step = (name: string) => { steps.push([name, performance.now() - from]); from = performance.now(); };
     let [face, relief] = await capture();
     // With the screen busy (a list of badges mounting) the art can still be
     // undrawn two frames on: captured, it's empty, and the picture was bare metal
@@ -140,10 +141,12 @@ export default function SnapshotRenderer() {
       retries = tries + 1;
     }
     if (retries) badgeWarn(`${j.name}: art captured blank ${retries} time${retries > 1 ? 's' : ''} first`);
+    step(retries ? `capture (${retries} retries)` : 'capture');
     const { context, largePx, stage: { renderer, scene, camera, room } } = g;
     const drawPx = largePx * SUPERSAMPLE;
     const look = badge3dLook(j.spec);
     const badge = buildBadge(look.shape, look.metal, look.crown);
+    step('shape');
     // The captures are kept (snapshots.ts): the live badge paints its front from them
     const faceTex = uploadTexture(context, face);
     const reliefTex = uploadTexture(context, relief);
@@ -166,11 +169,13 @@ export default function SnapshotRenderer() {
       // without this the picture was saved with the faces not on yet (bare
       // metal, on iOS)
       context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, new Uint8Array(4));
+      step('draw');
       const framebuffer = (renderer.properties.get(target) as { __webglFramebuffer?: WebGLFramebuffer }).__webglFramebuffer;
       const snap = await GLView.takeSnapshotAsync(context, {
         framebuffer, rect: { x: 0, y: 0, width: drawPx, height: drawPx }, format: 'png',
       });
       if (typeof snap.uri === 'string') drawn = fileUri(snap.uri);
+      step('save');
     } finally {
       renderer.setRenderTarget(null);
       target.dispose();
@@ -190,6 +195,8 @@ export default function SnapshotRenderer() {
       drawn!, [{ resize: { width: px, height: px } }], { format: ImageManipulator.SaveFormat.PNG },
     );
     const [large, small] = await Promise.all([scaled(largePx), scaled(SMALL_PX)]);
+    step('scale');
+    badgeTiming(`picture ${j.name}`, steps);
     try { new File(drawn).delete(); } catch { /* a temporary file: cleared with the cache */ }
     noteDraw(j.name, retries);
     return { large: fileUri(large.uri), small: fileUri(small.uri), face: fileUri(face), relief: fileUri(relief) };

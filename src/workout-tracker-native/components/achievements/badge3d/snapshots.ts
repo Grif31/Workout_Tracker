@@ -88,6 +88,9 @@ const waiting = new Map<string, Set<(pictures: BadgePictures) => void>>();
 let onWork: (() => void) | null = null;
 let holds = 0;
 
+/** view-shot's captures are bare paths on iOS; the file API wants a file:// URI */
+export const fileUri = (uri: string) => (uri.startsWith('/') ? `file://${uri}` : uri);
+
 function folder(): Directory {
   return new Directory(Paths.cache, 'badge3d');
 }
@@ -226,6 +229,79 @@ export async function finishSnapshot(name: string, drawn: BadgePictures | null):
   }
 }
 
+// ── The back's art, for the live badge ──
+
+/**
+ * The back's art, saved: the live badge captured it on every open, and
+ * the capture holds the UI thread (about 160ms on an iPhone). Keyed by what's
+ * written on it, so a back whose words change (progress so far) is captured
+ * again; the oldest are let go past BACK_KEEP.
+ */
+export interface BackArt { face: string; relief: string }
+const BACK_KEEP = 60;
+const savedBacks = new Map<string, BackArt>();
+
+/** FNV-1a: a short, stable file name for what's on the back */
+function backName(key: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `${PREFIX}back_${(h >>> 0).toString(36)}_${key.length.toString(36)}`;
+}
+
+export function savedBackArt(key: string): BackArt | null {
+  const name = backName(key);
+  const known = savedBacks.get(name);
+  if (known) return known;
+  try {
+    const face = new File(folder(), `${name}.png`);
+    const relief = new File(folder(), `${name}.relief.png`);
+    if (face.exists && relief.exists) {
+      const art = { face: face.uri, relief: relief.uri };
+      savedBacks.set(name, art);
+      return art;
+    }
+  } catch { /* none: it's captured */ }
+  return null;
+}
+
+/** Moves the captured back art into the cache; null if it couldn't be kept (the captures are left where they were) */
+export async function keepBackArt(key: string, captured: BackArt): Promise<BackArt | null> {
+  const name = backName(key);
+  try {
+    const dir = folder();
+    dir.create({ intermediates: true, idempotent: true });
+    const face = new File(dir, `${name}.png`);
+    const relief = new File(dir, `${name}.relief.png`);
+    if (face.exists) face.delete();
+    if (relief.exists) relief.delete();
+    await new File(fileUri(captured.face)).move(face);
+    await new File(fileUri(captured.relief)).move(relief);
+    const art = { face: face.uri, relief: relief.uri };
+    savedBacks.set(name, art);
+    pruneBacks(dir);
+    return art;
+  } catch (e) {
+    badgeWarn('back art not saved', e);
+    return null;
+  }
+}
+
+function pruneBacks(dir: Directory): void {
+  const backs = dir.list()
+    .filter((f): f is File => f instanceof File && f.name.startsWith(`${PREFIX}back_`) && !f.name.endsWith('.relief.png'))
+    .sort((a, b) => (b.modificationTime ?? 0) - (a.modificationTime ?? 0));
+  for (const face of backs.slice(BACK_KEEP)) {
+    const name = face.name.slice(0, -'.png'.length);
+    for (const [k, v] of savedBacks) if (v.face === face.uri) savedBacks.delete(k);
+    face.delete();
+    const relief = new File(dir, `${name}.relief.png`);
+    if (relief.exists) relief.delete();
+  }
+}
+
 /** Delete pictures an older version of the badge drew */
 export function pruneSnapshots(): void {
   try {
@@ -308,7 +384,22 @@ const draws = new Map<string, { at: number; retries: number }>();
 export function badgeWarn(message: string, error?: unknown): void {
   console.warn(`Badge3D: ${message}`, ...(error === undefined ? [] : [error]));
   const detail = error instanceof Error ? error.message : error === undefined ? '' : String(error);
-  log.unshift({ at: Date.now(), message: detail ? `${message}: ${detail}` : message });
+  keep(detail ? `${message}: ${detail}` : message);
+}
+
+/**
+ * How long a badge took, step by step, in dev builds: a log line, not a
+ * warning, so opening a badge doesn't raise a yellow box
+ */
+export function badgeTiming(what: string, steps: [string, number][]): void {
+  if (!__DEV__) return;
+  const message = `${what}: ${steps.map(([step, ms]) => `${step} ${Math.round(ms)}ms`).join(' · ')}`;
+  console.log(`Badge3D: ${message}`);
+  keep(message);
+}
+
+function keep(message: string): void {
+  log.unshift({ at: Date.now(), message });
   log.length = Math.min(log.length, LOG_SIZE);
   logListeners.forEach(fn => fn());
 }
@@ -370,6 +461,7 @@ export function forgetAllSnapshots(): void {
     if (dir.exists) dir.delete();
   } catch { /* left for next time */ }
   saved.clear();
+  savedBacks.clear();
   asked.clear();
   draws.clear();
   queue.length = 0;

@@ -261,6 +261,8 @@ export default function BadgeDetailModal({ detail: opened, weightUnit, distanceU
                 <Badge3D
                   {...turning} crown={badge3dLook(spec!).crown} picture={pictures?.large}
                   savedFront={pictures && { face: pictures.face, relief: pictures.relief }}
+                  // Built once the page has lifted in, or the badge stepped to has slid in
+                  startAfterMs={(stepDir ? STEP_IN : LIFT_IN).duration}
                 />
               );
             })()}

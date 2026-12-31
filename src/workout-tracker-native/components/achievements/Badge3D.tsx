@@ -12,7 +12,7 @@ import { buildBadge } from './badge3d/scene';
 import { createStage, uploadTexture, type BadgeStage } from './badge3d/stage';
 import { PAD, RELIEF_PX, TEXTURE_PX } from './badge3d/frame';
 import { BadgePicture } from './LitBadge';
-import { badgeWarn } from './badge3d/snapshots';
+import { badgeTiming, badgeWarn, keepBackArt, savedBackArt, type BackArt } from './badge3d/snapshots';
 import { PhoneTilt } from './FlipBadge';
 
 /**
@@ -45,6 +45,12 @@ interface Props {
   disabled?: boolean;
   /** Not tipped with the phone: held at rest, as its picture is (the badge debug screen) */
   still?: boolean;
+  /**
+   * Nothing 3D starts until this long after mounting: the page's opening
+   * animation. The captures hold the UI thread and the uploads the JS thread,
+   * and run during it they made it stutter. The saved picture shows meanwhile.
+   */
+  startAfterMs?: number;
 }
 
 const SETTLE = { duration: 500, dampingRatio: 0.8 };
@@ -69,7 +75,7 @@ const SETTLE_IN_MS = 600;
 
 export default function Badge3D({
   front, back, flipped, size, shape, metal, crown = false, picture, savedFront, onDragStart, onDragEnd, blocks,
-  disabled = false, still = false,
+  disabled = false, still = false, startAfterMs = 0,
 }: Props) {
   const angle = useSharedValue(flipped ? 180 : 0);
   const rest = useSharedValue(flipped ? 180 : 0);
@@ -99,6 +105,26 @@ export default function Badge3D({
   // How much of that lean shows: none until the saved picture has faded off,
   // so the live badge takes over in the picture's pose, then eased in
   const settle = useSharedValue(0);
+  // Each step's time on opening, logged once the faces are drawn (dev builds)
+  const timing = useRef<{ start: number; steps: [string, number][] }>({ start: performance.now(), steps: [] });
+  const step = (name: string, since: number) => { timing.current.steps.push([name, performance.now() - since]); };
+  const [started, setStarted] = useState(startAfterMs <= 0);
+  useEffect(() => {
+    if (started) return;
+    const timer = setTimeout(() => {
+      step('waited', timing.current.start);
+      timing.current.start = performance.now();
+      setStarted(true);
+    }, startAfterMs);
+    return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // What's written on the back decides its art: saved, it isn't captured again
+  const backKey = useMemo(() => {
+    const { size: _size, ...props } = back.props as Record<string, unknown>;
+    return JSON.stringify([TEXTURE_PX, RELIEF_PX, props]);
+  }, [back.props]);
+  const [keptBack] = useState<BackArt | null>(() => savedBackArt(backKey));
 
   useEffect(() => {
     if (showsBack(rest.get()) === flipped) return;
@@ -110,25 +136,38 @@ export default function Badge3D({
   // Capture the faces once they've drawn: the back always, the front only
   // when the saved picture's art isn't there to paint it from
   useEffect(() => {
+    if (!started) return;
     let live = true;
     const timer = setTimeout(async () => {
       try {
         const opts = (px: number) => ({ format: 'png' as const, result: 'tmpfile' as const, width: px, height: px });
         const kept = saved.current;
+        const captureFrom = performance.now();
         const [b, br, f, fr] = await Promise.all([
-          captureRef(backRef, opts(TEXTURE_PX)), captureRef(backReliefRef, opts(RELIEF_PX)),
+          keptBack ? keptBack.face : captureRef(backRef, opts(TEXTURE_PX)),
+          keptBack ? keptBack.relief : captureRef(backReliefRef, opts(RELIEF_PX)),
           kept ? kept.face : captureRef(frontRef, opts(TEXTURE_PX)),
           kept ? kept.relief : captureRef(frontReliefRef, opts(RELIEF_PX)),
         ]);
-        const temporary = kept ? [b, br] : [b, br, f, fr];
-        if (live) setFaces({ front: f, back: b, frontRelief: fr, backRelief: br, temporary });
+        const captured = [!keptBack && 'back', !kept && 'front'].filter(Boolean).join(' and ');
+        if (captured) step(`capture ${captured}`, captureFrom);
+        let back = { face: b, relief: br };
+        let backTemporary = false;
+        if (!keptBack) {
+          const moved = await keepBackArt(backKey, back);
+          if (moved) back = moved;
+          else backTemporary = true;
+        }
+        const temporary = [...(backTemporary ? [b, br] : []), ...(kept ? [] : [f, fr])];
+        if (live) setFaces({ front: f, back: back.face, frontRelief: fr, backRelief: back.relief, temporary });
         else temporary.forEach(releaseCapture);
       } catch (e) {
         badgeWarn('live badge capture failed', e);
       }
     }, CAPTURE_DELAY_MS);
     return () => { live = false; clearTimeout(timer); };
-  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [started]);
 
   // The GL side: built when the context arrives, given faces when they're captured
   const gl = useRef<{
@@ -143,9 +182,10 @@ export default function Badge3D({
   const revealed = useRef(false);
   const [fallback, setFallback] = useState(false);
   useEffect(() => {
+    if (!started) return;
     const timer = setTimeout(() => { if (!revealed.current) setFallback(true); }, FALLBACK_MS);
     return () => clearTimeout(timer);
-  }, []);
+  }, [started]);
 
   useEffect(() => () => {
     const g = gl.current;
@@ -160,6 +200,7 @@ export default function Badge3D({
   useEffect(() => {
     const g = gl.current;
     if (!g || !faces || ready) return;
+    const uploadFrom = performance.now();
     const uris = [faces.front, faces.back, faces.frontRelief, faces.backRelief];
     // expo-gl reads each file as it's uploaded: the captures can go straight after
     const [f, b, fr, br] = uris.map(uri => uploadTexture(g.context, uri));
@@ -169,9 +210,12 @@ export default function Badge3D({
     // The raw texture binds above went round three's state cache
     g.stage.renderer.resetState();
     g.dirty = true;
+    step('upload', uploadFrom);
     setReady(true);
     g.onDrawn = () => {
       revealed.current = true;
+      step('total', timing.current.start);
+      badgeTiming(`opened ${shape} ${metal}`, timing.current.steps);
       // A frame more for the drawn frame to reach the screen
       requestAnimationFrame(() => {
         const { picture: pic, flipped: back } = swapFrom.current;
@@ -195,10 +239,15 @@ export default function Badge3D({
   }, [faces, glReady, ready, cover, settle, shown]);
 
   const onContextCreate = (context: ExpoWebGLRenderingContext) => {
+    step('GL context', timing.current.start);
+    let from = performance.now();
     const stage = createStage(context, context.drawingBufferWidth, context.drawingBufferHeight);
+    step('lighting', from);
     const { renderer, scene, camera, room } = stage;
+    from = performance.now();
     // SVG art centred on 32, 32: the scene's origin is the badge's centre
     const badge = buildBadge(shape, metal, crown);
+    step('shape', from);
     scene.add(badge.group);
     if (room) badge.setEnvironment(room);
 
@@ -221,9 +270,13 @@ export default function Badge3D({
       const moved = Math.abs(pose.a - last.a) > MIN_TURN_DEG
         || Math.abs(pose.x - last.x) > MIN_TIP_DEG || Math.abs(pose.y - last.y) > MIN_TIP_DEG;
       if (moved || g.dirty || Number.isNaN(last.a)) {
+        // The first draw, and the first with the faces on, set up the metal's shaders
+        const timed = Number.isNaN(last.a) ? 'first draw' : g.onDrawn ? 'draw with faces' : null;
+        const drawFrom = performance.now();
         badge.setTurn(pose.a, { x: pose.x, y: pose.y });
         renderer.render(scene, camera);
         context.endFrameEXP();
+        if (timed) step(timed, drawFrom);
         last = pose;
         g.dirty = false;
         if (g.onDrawn) {
@@ -284,26 +337,39 @@ export default function Badge3D({
     <GestureDetector gesture={gesture}>
       <Reanimated.View style={[{ width: size, height: size }, lifted]} collapsable={false}>
         {!still && <PhoneTilt lean={lean} />}
-        <View style={styles.offscreen} pointerEvents="none">
-          <View ref={frontRef} collapsable={false} style={{ width: texturePts, height: texturePts }}>
-            {React.cloneElement(front, { size: texturePts })}
+        {/* Only the art that's captured: drawn at texture size, it's work too */}
+        {started && (
+          <View style={styles.offscreen} pointerEvents="none">
+            {!savedFront && (
+              <>
+                <View ref={frontRef} collapsable={false} style={{ width: texturePts, height: texturePts }}>
+                  {React.cloneElement(front, { size: texturePts })}
+                </View>
+                <View ref={frontReliefRef} collapsable={false} style={{ width: reliefPts, height: reliefPts }}>
+                  {React.cloneElement(front, { size: reliefPts, relief: true })}
+                </View>
+              </>
+            )}
+            {!keptBack && (
+              <>
+                <View ref={backRef} collapsable={false} style={{ width: texturePts, height: texturePts }}>
+                  {React.cloneElement(back, { size: texturePts, engraved: true })}
+                </View>
+                <View ref={backReliefRef} collapsable={false} style={{ width: reliefPts, height: reliefPts }}>
+                  {React.cloneElement(back, { size: reliefPts, relief: true })}
+                </View>
+              </>
+            )}
           </View>
-          <View ref={backRef} collapsable={false} style={{ width: texturePts, height: texturePts }}>
-            {React.cloneElement(back, { size: texturePts, engraved: true })}
-          </View>
-          <View ref={frontReliefRef} collapsable={false} style={{ width: reliefPts, height: reliefPts }}>
-            {React.cloneElement(front, { size: reliefPts, relief: true })}
-          </View>
-          <View ref={backReliefRef} collapsable={false} style={{ width: reliefPts, height: reliefPts }}>
-            {React.cloneElement(back, { size: reliefPts, relief: true })}
-          </View>
-        </View>
-        <Reanimated.View
-          style={[{ position: 'absolute', left: -size * PAD, top: -size * PAD, width: glSize, height: glSize }, glStyle]}
-          pointerEvents="none"
-        >
-          <GLView style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
-        </Reanimated.View>
+        )}
+        {started && (
+          <Reanimated.View
+            style={[{ position: 'absolute', left: -size * PAD, top: -size * PAD, width: glSize, height: glSize }, glStyle]}
+            pointerEvents="none"
+          >
+            <GLView style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
+          </Reanimated.View>
+        )}
         {/* The saved picture until the 3D badge has drawn with its faces. With
             none, nothing: a flat badge giving way to the 3D one shows as a
             change. Only if the 3D badge is slow to come, or never does, the flat one */}
