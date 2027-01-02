@@ -150,6 +150,7 @@ export default function SnapshotRenderer() {
     // The captures are kept (snapshots.ts): the live badge paints its front from them
     const faceTex = uploadTexture(context, face);
     const reliefTex = uploadTexture(context, relief);
+    step('upload');
     // Made for each picture and let go after: held, it was ~50 MB of GPU memory all session
     const target = snapshotTarget(drawPx);
     let drawn: string | null = null;
@@ -164,11 +165,13 @@ export default function SnapshotRenderer() {
       renderer.resetState();
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
-      // Wait for the drawing to finish: a pixel read can't return until the
-      // GPU has done everything before it. takeSnapshotAsync doesn't wait, and
-      // without this the picture was saved with the faces not on yet (bare
-      // metal, on iOS)
-      context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, new Uint8Array(4));
+      // Hands the drawing to the GL thread without waiting on it. The snapshot
+      // only runs work already handed over, and the drawing sat queued (the
+      // picture came out bare metal); a pixel read fixed that but held JS
+      // until the GPU was done, ~240ms a picture, stuttering whatever was
+      // animating. Queued after it on the same thread, the snapshot's own
+      // read waits for the drawing there instead
+      context.endFrameEXP();
       step('draw');
       const framebuffer = (renderer.properties.get(target) as { __webglFramebuffer?: WebGLFramebuffer }).__webglFramebuffer;
       const snap = await GLView.takeSnapshotAsync(context, {

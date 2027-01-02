@@ -6,6 +6,7 @@ import { spacing, radius } from '../../theme/spacing';
 import { typography } from '../../theme/typography';
 import { amountText, badgeDate, goalText, rungProgress, towardNext, type LadderBadge, type Track } from '../../utils/achievements';
 import { climbPosition, climbValue } from '../../utils/achievementClimb';
+import { holdSnapshots } from './badge3d/snapshots';
 import { motionTiming, reduceMotion } from '../../utils/motion';
 import { badgeAccessibilityLabel } from '../../constants/achievements';
 import type { DistanceUnit } from '../../utils/units';
@@ -84,11 +85,20 @@ export default function AchievementClimb({ track, weightUnit, distanceUnit, note
   const scrollForRef = useRef(scrollFor);
   scrollForRef.current = scrollFor;
 
+  // No badge pictures drawn while the screen slides in and climbs: each one
+  // takes the JS thread the climb runs on, and it stuttered
+  const releasePictures = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    releasePictures.current = holdSnapshots();
+    return () => releasePictures.current?.();
+  }, []);
+
   useEffect(() => {
     if (!ready) return;
     if (reduceMotion()) {
       scrollRef.current?.scrollTo({ y: scrollForRef.current(1), animated: false });
       following.current = false;
+      releasePictures.current?.();
       return;
     }
     scrollRef.current?.scrollTo({ y: scrollForRef.current(0), animated: false });
@@ -99,7 +109,10 @@ export default function AchievementClimb({ track, weightUnit, distanceUnit, note
     const anim = motionTiming(progress, {
       toValue: 1, duration: climbMsRef.current, delay: START_DELAY_MS, easing: CLIMB_EASE, useNativeDriver: false,
     });
-    anim.start(({ finished }) => { if (finished) following.current = false; });
+    anim.start(({ finished }) => {
+      if (finished) following.current = false;
+      releasePictures.current?.();
+    });
     return () => { anim.stop(); progress.removeListener(id); };
   }, [ready, progress]);
 
